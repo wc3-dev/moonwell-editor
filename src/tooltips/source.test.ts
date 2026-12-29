@@ -34,7 +34,7 @@ const placeholder = (code: string) => placeholderOf(code) as Placeholder;
 describe("what a text can name of an object", () => {
   it("is a unit's life, regeneration and the damage of its attacks", () => {
     const source = sourceOf(footman);
-    expect(source.ids).toEqual(["h000", "hfoo"]);
+    expect(source.id).toBe("h000");
     expect(source.values.map(({ key, leveled }) => [key, leveled])).toEqual([
       ["realHP", false],
       ["regenHP", false],

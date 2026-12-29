@@ -7,6 +7,7 @@ import {
   type MapInfo,
   type MapState,
   mapRead,
+  noSystemDialog,
   on,
   part,
   type SaveReport,
@@ -131,7 +132,9 @@ export class Session {
   /** Opens the map the program was started with. The core names it once, so not before it can be opened. */
   async openFirst(): Promise<void> {
     const path = await this.#messages.startup();
-    if (path !== null) await this.open(path);
+    if (path === null) return;
+    await noSystemDialog();
+    await this.open(path);
   }
 
   /** Lets the user pick a map and opens it. */

@@ -21,9 +21,21 @@ export async function selectAll(box: HTMLElement): Promise<void> {
 
 /** Selects some characters of the first text in a box, as the mouse does. */
 export async function select(box: HTMLElement, from: number, to: number): Promise<void> {
-  box.focus();
   const text = document.createTreeWalker(box, NodeFilter.SHOW_TEXT).nextNode();
-  if (text) getSelection()?.setBaseAndExtent(text, from, text, to);
+  await selectIn(box, text, from, to);
+}
+
+/** Puts the cursor at the start of a line of a box, by its number from 2. */
+export async function toLine(box: HTMLElement, line: number): Promise<void> {
+  const lineBreak = box.querySelectorAll("br")[line - 2];
+  const inside = lineBreak?.parentNode ?? null;
+  const at = lineBreak && inside ? [...inside.childNodes].indexOf(lineBreak) + 1 : 0;
+  await selectIn(box, inside, at, at);
+}
+
+async function selectIn(box: HTMLElement, node: Node | null, from: number, to: number) {
+  box.focus();
+  if (node) getSelection()?.setBaseAndExtent(node, from, node, to);
   document.dispatchEvent(new Event("selectionchange"));
   await new Promise((resolve) => setTimeout(resolve, 30));
 }

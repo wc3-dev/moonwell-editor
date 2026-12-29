@@ -24,7 +24,7 @@ const forms: { of: NumberForm | "auto"; name: string; title: string }[] = [
 ];
 let form = $state<NumberForm | "auto">("auto");
 
-const [id = ""] = $derived(source.ids);
+const { id } = $derived(source);
 const leveled = $derived(source.values.some((value) => value.leveled));
 const values = $derived(
   source.values.map(({ key, name, leveled }) => {

@@ -14,6 +14,23 @@ it("a text is a document of one paragraph, and the same text again", () => {
   expect(markupOf(piecesIn([document]))).toBe(markup);
 });
 
+it("a break has the colour that goes on over it", () => {
+  const colors = (markup: string, around: string | null = null) =>
+    inlineOf(piecesOf(markup), around)
+      .filter(({ type }) => type === "hardBreak")
+      .map(({ marks }) => marks?.[0]?.attrs?.color ?? null);
+  expect(colors("|cffffcc00a|n|nb|r|nc|n|cffffcc00d|r|n")).toEqual([
+    "ffffcc00",
+    "ffffcc00",
+    null,
+    null,
+    null,
+  ]);
+  expect(colors("|na|n|cffff0000b|r|n", "ffffcc00")).toEqual(["ffffcc00", null, null]);
+  const markup = "|cffffcc00a|n|nb|r|nc";
+  expect(markupOf(piecesIn([documentOf(piecesOf(markup))]))).toBe(markup);
+});
+
 it("an empty text is an empty paragraph", () => {
   expect(documentOf([])).toEqual({ type: "doc", content: [{ type: "paragraph" }] });
   expect(piecesIn([documentOf([])])).toEqual([]);

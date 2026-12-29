@@ -4,7 +4,7 @@ import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import RichText from "./RichText.svelte";
 import type { Suggestion } from "./suggestions.ts";
-import { drop, layOutText, paste, select, selectAll } from "./testing.ts";
+import { drop, layOutText, paste, select, selectAll, toLine } from "./testing.ts";
 import type { TextEditor } from "./textEditor.svelte.ts";
 
 const onchange = vi.fn<(markup: string) => void>();
@@ -81,6 +81,28 @@ describe("a text", () => {
     await select(box, 6, 8);
     await paste(box, "one\n|cffff0000two|r");
     expect(last()).toBe("|cffffcc00Deals one|n|cffff0000two|cffffcc00 damage|r");
+  });
+
+  it("takes the colour that goes on over a line's start, also of an empty line", async () => {
+    const { box } = show("|cffffcc00one|n|ntwo|r|nthree");
+    await toLine(box, 3);
+    await paste(box, "X");
+    expect(last()).toBe("|cffffcc00one|n|nXtwo|r|nthree");
+    await toLine(box, 2);
+    await paste(box, "Y");
+    expect(last()).toBe("|cffffcc00one|nY|nXtwo|r|nthree");
+    await toLine(box, 4);
+    await paste(box, "Z");
+    expect(last()).toBe("|cffffcc00one|nY|nXtwo|r|nZthree");
+
+    // And of one that Enter started.
+    await select(box, 2, 2);
+    await key(box, "Enter");
+    expect(last()).toBe("|cffffcc00on|ne|nY|nXtwo|r|nZthree");
+    await toLine(box, 4);
+    await toLine(box, 2);
+    await paste(box, "N");
+    expect(last()).toBe("|cffffcc00on|nNe|nY|nXtwo|r|nZthree");
   });
 
   it("takes a drop as the game's markup, and its lines", async () => {

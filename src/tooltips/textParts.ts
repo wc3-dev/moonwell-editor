@@ -1,5 +1,5 @@
 /** What a text of a tooltip is made of in TipTap, and what its keys do. */
-import { Extension, Mark, Node } from "@tiptap/core";
+import { type ChainedCommands, Extension, Mark, Node } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import { isHistoryTransaction } from "@tiptap/pm/history";
 import { Plugin } from "@tiptap/pm/state";
@@ -51,13 +51,16 @@ export function placeholder(chipOf: (code: string) => Chip) {
   });
 }
 
-/** Has Enter start a line, or do nothing in a text of one line. */
-export function lineKeys(oneLine: boolean) {
+/**
+ * Has Enter start a line, or do nothing in a text of one line.
+ * @param putBreak Puts the break in; null for a text of one line.
+ */
+export function lineKeys(putBreak: ((chain: ChainedCommands) => ChainedCommands) | null) {
   return Extension.create({
     name: "lines",
     priority: 1000,
     addKeyboardShortcuts() {
-      const start = () => oneLine || this.editor.commands.setHardBreak();
+      const start = () => !putBreak || putBreak(this.editor.chain()).scrollIntoView().run();
       return { Enter: start, "Shift-Enter": start, "Mod-Enter": start };
     },
   });
