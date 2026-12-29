@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using MoonwellEditor.Bridge;
@@ -21,6 +22,10 @@ internal sealed class MapAis(OpenMap map, GameFunctions functions)
 
     private IReadOnlyDictionary<string, MapAi> _all = new Dictionary<string, MapAi>();
     private int? _version;
+
+    // What was read or made of what each file had in it, which an undo gives back. Read again it would have other functions in its
+    // conditions, which are known by their numbers (FunctionView.Id).
+    private readonly ConditionalWeakTable<object, AiData> _known = [];
 
     // The scripts that were made of an AI while the map is open, by what they say (KeyOf). Any other beside an AI that none can be made
     // of may be somebody's own.
@@ -83,6 +88,7 @@ internal sealed class MapAis(OpenMap map, GameFunctions functions)
         map.Do(part, edit =>
         {
             Imports.Put(edit, ai.Path, bytes, replace: true);
+            _known.AddOrUpdate(Imports.With(AiFile.Extension).First(file => file.Path == ai.Path).Content, after);
             if (follows && MadeFor(ai.Path, after).Script is { } script)
             {
                 // Whether it follows was decided by the one that is there now.
@@ -310,6 +316,12 @@ internal sealed class MapAis(OpenMap map, GameFunctions functions)
                 continue;
             }
 
+            if (_known.TryGetValue(content, out var before))
+            {
+                all[path] = new MapAi(path, content, before, null);
+                continue;
+            }
+
             try
             {
                 if (Imports.ReadImport(path) is { } bytes)
@@ -331,7 +343,9 @@ internal sealed class MapAis(OpenMap map, GameFunctions functions)
     {
         try
         {
-            return new MapAi(path, content, AiFile.Read(bytes, functions.Need()), null);
+            var ai = AiFile.Read(bytes, functions.Need());
+            _known.AddOrUpdate(content, ai);
+            return new MapAi(path, content, ai, null);
         }
         catch (InvalidDataException exception)
         {

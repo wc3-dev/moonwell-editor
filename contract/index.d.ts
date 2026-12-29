@@ -3687,6 +3687,8 @@ export type TerminalStarted = {
   shell: string;
   /** Its name to show. */
   name: string;
+  /** The build of Windows, whose console does not do the same in every one. */
+  windowsBuild: number;
 };
 
 /** What has changed of the terrain since the page last asked, all of it as it is now: what it need not draw again is left out. */

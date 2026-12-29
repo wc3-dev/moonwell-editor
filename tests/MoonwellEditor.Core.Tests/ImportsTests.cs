@@ -62,6 +62,36 @@ public sealed class ImportsTests : IDisposable
         Assert.Equal(1, left.GetArrayLength());
     }
 
+    [Fact]
+    public async Task A_file_that_may_replace_one_of_the_map_does_not_replace_one_that_comes_with_it()
+    {
+        using var map = await ScriptedMap.Open();
+        await Add("there.blp", 1);
+
+        var done = await Add("there.blp", 2, "a.blp", 3, "A.blp", 4, "THERE.blp", 5);
+
+        Assert.Equal(["there.blp", "a.blp"], done.GetProperty("added").EnumerateArray().Select(path => path.GetString()));
+        Assert.Equal(
+            [("A.blp", true), ("THERE.blp", true)],
+            done.GetProperty("left").EnumerateArray()
+                .Select(left => (left.GetProperty("path").GetString()!, left.GetProperty("taken").GetBoolean())));
+        await map.Save();
+        Assert.Equal([2], map.OnDisk.Read("there.blp"));
+        Assert.Equal([3], map.OnDisk.Read("a.blp"));
+
+        async Task<JsonElement> Add(params object[] pathsAndBytes)
+        {
+            var files = new List<object>();
+            foreach (var file in pathsAndBytes.Chunk(2))
+            {
+                var bytes = Convert.ToBase64String([(byte)(int)file[1]]);
+                files.Add(new { path = file[0], upload = (await map.Page.Ask("imports.upload", new { bytes })).GetInt32() });
+            }
+
+            return await map.Page.Ask("imports.add", new { files, replace = true });
+        }
+    }
+
     [Theory]
     [InlineData("map.open")]
     [InlineData("map.saveAs")]
