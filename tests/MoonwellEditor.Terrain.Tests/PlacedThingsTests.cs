@@ -14,6 +14,7 @@ namespace MoonwellEditor.Terrain.Tests;
 public sealed class PlacedThingsTests
 {
     private static readonly PasteParts OnlyThings = new(false, false, false, false, true);
+    private static readonly PasteParts AllParts = new(true, true, true, true, true);
 
     [Theory]
     [InlineData(45f)]
@@ -128,6 +129,90 @@ public sealed class PlacedThingsTests
         made.Terrain.Do(edit => ThingEdits.Turn(edit, new TurnArgs(numbers, -90, together)));
 
         Assert.Equal(before, numbers.Select(number => PlaceOf(made, number)));
+    }
+
+    // A bridge that has a facing of its own, and buildings, whose texture does not turn. 6 by 4 cells are 3 by 2 squares of the grid.
+    [Theory]
+    [InlineData("12x4", "4x4", Arrangement.Right)]
+    [InlineData("10x4", "4x4", Arrangement.Right)]
+    [InlineData("4x10", "6x6", Arrangement.Right)]
+    [InlineData("8x8", "6x4", Arrangement.Right)]
+    [InlineData("10x4", "4x6", Arrangement.Right)]
+    [InlineData("12x4", "4x4", Arrangement.Left)]
+    [InlineData("10x4", "4x4", Arrangement.Left)]
+    [InlineData("4x10", "6x6", Arrangement.Left)]
+    [InlineData("8x8", "6x4", Arrangement.Left)]
+    [InlineData("10x4", "4x6", Arrangement.Left)]
+    public void Turns_undo_each_other_with_things_whose_texture_does_not_turn(string bridge, string building, Arrangement then)
+    {
+        using var made = SmallGame.Map();
+        SetTexture(made, "8x6");
+        made.Objects.Set(ObjectKind.Destructable, "LTlt", [new NewValue("bptx", 0, $@"PathTextures\{bridge}Default.tga"), new NewValue("bfxr", 0, "270")]);
+        made.Objects.Set(ObjectKind.Unit, "Hpal", [new NewValue("ubdg", 0, "1"), new NewValue("upat", 0, $@"PathTextures\{building}Default.tga")]);
+        int[] all =
+        [
+            Place(made, ThingKind.Destructable, "LTlt", 3072, 3072), Place(made, ThingKind.Unit, "Hpal", 3328, 3072),
+            Place(made, ThingKind.Doodad, "ZPlp", 3072, 3500), Place(made, ThingKind.Unit, "hfoo", 3001, 3333),
+        ];
+        foreach (var numbers in new[] { [all[0]], [all[1]], [all[0], all[1]], [all[1], all[2]], [all[0], all[3]], all })
+        {
+            var before = numbers.Select(number => PlaceOf(made, number)).ToList();
+            var turns = then == Arrangement.Left ? 3 : 1;
+
+            made.Terrain.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs(numbers, Arrangement.Left, Overlap: true)));
+            for (var turn = 0; turn < turns; turn++)
+            {
+                made.Terrain.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs(numbers, then, Overlap: true)));
+            }
+
+            Assert.Equal(before, numbers.Select(number => PlaceOf(made, number)));
+        }
+    }
+
+    // One beside it stays as far from it as it was, whether what is pasted was turned or not.
+    [Theory]
+    [InlineData(2030, null)]
+    [InlineData(2050, null)]
+    [InlineData(2050, Arrangement.Left)]
+    public void What_is_pasted_keeps_its_places_to_each_other(float x, Arrangement? how)
+    {
+        using var made = SmallGame.Map();
+        MakeFarm(made);
+        int[] numbers = [Place(made, ThingKind.Unit, "hfoo", 3168, 3072), Place(made, ThingKind.Unit, "Hpal", 3072, 3072)];
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs(numbers));
+
+        var pasted = made.Terrain.Do(edit => (how is { } turned ? clip.Arranged(turned) : clip).Paste(edit, new PasteArgs(x, 1024, OnlyThings)));
+
+        var (footman, farm) = (PlaceOf(made, pasted[0]), PlaceOf(made, pasted[1]));
+        Assert.Equal((0, 0), (farm.X % 64, farm.Y % 64));
+        Assert.Equal(how == null ? (96, 0) : (0, 96), (footman.X - farm.X, footman.Y - farm.Y));
+    }
+
+    // The groups are in a file of the map's own.
+    [Fact]
+    public void What_is_pasted_into_another_map_is_in_none_of_its_groups()
+    {
+        using var from = SmallGame.Map();
+        using var to = SmallGame.Map();
+        int[] numbers = [Place(from, ThingKind.Unit, "hfoo", 1024, 1024), Place(from, ThingKind.Doodad, "ZPlp", 2048, 1024)];
+        from.Terrain.Do(edit => ThingEdits.Each(edit, numbers, thing =>
+        {
+            if (thing is UnitData unit)
+            {
+                unit.GroupId = 3;
+            }
+            else
+            {
+                ((DoodadData)thing).GroupId = 3;
+            }
+        }));
+        var clip = TerrainClip.Of(from.Terrain.State, new CopyThingsArgs(numbers));
+
+        Assert.Equal([ThingEdits.NoGroup, ThingEdits.NoGroup], Pasted(to));
+        Assert.Equal([3u, 3u], Pasted(from));
+
+        IEnumerable<uint> Pasted(MadeMap map) => map.Terrain.Do(edit => clip.Paste(edit, new PasteArgs(3072, 3072, OnlyThings)))
+            .Select(map.Terrain.State.Need).Select(thing => thing is UnitData unit ? unit.GroupId : ((DoodadData)thing).GroupId);
     }
 
     [Theory]
@@ -246,6 +331,80 @@ public sealed class PlacedThingsTests
         Assert.All(new[] { (30, 30), (29, 30), (31, 31) }, at => Assert.Equal((2 * 128) - 89.6f, grid.Surface(at.Item1, at.Item2)!.Value, 2));
         Assert.True(made.Map.Undo());
         Assert.Null(made.Terrain.State.Grid!.Surface(29, 30));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_water_around_dry_ground_that_is_pasted_is_drawn_level_as_far_as_its_shore(bool withPond)
+    {
+        using var made = SmallGame.Map();
+        var land = Grids.Flat(65, 65);
+        land.CliffTypes.Add(CliffType.L_Dirt);
+        land.TerrainTiles.ForEach(corner => (corner.CliffTexture, corner.CliffLevel) = (15, 5));
+        made.Put(land);
+        made.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.ShallowWater, [new MapPoint(40 * 128, 40 * 128)], new Brush(BrushShape.Square, 8, 0)));
+        if (withPond)
+        {
+            made.Terrain.Do(edit =>
+            {
+                var pond = edit.Corner((12 * 65) + 12);
+                (pond.IsWater, pond.WaterHeight) = (true, 4);
+            });
+        }
+
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs([], new CornerArea(10, 10, 14, 14)));
+
+        made.Terrain.Do(edit => { clip.Paste(edit, new PasteArgs(40 * 128, 40 * 128, AllParts)); });
+
+        // The island is from 38 to 42, and the pond in its middle has a shore of its own.
+        var grid = made.Terrain.State.Grid!;
+        var lake = grid.Surface(37, 40)!.Value;
+        Assert.Equal(294.4f, lake, 2);
+        Assert.All(new[] { (38, 40), (38, 38), (42, 42), (40, 38) }, at => Assert.Equal(lake, grid.Surface(at.Item1, at.Item2)!.Value, 2));
+        if (withPond)
+        {
+            var pond = grid.Surface(40, 40)!.Value;
+            Assert.NotEqual(lake, pond);
+            Assert.All(new[] { (39, 40), (41, 41) }, at => Assert.Equal(made.Terrain.State.Ground!.Terrain.TerrainTiles[(12 * 65) + 11].WaterHeight,
+                made.Terrain.State.Ground!.Terrain.TerrainTiles[(at.Item2 * 65) + at.Item1].WaterHeight));
+        }
+    }
+
+    // A hill of the first type with one of the second on it.
+    [Theory]
+    [InlineData(Arrangement.Left)]
+    [InlineData(Arrangement.Right)]
+    [InlineData(Arrangement.MirrorX)]
+    [InlineData(Arrangement.MirrorY)]
+    public void A_piece_of_the_ground_that_is_turned_or_mirrored_keeps_the_type_of_each_cliff(Arrangement how)
+    {
+        using var made = SmallGame.Map();
+        var land = Grids.Flat(65, 65);
+        land.CliffTypes.Add(CliffType.L_Dirt);
+        land.CliffTypes.Add(CliffType.L_Grass);
+        land.TerrainTiles.ForEach(corner => corner.CliffTexture = 15);
+        made.Put(land);
+        foreach (var (type, size) in new[] { (0, 5), (1, 2) })
+        {
+            made.Terrain.Strokes.Go(new StrokeArgs(
+                type + 1, GroundTool.CliffUp, [new MapPoint(20 * 128, 20 * 128)], new Brush(BrushShape.Square, size, 0), CliffType: type));
+        }
+
+        var before = Cliffs(12);
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs([], new CornerArea(12, 12, 28, 28))).Arranged(how);
+
+        made.Terrain.Do(edit => { clip.Paste(edit, new PasteArgs(44 * 128, 44 * 128, AllParts)); });
+
+        // The hill is the same from all sides.
+        Assert.Contains(before, piece => piece.CliffType == 1);
+        Assert.Equal(before, Cliffs(36));
+
+        List<(int Column, int Row, int CliffType)> Cliffs(int from) =>
+        [
+            .. made.Terrain.State.CliffsIn(GraphicsMode.Sd).Pieces.Select(piece => (Column: piece.Column - from, Row: piece.Row - from, piece.CliffType))
+                .Where(piece => piece.Column is >= 0 and < 16 && piece.Row is >= 0 and < 16).Order(),
+        ];
     }
 
     [Fact]

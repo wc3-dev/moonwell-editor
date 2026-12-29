@@ -332,7 +332,8 @@ water and on a slope. Three of them are this editor's own:
 - Things that move together go as far as those on the grid can, so that they keep their places to each other.
 - Things turn about the middle of all the squares that they cover. When that would leave them between two places of the grid, they go
   half a square up and to the right as their box comes to stand upright, and back as it comes to lie (`ThingEdits.HalfStep`): so four
-  quarter turns bring them back.
+  quarter turns bring them back. The texture of a building and of what has a facing of its own lies as before then. So one that is not
+  square counts as a square as wide as it is across for such a turn, or the box would be another one for the turn back.
 
 A type can keep a thing from facing the way it is turned, and the game makes items without a facing: what never turns
 (`Turning.Never`) keeps what its file has. A tree still leans as asked for: `Tilts.Point` finds the angles for the way that
@@ -350,7 +351,7 @@ overlap. What stands in something already can be moved on. Numbers typed as a pl
 A thing can name an item table, a random group or, as a waygate, a region. The edit that removes one of those takes it from the
 things too, so none names what is not there: the script would not take such a thing. What was copied before names neither what
 is gone when it is pasted, nor another that has its number by then. In another map their numbers mean something else. What is pasted
-there names only what is the very same in both maps, as in two versions of one. Any other waygate leads nowhere, and what was in a table or a group is the thing's own. A unit whose player the map does not have is neutral passive, and
+there names only what is the very same in both maps, as in two versions of one, and is in none of World Editor's groups. Any other waygate leads nowhere, and what was in a table or a group is the thing's own. A unit whose player the map does not have is neutral passive, and
 one whose type it does not have is pasted as it is.
 
 A thing has only the values that count for it in the game (`ThingTypes.ValuesOf`), and an edit of several leaves out for each what
