@@ -153,7 +153,10 @@ export class SoundEditor {
     if (map?.info !== this.#shell.map?.info || moment !== here.moment) return;
     const sound = this.all?.find((each) => each.number === number);
     if (!sound) return;
-    if (!this.found.includes(sound)) here.filter = "";
+    if (!this.found.includes(sound)) {
+      sendTyped();
+      here.filter = "";
+    }
     this.#choose([number]);
     here.last = number;
     this.#visit(number);
@@ -194,7 +197,10 @@ export class SoundEditor {
       // Read again, or saved as another one, the map has other numbers.
       there: () => this.#shell.map?.info === map && (this.all === null || now() !== undefined),
       show: () => {
-        if (!this.found.some((sound) => sound.number === number)) this.here.filter = "";
+        if (!this.found.some((sound) => sound.number === number)) {
+          sendTyped();
+          this.here.filter = "";
+        }
         this.#choose([number]);
         this.here.last = number;
       },
