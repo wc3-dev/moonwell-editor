@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
-import { answered, refused } from "../bridge/testing.ts";
+import { answered, mapAt, refused } from "../bridge/testing.ts";
 import type { Subject } from "../controls/index.ts";
 import { allThemes, settings } from "../settings/index.ts";
 import { themeFileText } from "../settings/testing.ts";
@@ -13,6 +13,7 @@ import {
   game,
   press,
   showWindow,
+  stateOf,
 } from "./testing.ts";
 
 afterEach(cleanup);
@@ -153,6 +154,15 @@ describe("the theme", () => {
     expect(dialog.queryByRole("alert")).toBeNull();
   });
 
+  it("of the start is picked also in the place of a value that is none", async () => {
+    const { dialog, written } = await open("General", { own: { "appearance.theme": 5 } });
+    expect(box(dialog).textContent).toContain("Kanagawa Dragon");
+    await fireEvent.keyDown(box(dialog), { key: "Enter" });
+    const option = await screen.findByRole("option", { name: "Kanagawa Dragon" });
+    await fireEvent.pointerUp(option, { pointerType: "mouse" });
+    expect(written("settings.json")).toEqual([{ "editor.alphaNotice": false }]);
+  });
+
   it("whose file cannot be read says why, with the line", async () => {
     const { dialog } = await open("General", {
       own: { "appearance.theme": "mine" },
@@ -285,6 +295,29 @@ describe("the hotkeys", () => {
     await fireEvent.blur(window);
     await press("F7");
     expect(keysOf(dialog, "Undo").textContent?.trim()).toBe("Ctrl Z");
+  });
+
+  it("stay as they are once something else has the focus, such as a question over the dialog", async () => {
+    const { dialog, written, core } = await open(
+      "Hotkeys",
+      {},
+      {
+        "map.current": () => answered({ map: mapAt("A"), state: stateOf(1, true) }),
+        "map.save": () => answered({ written: [], removed: [], note: "" }),
+        "window.hold": () => answered(true),
+        "window.closeNow": () => answered(),
+      },
+    );
+    keysOf(dialog, "Undo").focus();
+    await fireEvent.click(keysOf(dialog, "Undo"));
+    core.tell({ event: "window.closing", payload: {} });
+    const question = await screen.findByRole("dialog", { name: "Unsaved changes" });
+    const save = within(question).getByRole("button", { name: "Save" });
+    await waitFor(() => expect(document.activeElement).toBe(save));
+    // The browser clicks the button for it then.
+    expect(await press("Enter")).toBe(true);
+    expect(keysOf(dialog, "Undo").textContent?.trim()).toBe("Ctrl Z");
+    expect(written("hotkeys.json")).toEqual([]);
   });
 
   it("are not taken from the Enter that asked for one while it is held", async () => {

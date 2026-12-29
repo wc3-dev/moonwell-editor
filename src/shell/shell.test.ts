@@ -474,6 +474,17 @@ describe("back and forward", () => {
     expect(behind()).toEqual(["asked for", "Terrain Editor", "b", "a"]);
   });
 
+  it("go to the page that showed first after the page was loaded again too", async () => {
+    answers["map.current"] = () => answered({ map, state: stateOf(3) });
+    const again = new EditorShell(() => [
+      aSubject("showTerrain", "Terrain Editor"),
+      aSubject("showObjects", "Object Editor"),
+    ]);
+    await again.start();
+    again.show("showObjects");
+    expect(again.history.behind.map(({ visit }) => visit.place.key)).toEqual(["showTerrain"]);
+  });
+
   it("start anew in another map, and stay when it is read again", async () => {
     answers["map.reload"] = () => answered(map, changed(stateOf(9)));
     await shell.session.reloadAnyway();

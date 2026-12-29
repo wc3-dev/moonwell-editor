@@ -474,9 +474,12 @@ describe("closing the window", () => {
   });
 
   it("does not happen while the save has something new to warn of, which nobody could read then", async () => {
-    isDirty(true);
-    answers["map.save"] = () => answered({ written: ["a"], removed: [], note: "Mind this." });
+    answers["map.save"] = () => {
+      isDirty(false);
+      return answered({ written: ["a"], removed: [], note: "Mind this." });
+    };
     const closes = async () => {
+      isDirty(true);
       const closing = session.mayClose();
       (await question("unsaved")).answer("save");
       return closing;
@@ -484,6 +487,26 @@ describe("closing the window", () => {
     expect([await closes(), session.warnings]).toEqual([false, ["Mind this."]]);
     // It was there to read since.
     expect(await closes()).toBe(true);
+  });
+
+  it("asks again about an edit that came while the edits were saved", async () => {
+    isDirty(true);
+    answers["map.save"] = () => {
+      isDirty(false);
+      void part("map").undo();
+      return answered({ written: ["a"], removed: [], note: "" });
+    };
+    answers["map.undo"] = () => {
+      isDirty(true);
+      return answered(true);
+    };
+    const closes = session.mayClose();
+    const first = await question("unsaved");
+    first.answer("save");
+    await vi.waitFor(() => expect(session.question).not.toBe(first));
+    (await question("unsaved")).answer("cancel");
+    expect(await closes).toBe(false);
+    expect(asked("map.save")).toHaveLength(1);
   });
 
   it("counts what is still in a box", async () => {

@@ -9,6 +9,7 @@ import {
   replacesShipped,
   settings,
   showFolder,
+  standsIn,
   type ThemeFile,
   themeFiles,
   themeWith,
@@ -61,7 +62,7 @@ const box = "rounded-ui bg-warning-background px-2.5 py-1.5 text-warning";
   <Select
     label={t("settings.theme")}
     {options}
-    value={gone ? "" : theme.id}
+    value={gone || standsIn("theme") ? "" : theme.id}
     missing={theme.name}
     onpick={(id) => (settings.theme = id)}
     leading={colors}

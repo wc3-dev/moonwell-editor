@@ -181,6 +181,7 @@ export class EditorShell implements Shell {
     try {
       await Promise.all([this.frame.start(), this.game.start()]);
       await this.session.start();
+      if (this.current) this.#arrive(this.current);
       await this.game.ready;
       if (!this.map) await this.session.openFirst();
       this.#started = true;
