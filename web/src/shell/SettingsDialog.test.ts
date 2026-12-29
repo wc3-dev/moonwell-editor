@@ -51,9 +51,9 @@ describe("the general settings", () => {
     );
     await fireEvent.click(dialog.getByRole("radio", { name: "120%" }));
     await fireEvent.click(dialog.getByRole("checkbox", { name: /^Round terrain brush/ }));
-    await fireEvent.click(dialog.getByRole("checkbox", { name: /^Ask before reloading/ }));
-    await fireEvent.click(dialog.getByRole("checkbox", { name: /^Show the alpha notice/ }));
-    await fireEvent.click(dialog.getByRole("checkbox", { name: /hidden objects/ }));
+    await fireEvent.click(dialog.getByRole("checkbox", { name: /^Confirm before reloading/ }));
+    await fireEvent.click(dialog.getByRole("checkbox", { name: /^Show alpha notice/ }));
+    await fireEvent.click(dialog.getByRole("checkbox", { name: /objects hidden in World Editor/ }));
     await fireEvent.click(dialog.getByRole("radio", { name: "Player 2: Blue" }));
     expect(written("settings.json").at(-1)).toEqual({
       "game.graphicsMode": "sd",
@@ -223,7 +223,7 @@ describe("the hotkeys", () => {
   it("are changed by a click and a key press, and reset", async () => {
     const { dialog, shell, written } = await open("Hotkeys");
     expect(keysOf(dialog, "Redo").textContent?.trim()).toBe("Ctrl Y, Ctrl Shift Z");
-    expect(keysOf(dialog, "Show the Object Editor").textContent?.trim()).toBe("None");
+    expect(keysOf(dialog, "Show Object Editor").textContent?.trim()).toBe("None");
 
     await fireEvent.click(keysOf(dialog, "Save Map"));
     expect(keysOf(dialog, "Save Map").textContent?.trim()).toBe("Press a key…");
@@ -235,7 +235,7 @@ describe("the hotkeys", () => {
     expect(shell.commandOf("F5")?.id).toBe("save");
 
     const reset = dialog.getByRole("button", { name: "Reset Save Map" }) as HTMLButtonElement;
-    expect(reset.title).toBe("Back to Ctrl S");
+    expect(reset.title).toBe("Reset to Ctrl S");
     await fireEvent.click(reset);
     expect(keysOf(dialog, "Save Map").textContent?.trim()).toBe("Ctrl S");
     expect(reset.disabled).toBe(true);
@@ -247,17 +247,17 @@ describe("the hotkeys", () => {
       aSubject("showTerrain", "Terrain Editor", own, command("copy", "Ctrl+C")),
       aSubject("showObjects", "Object Editor", command("fieldIds"), command("copy", "Ctrl+C")),
     ];
-    terrain.gestures = () => [{ does: "Pan", how: "Drag with the middle button" }];
+    terrain.gestures = () => [{ does: "Pan", how: "Middle button + drag" }];
     await showWindow({}, undefined, [terrain, objects]);
     await press("F1");
     const dialog = within(await screen.findByRole("dialog", { name: "Preferences" }));
     const headings = dialog.getAllByRole("heading", { level: 3 }).map((each) => each.textContent);
     expect(headings).toEqual([
-      "The mouse in the Terrain Editor",
-      ...["On every page", "On more than one page", "Terrain Editor", "Object Editor"],
+      "Mouse in Terrain Editor",
+      ...["All pages", "Several pages", "Terrain Editor", "Object Editor"],
     ]);
     const lists = dialog.getAllByRole("list").map((list) => list.textContent?.trim() ?? "");
-    expect(lists[0]).toMatch(/^Pan *Drag with the middle button$/);
+    expect(lists[0]).toMatch(/^Pan *Middle button \+ drag$/);
     expect(lists.slice(2).map((text) => /Does \w+/.exec(text)?.[0])).toEqual([
       ...["Does copy", "Does nextGrid", "Does fieldIds"],
     ]);
@@ -301,7 +301,7 @@ describe("the hotkeys", () => {
     const { dialog } = await open("Hotkeys", { hotkeys: '{"undo": ["Ctrl+S"], "reload": ["F5"]}' });
     dialog.getByText("also Save Map");
     dialog.getByText("also Undo");
-    await fireEvent.click(dialog.getByRole("button", { name: "Reset every hotkey" }));
+    await fireEvent.click(dialog.getByRole("button", { name: "Reset all hotkeys" }));
     expect(dialog.queryByText(/^also/)).toBeNull();
     expect(keysOf(dialog, "Reload Map from Disk").textContent?.trim()).toBe("None");
   });

@@ -79,7 +79,7 @@ async function show(
 describe("the values of the things chosen", () => {
   it("go to all of them, but not where they stand", async () => {
     await show({ health: 50 }, [1, 2], { shared: { differ: ["facing"] } });
-    inspector().getByText("2 things chosen");
+    inspector().getByText("2 selected");
     expect(inspector().queryByRole("textbox", { name: "X" })).toBeNull();
     expect(box("Life %").value).toBe("50");
     // An empty box is for what the type has, or where they differ.
@@ -121,7 +121,7 @@ describe("the values of the things chosen", () => {
       objects,
       shared: { has: ["drops", "random"] },
     });
-    await press("Add a type");
+    await press("Add type");
     const search = await screen.findByPlaceholderText(/^Search units/);
     await waitFor(() => expect(document.activeElement).toBe(search));
     await fireEvent.input(search, { target: { value: "merchant" } });
@@ -153,7 +153,7 @@ describe("the values of the things chosen", () => {
   it("have abilities, one of which waits for its type and can be left out until then", async () => {
     const abilities = [{ id: "Adef", autocast: false, level: 1 }];
     await show({ abilities }, [1], { objects: { ability: [entryOf("Adef", "Defend")] } });
-    await press("Add an ability");
+    await press("Add ability");
     await screen.findByPlaceholderText(/^Search abilities/);
     inspector().getByRole("group", { name: "Ability 2" });
     await press("Take out");
@@ -229,7 +229,7 @@ describe("the values of the things chosen", () => {
   it("give all of them the sets that the first has, when its own are picked", async () => {
     const drops = [{ items: [{ id: "ratf", percent: 100 }] }];
     await show({ drops }, [1, 2], { shared: { differ: ["drops"] } });
-    await pick("Type", "Its own sets");
+    await pick("Type", "Custom sets");
     const values = { dropTable: -1, drops };
     await waitFor(() =>
       expect(desk.sent).toEqual([["setProperties", { numbers: [1, 2], values }]]),
@@ -277,7 +277,7 @@ describe("the values of the things chosen", () => {
         },
       },
     });
-    await pick("From", "A random group");
+    await pick("From", "Random group");
     const picked = { ...random, from: "group", group: 1, position: 1 };
     await waitFor(() => expect(desk.sent).toHaveLength(1));
     expect(desk.sent).toEqual([["setProperties", { numbers: [1], values: { random: picked } }]]);
@@ -292,7 +292,7 @@ describe("the values of the things chosen", () => {
       shared: { has: ["random"] },
       answers: { "terrain.tables": () => answered({ items: [], groups: [group] }) },
     });
-    expect(await optionsOf("From")).toEqual(["Any of a level", "A list of its own"]);
+    expect(await optionsOf("From")).toEqual(["Any of a level", "Custom list"]);
   });
 
   it("do not ask for a type again when a redo brings its line back", async () => {
@@ -310,8 +310,8 @@ describe("the values of the things chosen", () => {
     });
     const before = drops;
     const search = () => screen.queryByPlaceholderText(/^Search items/);
-    const lines = () => inspector().getAllByRole("textbox", { name: "Chance in percent" });
-    await press("Add a type");
+    const lines = () => inspector().getAllByRole("textbox", { name: "Chance %" });
+    await press("Add type");
     const typed = await screen.findByPlaceholderText(/^Search items/);
     await fireEvent.input(typed, { target: { value: "claws" } });
     await waitFor(() =>
@@ -336,7 +336,7 @@ describe("the values of the things chosen", () => {
     const abilities = [{ id: "AHbz", autocast: false, level: 3 }];
     await show({ typeId: "Hpal", abilities }, [1, 2], { shared: { differ: ["abilities"] } });
     inspector().getByText(differ);
-    await press("Add an ability");
+    await press("Add ability");
     flushSync();
     expect(desk.sent).toEqual([]);
     inspector().getByText(differ);
@@ -348,7 +348,7 @@ describe("the values of the things chosen", () => {
       shared: { has: ["health", "waygate", "variation"] },
     });
     expect(list("Variation").textContent).toContain("8");
-    expect(list("Waygate to").textContent).toContain("A region that is gone");
+    expect(list("Waygate to").textContent).toContain("Missing region");
   });
 
   it.each([
@@ -425,7 +425,7 @@ it("looks at a region, or takes it off the map, with the buttons a thing has for
   flushSync();
   const { camera } = desk.editor.view;
   expect([camera.x, camera.y]).not.toEqual([256, 256]);
-  await press("Look at it");
+  await press("Frame selection");
   expect([desk.editor.view.camera.x, desk.editor.view.camera.y]).toEqual([256, 256]);
   await press("Delete");
   await waitFor(() => expect(desk.sent).toHaveLength(1));
@@ -460,7 +460,7 @@ describe("the values of several regions", () => {
 
 it("goes to the type in the Object Editor", async () => {
   await show({}, [1], { objects: { unit: [entryOf("hfoo", "Footman")] } });
-  await press("Show in the Object Editor");
+  await press("Show in Object Editor");
   expect(desk.shown).toEqual([["unit", "hfoo"]]);
 });
 
@@ -505,7 +505,7 @@ describe("the map's tables", () => {
   it("have sets of items, which wait for the first", async () => {
     await open({ items: [boss], groups: [] });
     await fireEvent.click(contents().getByRole("treeitem", { name: "Boss" }));
-    await press("Add a set");
+    await press("Add set");
     expect(sent()).toEqual([]);
     await press("Type: Nothing");
     const search = await screen.findByPlaceholderText(/^Search items/);
@@ -523,11 +523,11 @@ describe("the map's tables", () => {
     await open({ items: [], groups: [] });
     const add = contents().getByRole("button", { name: "New random group", hidden: true });
     await fireEvent.click(add);
-    await waitFor(() => inspector().getByRole("textbox", { name: "Chance in percent" }));
-    await type("Chance in percent", "60");
+    await waitFor(() => inspector().getByRole("textbox", { name: "Chance %" }));
+    await type("Chance %", "60");
     await inspector().findByText("40% for nothing");
-    await press("Add a line");
-    await press("Add a position");
+    await press("Add line");
+    await press("Add position");
     await waitFor(() => expect(sent()).toHaveLength(4));
     const lines = [
       { percent: 60, ids: ["", ""] },
@@ -541,8 +541,8 @@ describe("the map's tables", () => {
     const claws = { id: "ratf", percent: 100 };
     await open({ items: [{ ...boss, sets: [{ items: [claws] }] }], groups: [] });
     await fireEvent.click(contents().getByRole("treeitem", { name: "Boss" }));
-    await press("Add a type");
-    const chances = () => inspector().getAllByRole("textbox", { name: "Chance in percent" });
+    await press("Add type");
+    const chances = () => inspector().getAllByRole("textbox", { name: "Chance %" });
     const [first] = chances() as [HTMLInputElement];
     await fireEvent.input(first, { target: { value: "60" } });
     await fireEvent.blur(first);
@@ -575,7 +575,7 @@ describe("the map's tables", () => {
     desk.editor.chosen.choose([1]);
     flushSync();
     await waitFor(() => list("Type"));
-    expect(await optionsOf("Type")).toEqual(["Nothing", "5", "Its own sets"]);
+    expect(await optionsOf("Type")).toEqual(["Nothing", "5", "Custom sets"]);
   });
 
   it("say why one was refused at that one alone, and nothing of it in another map", async () => {

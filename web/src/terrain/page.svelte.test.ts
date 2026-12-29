@@ -543,7 +543,7 @@ describe("the inspector", () => {
     editor.use("select");
     editor.chosen.choose([1, 2, 3]);
     flushSync();
-    inspector().getByRole("heading", { name: "3 things chosen" });
+    inspector().getByRole("heading", { name: "3 selected" });
     const player = await inspector().findByRole("combobox", { name: "Player" });
     expect(player.textContent?.trim()).toBe("Several");
     const box = (name: string) => inspector().getByRole<HTMLInputElement>("textbox", { name });

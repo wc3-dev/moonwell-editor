@@ -224,7 +224,7 @@ describe("a line that is written", () => {
     const { command, map } = await showLines([], [meaningOf("UnitDies", { kind: "event" })]);
     await command("addFunction").run();
     await waitFor(() => expect(document.activeElement).toBe(box()));
-    expect(box()?.getAttribute("aria-label")).toBe("New event, condition or action");
+    expect(box()?.getAttribute("aria-label")).toBe("New Function");
     expect(listed()).toEqual([
       expect.stringMatching(/^MapStart\s*Event$/),
       expect.stringMatching(/^Unit Comparison\s*Condition$/),

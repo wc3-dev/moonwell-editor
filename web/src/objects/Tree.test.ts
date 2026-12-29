@@ -58,7 +58,7 @@ function show(
 const tree = () => screen.getByRole("tree");
 const shown = () => screen.queryAllByRole("treeitem").map((item) => item.textContent);
 const group = (name: RegExp) => screen.getByRole("button", { name });
-const filterBox = () => screen.getByLabelText("Filter the tree") as HTMLInputElement;
+const filterBox = () => screen.getByLabelText("Filter objects") as HTMLInputElement;
 /** Has the tree draw what it scrolled to, and says which object is selected of those that show. */
 async function selected(): Promise<string> {
   await tick();
@@ -173,7 +173,7 @@ describe("the tree", () => {
 
   it("filters by name or id, and Esc clears it", async () => {
     show();
-    const filter = screen.getByLabelText("Filter the tree") as HTMLInputElement;
+    const filter = screen.getByLabelText("Filter objects") as HTMLInputElement;
     await fireEvent.input(filter, { target: { value: "ogru" } });
     expect(shown()).toHaveLength(1);
     await fireEvent.input(filter, { target: { value: "nothing" } });

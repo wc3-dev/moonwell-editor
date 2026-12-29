@@ -738,14 +738,14 @@ describe("the menus", () => {
   it("lead to the folder of the error log", async () => {
     const { core } = await showWindow();
     await fireEvent.click(button("Help"));
-    await fireEvent.click(await item(/^Open error log folder/));
+    await fireEvent.click(await item(/^Open Error Log Folder/));
     expect(askedOf(core, "window.showLog")).toHaveLength(1);
   });
 
   it("have that folder off where nothing is written down", async () => {
     await showWindow({ "window.about": () => answered({ ...about, hasLog: false }) });
     await fireEvent.click(button("Help"));
-    expect(await isOff(/^Open error log folder/)).toBe(true);
+    expect(await isOff(/^Open Error Log Folder/)).toBe(true);
   });
 
   const menu = () => document.querySelector("[role='menu']");
@@ -893,7 +893,7 @@ describe("the areas", () => {
     const { asked } = await withMap({}, undefined, twoPages());
     await press("j", { ctrlKey: true });
     expect(shown()).toEqual(["Brushes", "Units", "Footman"]);
-    await fireEvent.click(button("Show or hide the Inspector"));
+    await fireEvent.click(button("Toggle Inspector"));
     expect(shown()).toEqual(["Brushes", "Units"]);
     await press("j", { ctrlKey: true });
     expect(shown()).toEqual(["Brushes", "Units", "Tiles"]);
@@ -934,7 +934,7 @@ describe("the areas", () => {
     expect(offered()).toBe(true);
     await fireEvent.click(button("Object Editor"));
     expect(offered()).toBe(false);
-    expect(screen.queryByRole("button", { name: "Show or hide the Shelf" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Toggle Shelf" })).toBeNull();
   });
 
   it("leave the stage the widest in a small window, unless they were made wider", async () => {
@@ -959,7 +959,7 @@ describe("the areas", () => {
 
   it("change size with a drag, are kept once it ends, and are as usual after a double click", async () => {
     const { asked, shell } = await withMap({}, undefined, twoPages());
-    const edge = screen.getByTitle(/^Drag to change the size of Contents/);
+    const edge = screen.getByTitle(/^Drag to resize Contents/);
     edge.setPointerCapture = () => {};
     const at = (clientX: number) => ({ clientX, pointerId: 1 });
     await fireEvent.pointerDown(edge, at(270));
@@ -1050,7 +1050,7 @@ describe("the console", () => {
       });
       await shell.session.open("A");
       flushSync();
-      const shelf = button("Show or hide the Shelf");
+      const shelf = button("Toggle Shelf");
       const ask = () =>
         way === "its key" ? press("j", { ctrlKey: true }) : fireEvent.click(shelf);
       expect(shelf.ariaPressed).toBe("false");

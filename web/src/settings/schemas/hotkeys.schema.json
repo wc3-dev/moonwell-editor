@@ -55,7 +55,7 @@
         "type": "string"
       },
       "default": ["Ctrl+D"],
-      "description": "Copy this custom object"
+      "description": "Duplicate this custom object"
     },
     "copy": {
       "type": "array",

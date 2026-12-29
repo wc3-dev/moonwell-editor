@@ -68,18 +68,18 @@ describe("the command palette", () => {
       "Undo Ctrl Z",
       "Redo Ctrl Y",
       "Does nextGrid G",
-      "Show only the middle of the page, or bring back what was beside it F11",
+      "Toggle All Panels F11",
       "Preferences Ctrl ,",
       "Hotkeys and Mouse F1",
       "New Map… Ctrl N",
       "Open Map… Ctrl O",
       "Open Folder… Ctrl Shift O",
       "Reload Map from Disk",
-      "Open error log folder",
+      "Open Error Log Folder",
       "About Moonwell Editor",
-      "Show the Object Editor",
-      "Show the next page Ctrl Tab",
-      "Show the page before Ctrl Shift Tab",
+      "Show Object Editor",
+      "Next Page Ctrl Tab",
+      "Previous Page Ctrl Shift Tab",
     ]);
   });
 
@@ -87,9 +87,29 @@ describe("the command palette", () => {
     await withMap();
     await open();
     await type("shobj");
-    await waitFor(() => expect(listed()).toEqual(["Show the Object Editor"]));
+    await waitFor(() => expect(listed()).toEqual(["Show Object Editor"]));
     await type("zzzz");
     await screen.findByText("No command matches.");
+  });
+
+  it("tells two commands with the same name apart", async () => {
+    const ran: string[] = [];
+    const copies = ["copy", "copyObject"].map((id) => ({
+      ...command(id),
+      name: "Copy",
+      run: () => ran.push(id),
+    }));
+    await withMap(...copies);
+    await open();
+    await type("copy");
+    await waitFor(() => expect(listed()).toEqual(["Copy", "Copy"]));
+    const picked = () =>
+      screen.getAllByRole("option").map((row) => row.hasAttribute("data-selected"));
+    await waitFor(() => expect(picked()).toEqual([true, false]));
+    await press("ArrowDown");
+    expect(picked()).toEqual([false, true]);
+    await press("Enter");
+    expect(ran).toHaveLength(1);
   });
 
   it("runs the first with Enter, or the one the arrow keys pick", async () => {

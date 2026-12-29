@@ -149,13 +149,10 @@ describe("a model's preview", () => {
   it("can be turned and put down again once the user has moved it", async () => {
     show();
     await tell({});
-    expect([button("Turn the model again"), button("Put the model back at its height")]).toEqual([
-      null,
-      null,
-    ]);
+    expect([button("Resume turning"), button("Reset height")]).toEqual([null, null]);
     await tell({ turning: false, lifted: true });
-    await fireEvent.click(button("Turn the model again") as Element);
-    await fireEvent.click(button("Put the model back at its height") as Element);
+    await fireEvent.click(button("Resume turning") as Element);
+    await fireEvent.click(button("Reset height") as Element);
     expect(View.last.turn).toHaveBeenCalledOnce();
     expect(View.last.lower).toHaveBeenCalledOnce();
   });

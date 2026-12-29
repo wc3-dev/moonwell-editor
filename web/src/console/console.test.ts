@@ -173,7 +173,7 @@ describe("the terminal", () => {
       false,
     ]);
 
-    await click("Hide the Console");
+    await click("Hide Console");
     expect(shows()).toBe(false);
   });
 
@@ -348,7 +348,7 @@ describe("the tabs", () => {
 
   it("start any shell of the computer from the list beside them", async () => {
     const { sent } = await open();
-    await click("Pick a shell for a new terminal");
+    await click("Choose shell");
     await fireEvent.click(await screen.findByRole("menuitem", { name: "Git Bash" }));
     await waitFor(() => expect(names()).toEqual(["PowerShell 7", "Git Bash"]));
     expect(sent("start").at(-1)).toMatchObject({ shell: "bash" });
@@ -358,10 +358,10 @@ describe("the tabs", () => {
   it("have no list where the core cannot say, which is said, nor once the console is hidden", async () => {
     let answer = () => refused("failed", "No shells.");
     const { said, toggleConsole } = await open(1, { shells: () => answer() });
-    await click("Pick a shell for a new terminal");
+    await click("Choose shell");
     await waitFor(() => expect(said).toEqual(["No shells."]));
     answer = () => answered(shells) as never;
-    const pick = click("Pick a shell for a new terminal");
+    const pick = click("Choose shell");
     toggleConsole();
     expect(shows()).toBe(false);
     await pick;

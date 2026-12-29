@@ -495,7 +495,7 @@ describe("the map's own object", () => {
   it("is copied at once with its key", async () => {
     await editor.actions.copyNow();
     await shows("Captain h002");
-    expect(said).toEqual(["Copied Captain (h001) to h002"]);
+    expect(said).toEqual(["Duplicated Captain (h001) as h002"]);
   });
 
   it("is deleted once the user says so, and its base shows", async () => {
@@ -679,9 +679,9 @@ describe("an object's menu", () => {
   });
 
   it("says what a new object is based on: this one, or the base of the map's own", async () => {
-    expect(await item("hkni", "New based on this…")).toBeDefined();
-    expect(await item("h001", "New based on its base…")).toBeDefined();
-    expect(await item("h001", "New based on this…")).toBeUndefined();
+    expect(await item("hkni", "New from this…")).toBeDefined();
+    expect(await item("h001", "New from base…")).toBeDefined();
+    expect(await item("h001", "New from this…")).toBeUndefined();
   });
 
   it("pastes only an object of the same kind", async () => {

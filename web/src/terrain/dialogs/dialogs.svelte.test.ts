@@ -61,7 +61,7 @@ describe("the map's size", () => {
 
   it("is dragged with its ratio locked until the user unlocks it", async () => {
     await open("bounds", { scene: { bounds } });
-    const lock = screen.getByRole("button", { name: "Keep the ratio of width to height" });
+    const lock = screen.getByRole("button", { name: "Lock aspect ratio" });
     expect(lock.getAttribute("aria-pressed")).toBe("true");
     screen.getByText("14 × 14 tiles are played on.");
     await drag("1 0", 290, 0);
@@ -96,7 +96,7 @@ describe("the map's size", () => {
     await open("bounds", { scene: { bounds: wide as Scene["bounds"], columns: 65 } });
     const warns = () => screen.queryByText(/is removed with it/);
     expect(warns()).toBeNull();
-    await press("Keep the ratio of width to height");
+    await press("Lock aspect ratio");
     await type("Width", "32");
     await fireEvent.blur(box("Width"));
     expect(warns()).toBeTruthy();
@@ -187,7 +187,7 @@ describe("the tileset", () => {
     await screen.findByText("Dirt");
     await fireEvent.click(screen.getAllByRole("button", { name: "Take out" })[0] as Element);
     // Some of the ground has it.
-    screen.getByRole("region", { name: "Taken off the list, and what the ground gets instead" });
+    screen.getByRole("region", { name: "Replacements" });
     await press("Apply");
     await closed();
     const plan = { tileset: "L", tiles: ["Lgrs"], cliffs: ["CLdi", "CLgr"] };
@@ -205,10 +205,10 @@ describe("a tile", () => {
     desk.editor.chosen.area = area;
     flushSync();
     await screen.findByText("Dirt · 5 corners");
-    await check("Swap the two");
+    await check("Swap");
     await press("Replace");
     expect((await screen.findByRole("status")).textContent).toBe("5 corners changed.");
-    await check("Only in the terrain chosen");
+    await check("Selected area only");
     await press("Replace");
     await waitFor(() => expect(desk.sent).toHaveLength(2));
     const what = { from: "Ldrt", to: "Lgrs", cliffs: false, swap: true };
@@ -245,7 +245,7 @@ describe("the things of a type", () => {
     await fireEvent.click(await screen.findByRole("option", { name: /Knight/ }));
     await press("Replace");
     expect((await screen.findByRole("status")).textContent).toBe("2 things changed.");
-    await check("Only among the things chosen");
+    await check("Selected things only");
     screen.getByText("3 on the map");
     await press("Replace");
     await waitFor(() => expect(desk.sent).toHaveLength(2));
@@ -272,7 +272,7 @@ describe("the whole ground", () => {
 
   it("has every doodad put on it", async () => {
     await open("heights");
-    await press("Put every doodad and destructible on the ground");
+    await press("Drop all doodads and destructibles to ground");
     await screen.findByText("Every doodad and destructible is on the ground.");
     expect(desk.sent).toEqual([["settle", { numbers: null }]]);
   });
@@ -284,9 +284,9 @@ describe("the whole ground", () => {
     flushSync();
     const move = () => screen.getByRole<HTMLButtonElement>("button", { name: "Move" });
     expect(move().disabled).toBe(true);
-    await press("Put every doodad and destructible on the ground");
+    await press("Drop all doodads and destructibles to ground");
     await waitFor(() => expect(desk.sent).toEqual([["settle", { numbers: [1] }]]));
-    await check("Only in the terrain chosen");
+    await check("Selected area only");
     await waitFor(() => expect(move().disabled).toBe(false));
   });
 });
@@ -318,7 +318,7 @@ describe("the map's size, while the map is read", () => {
     await screen.findByRole("dialog");
     expect(screen.queryByText(/has no info file/)).toBeNull();
     screen.getByText("Drawing the map…");
-    const lock = await screen.findByRole("button", { name: "Keep the ratio of width to height" });
+    const lock = await screen.findByRole("button", { name: "Lock aspect ratio" });
     expect(lock.getAttribute("aria-pressed")).toBe("true");
   });
 

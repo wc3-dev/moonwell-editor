@@ -40,7 +40,7 @@ async function openTheMap(conversation = editAUnit()): Promise<void> {
   await fireEvent.click(within(notice).getByRole("button", { name: "Close" }));
   await waitFor(() => expect(button("Open Folder…").disabled).toBe(false));
   await fireEvent.click(button("Open Folder…"));
-  const box = await screen.findByLabelText("The path of a map folder or archive (.w3x, .w3m)");
+  const box = await screen.findByLabelText("Map folder or archive (.w3x, .w3m)");
   await fireEvent.input(box, { target: { value: map } });
   await fireEvent.click(button("Open"));
   // It opens on its terrain.
@@ -84,7 +84,7 @@ describe("the editor", () => {
     expect(button("Open Folder…").textContent).toContain("Ctrl O");
     expect(core.names[0]).toBe("settings.files");
     await fireEvent.click(button("View"));
-    await screen.findByRole("menuitem", { name: "Show or hide the terminal Ctrl `" });
+    await screen.findByRole("menuitem", { name: "Toggle Terminal Ctrl `" });
   });
 
   it("opens a map, changes a unit, undoes, redoes and saves", async () => {
@@ -117,7 +117,7 @@ describe("the editor", () => {
     await fireEvent.click(
       await screen.findByRole("menuitem", { name: "Open Folder… Ctrl Shift O" }),
     );
-    const box = await screen.findByLabelText("The path of a map folder or archive (.w3x, .w3m)");
+    const box = await screen.findByLabelText("Map folder or archive (.w3x, .w3m)");
     await fireEvent.input(box, { target: { value: map } });
     await fireEvent.click(button("Open"));
     await screen.findByText("The map has unsaved changes. Save them before opening another map?");
@@ -144,7 +144,7 @@ describe("the editor", () => {
 
   it("makes a hero from the Paladin, and deletes it", async () => {
     await openTheMap(makeAnObject());
-    await fireEvent.input(screen.getByLabelText("Filter the tree"), { target: { value: "hpal" } });
+    await fireEvent.input(screen.getByLabelText("Filter objects"), { target: { value: "hpal" } });
     await fireEvent.click(await screen.findByRole("treeitem", { name: /Hpal$/ }));
     await screen.findByRole("heading", { level: 1, name: /Hpal/ });
 

@@ -15,11 +15,11 @@ const horn = soundOf(1, "Horn", { volume: 64, pitch: 1.5, looping: true, is3D: t
 const bell = soundOf(2, "Bell", { volume: 100, imported: true, path: "war3mapImported/tone.wav" });
 const war = soundOf(3, "War", { music: true, path: "Sound/Music/War.ogg" });
 
-const contents = () => screen.getByRole("listbox", { name: "The map's sounds" });
+const contents = () => screen.getByRole("listbox", { name: "Map sounds" });
 const sound = (name: string) => screen.findByRole("option", { name });
 const files = () => screen.getByRole("tree", { name: "Sound files" });
 const fileRow = (name: string | RegExp) => screen.findByRole("treeitem", { name });
-const values = () => within(screen.getByRole("complementary", { name: "Values of the sound" }));
+const values = () => within(screen.getByRole("complementary", { name: "Sound values" }));
 const number = (name: string) => values().getByRole<HTMLInputElement>("textbox", { name });
 const chosen = (list: HTMLElement) =>
   [...list.querySelectorAll('[aria-selected="true"]')].map((row) => row.textContent?.trim());
@@ -80,7 +80,7 @@ describe("the map's sounds", () => {
 
   it("are made with buttons that have a name also where there is no room for it", () => {
     showSounds([horn]);
-    const buttons = within(screen.getByRole("group", { name: "Files into the map" })).getAllByRole(
+    const buttons = within(screen.getByRole("group", { name: "File actions" })).getAllByRole(
       "button",
     );
     expect(buttons.map((button) => button.ariaLabel)).toEqual(
@@ -173,7 +173,7 @@ describe("the map's sounds", () => {
   it("have their file shown on a stage that was filtered, and leave the filter when it finds that", async () => {
     showSounds([horn, bell]);
     await fileRow(/Hint/);
-    const filter = screen.getByRole<HTMLInputElement>("textbox", { name: "Filter the files" });
+    const filter = screen.getByRole<HTMLInputElement>("textbox", { name: "Filter files" });
     await fireEvent.input(filter, { target: { value: "gruntyes" } });
     await waitFor(() => expect(screen.queryByRole("treeitem", { name: /Hint/ })).toBeNull());
     await fireEvent.click(await sound("Bell"));
@@ -196,7 +196,7 @@ describe("the map's sounds", () => {
 
   it("are gone to from another page, also when the filter does not find them", async () => {
     const { showSound, visited } = showSounds([horn, bell]);
-    const filter = screen.getByRole("textbox", { name: "Filter the map's sounds" });
+    const filter = screen.getByRole("textbox", { name: "Filter sounds" });
     await fireEvent.input(filter, { target: { value: "horn" } });
     await showSound(2);
     await sound("Bell");
@@ -453,7 +453,7 @@ describe("the files", () => {
   it("are found by what the game plays them by", async () => {
     showSounds([]);
     await fileRow(/Hint/);
-    const filter = screen.getByRole("textbox", { name: "Filter the files" });
+    const filter = screen.getByRole("textbox", { name: "Filter files" });
     await fireEvent.input(filter, { target: { value: "gruntyes" } });
     await waitFor(() => expect(screen.queryByRole("treeitem", { name: /Hint/ })).toBeNull());
     await fileRow(/GruntYes1/);
@@ -465,7 +465,7 @@ describe("the files", () => {
 it("the contents have the cursor in their filter once the user asks for that", async () => {
   const { command } = showSounds([]);
   command("filterContents").run();
-  const filter = screen.getByRole("textbox", { name: "Filter the map's sounds" });
+  const filter = screen.getByRole("textbox", { name: "Filter sounds" });
   await waitFor(() => expect(document.activeElement).toBe(filter));
 });
 
