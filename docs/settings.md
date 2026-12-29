@@ -96,7 +96,9 @@ The editor never stops starting over this file.
 - **A theme id with no theme** (a theme file you removed, or a VS Code theme's id from before the editor had its own
   themes) shows the default theme. The id stays in the file, and the theme comes back when a theme with that id does.
 - **A change the editor can't save** (the disk is full, the folder is locked) is kept for the session, and Preferences says
-  that it was not saved.
+  that it was not saved. The editor tries again until it can.
+- **A file that another program saves just as you change something in Preferences** keeps what that program wrote, and your
+  change is made in it.
 
 ## hotkeys.json
 
@@ -334,4 +336,4 @@ the line.
   the default keys are used until that.
 - **A file with nothing in it, or no file** is every default. The first key you set in Preferences creates it.
 - **A change the editor can't save** (the disk is full, the folder is locked) is kept for the session, and Preferences says
-  that it was not saved.
+  that it was not saved. The editor tries again until it can.

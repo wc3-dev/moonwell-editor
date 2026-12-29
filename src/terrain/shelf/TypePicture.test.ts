@@ -50,7 +50,12 @@ afterEach(() => {
 });
 
 function show() {
-  connect(new FakeCore(() => answered({ samples: [footman({ model: "Tree.mdl" })] })));
+  const samples = [footman({ model: "Tree.mdl" })];
+  connect(
+    new FakeCore(({ command }) =>
+      command === "settings.write" ? answered() : answered({ samples }),
+    ),
+  );
   const state = { dirty: false, canUndo: false, canRedo: false, parts: {} };
   const pictures = new TypePictures({ map: { id: 1, info: mapAt("C:\\Maps\\Sample"), state } });
   const props = { pictures, kind: "doodad", typeId: "tree", name: "Tree" } as const;
