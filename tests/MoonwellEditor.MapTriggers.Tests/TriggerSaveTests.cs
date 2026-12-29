@@ -644,10 +644,10 @@ public sealed class TriggerSaveTests
         });
         Assert.Equal("", map.Save());
 
-        map.Triggers.Edit(edits => edits.Rename(trigger, "Other"));
+        map.Triggers.Edit(edits => edits.SetOptions(trigger, new TriggerOptions(Enabled: false)));
 
         Assert.Equal("", map.Save());
-        Assert.Contains("gg_trg_Other", map.Script);
+        Assert.DoesNotContain("Q = ", map.Script);
     }
 
     [Fact]

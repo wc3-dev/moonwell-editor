@@ -171,6 +171,21 @@ public sealed class PlacedThingsTests
         }
     }
 
+    // The page has the same places in change.test.ts, from 0, 0 instead of 3072, 3072.
+    [Fact]
+    public void A_bridge_turns_with_a_building_without_its_texture()
+    {
+        using var made = SmallGame.Map();
+        MakeFarm(made);
+        made.Objects.Set(ObjectKind.Destructable, "LTlt", [new NewValue("bptx", 0, @"PathTextures\10x4Default.tga"), new NewValue("bfxr", 0, "270")]);
+        int[] numbers = [Place(made, ThingKind.Destructable, "LTlt", 3104, 3072), Place(made, ThingKind.Unit, "Hpal", 3328, 3072)];
+        Assert.Equal([(3104f, 3072f), (3328f, 3072f)], numbers.Select(number => PlaceOf(made, number)));
+
+        made.Terrain.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs(numbers, Arrangement.Left)));
+
+        Assert.Equal([(3072f + 96, 3072f - 64), (3072f + 64, 3072f + 128)], numbers.Select(number => PlaceOf(made, number)));
+    }
+
     // One beside it stays as far from it as it was, whether what is pasted was turned or not.
     [Theory]
     [InlineData(2030, null)]
