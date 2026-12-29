@@ -133,6 +133,39 @@ public sealed class PasteTests
         Assert.Equal("a parameter has no value", Pasted("call TriggerExecute"));
     }
 
+    // Also when the file was moved before the copy and that is undone, and when nothing but the copy has the path.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_file_goes_by_the_path_it_has_now(bool isCut)
+    {
+        const string Old = @"war3mapImported\a.mdx";
+        const string New = @"Models\b.mdx";
+        AddVariable("Text", "string");
+        var set = _document.Edit(edits => edits.AddFunction(_trigger, new FunctionPlace(), FunctionKind.Action, "SetVariable"));
+        Set(set + "/p0", ParameterKind.Variable, "Text");
+        Set(set + "/p1", ParameterKind.Value, Old);
+        _document.Copy(_trigger, set);
+        if (isCut)
+        {
+            _document.Edit(edits => edits.DeleteFunction(_trigger, set));
+        }
+
+        var before = _document.State;
+        _document.Edit(edits => edits.FollowFiles(path => path == @"war3mapImported\c.mdx" ? "c.mdx" : null));
+        Assert.Same(before, _document.State);
+        Move(Old, "a.mdx");
+        Move("a.mdx", New);
+        Assert.Equal(@"set udg_Text = ""Models\\b.mdx""", Pasted("set udg_"));
+
+        _document.Edit(edits => edits.Paste(_trigger, new FunctionPlace()));
+        _document.Copy(_trigger, _document.State.Live.OfType<War3Net.Build.Script.TriggerDefinition>().Single().Functions[^1].Path());
+        _document.State = before;
+        Assert.Equal(@"set udg_Text = ""war3mapImported\\a.mdx""", Pasted("set udg_"));
+
+        void Move(string from, string to) => _document.Edit(edits => edits.FollowFiles(path => path == from ? to : null));
+    }
+
     // An undo puts the state from before a rename back.
     [Fact]
     public void What_is_on_the_map_goes_by_the_name_it_has_now()
