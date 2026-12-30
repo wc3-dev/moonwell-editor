@@ -23,7 +23,7 @@ internal static class Texts
         """;
 
     public static string NoPage(string folder) =>
-        $"There is no page in {folder}. Run npm run build in moonwell-editor-web, then build the program again.";
+        $"There is no page in {folder}. Run npm run build in web, then build the program again.";
 
     public static string NotLoaded(string error) => $"The page could not be loaded: {error}";
 

@@ -5,7 +5,7 @@ public sealed record Options
 {
     /// <summary>How to use the program.</summary>
     public const string Usage = """
-        Serves the core to the page in a browser: start it, then npm run dev in moonwell-editor-web.
+        Serves the core to the page in a browser: start it, then npm run dev in web.
 
           --map <path>     opens this map, a folder or an archive, when the page loads
           --sample         opens a copy of a small sample map with a little of the game's data, for a computer without the game

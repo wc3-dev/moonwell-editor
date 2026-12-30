@@ -25,6 +25,6 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    fs: { allow: [".", "../moonwell-editor-core/contract"] },
+    fs: { allow: [".", "../core/contract"] },
   },
 });
