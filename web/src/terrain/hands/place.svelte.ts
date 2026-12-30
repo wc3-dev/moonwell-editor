@@ -2,7 +2,7 @@ import { type PlacedThing, type PlaceType, part } from "../../bridge/index.ts";
 import type { Kit } from "../kit.ts";
 import { isOn } from "../limits.ts";
 import { crowded, ghostOf, type Spot, seeded, spotsUnder } from "../placing.ts";
-import { isTooDeep, marked, Room } from "../room.ts";
+import { isBarred, marked, Room } from "../room.ts";
 import { type Drag, type Hand, type Held, mostGhosts, type Point, type Press } from "./hand.ts";
 import { Queue } from "./queue.ts";
 import type { ThingsHand } from "./things.svelte.ts";
@@ -62,11 +62,14 @@ export class PlaceHand implements Hand {
 
   get ghosts(): PlacedThing[] {
     const type = this.#type();
-    const { mouse, room, tools, view } = this.#kit;
-    const { ground } = mouse;
+    const kit = this.#kit;
+    const { room, tools } = kit;
+    const { ground } = kit.mouse;
     if (!type || !ground || ground === this.#ended) return [];
     const ghosts = this.#under(type, ground).map(({ ghost }) => ghost);
-    return marked(ghosts.slice(-mostGhosts), tools.overlap ? null : room, view);
+    const stands = (ghost: PlacedThing) =>
+      !isBarred(kit, ghost) && (tools.overlap || room.has(ghost));
+    return marked(ghosts.slice(-mostGhosts), stands);
   }
 
   /** With Ctrl it turns the next one, and with Shift it makes the brush larger. */
@@ -205,11 +208,13 @@ class Trail implements Drag {
     this.#queue.add(...planted);
   }
 
-  // What takes up no room, or may stand in others, keeps some distance to those put down before in the drag all the same.
+  // What takes up no or little room, or may stand in others, keeps some distance to those put down before in the drag all the same.
   #hasRoom({ ghost, spot }: Planted): boolean {
-    if (isTooDeep(this.#kit.view, ghost)) return false;
-    if (this.#kit.tools.overlap || !ghost.body) return !crowded(this.#type, this.#spots, spot);
-    return this.#kit.room.has(ghost) && this.#room.has(ghost);
+    const kit = this.#kit;
+    if (isBarred(kit, ghost)) return false;
+    const isFree = kit.tools.overlap || !ghost.body;
+    if ((isFree || ghost.kind === "item") && crowded(this.#type, this.#spots, spot)) return false;
+    return isFree || (kit.room.has(ghost) && this.#room.has(ghost));
   }
 
   // Those the core has placed are on the map from now on, and need no ghosts.

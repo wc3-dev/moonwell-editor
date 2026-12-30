@@ -5,11 +5,14 @@ import { Queue } from "./queue.ts";
 import { Stroke } from "./stroke.ts";
 
 let sent: [number, number][][];
+/** For each step of a stroke, whether nothing comes after it. */
+let ends: boolean[];
 /** Answers the step that is on its way. */
 let answer: (to: unknown) => void;
 
-const send = (points: { x: number; y: number }[]) => {
+const send = (points: { x: number; y: number }[], last: boolean) => {
   sent.push(points.map(({ x, y }) => [x, y]));
+  ends.push(last);
   return new Promise((resolve) => {
     answer = resolve;
   });
@@ -26,6 +29,7 @@ const refused = () => answered(undefined);
 beforeEach(() => {
   vi.useFakeTimers();
   sent = [];
+  ends = [];
 });
 afterEach(() => vi.useRealTimers());
 
@@ -43,15 +47,38 @@ describe("a stroke", () => {
         [80, 0],
       ],
     ]);
-    stroke.end();
+    const ended = vi.fn();
+    void stroke.end().then(ended);
     await taken();
-    expect(sent).toHaveLength(2);
+    expect([sent.slice(2), ends]).toEqual([[[]], [false, false, true]]);
+    expect(ended).not.toHaveBeenCalled();
+    await taken();
+    expect(ended).toHaveBeenCalled();
+  });
+
+  it("ends with the points that are left, if there are any", async () => {
+    const stroke = new Stroke([0, 0], send);
+    stroke.move(at(40));
+    void stroke.end();
+    await taken();
+    expect([sent, ends]).toEqual([
+      [[[0, 0]], [[40, 0]]],
+      [false, true],
+    ]);
+  });
+
+  it("goes on when the mouse comes back to the map", async () => {
+    const stroke = new Stroke([0, 0], send);
+    stroke.move(off);
+    await taken();
+    stroke.move(at(500));
+    expect(ends).toEqual([false, false]);
   });
 
   it("goes over the ground between two places of a quick mouse", () => {
     const stroke = new Stroke([0, 0], send);
     stroke.move(at(60, 80));
-    stroke.end();
+    void stroke.end();
     sendTyped();
     expect(sent.flat()).toEqual([
       [0, 0],
@@ -68,7 +95,7 @@ describe("a stroke", () => {
     stroke.move(off);
     stroke.move(at(500));
     stroke.move(at(564));
-    stroke.end();
+    void stroke.end();
     sendTyped();
     expect(sent.flat().map(([x]) => x)).toEqual([0, 10, 500, 532, 564]);
   });
@@ -76,7 +103,7 @@ describe("a stroke", () => {
   it("goes to where the button is let go", () => {
     const stroke = new Stroke([0, 0], send);
     for (const x of [30, 60, 90]) stroke.move(at(x));
-    stroke.end();
+    void stroke.end();
     sendTyped();
     expect(sent.flat().map(([x]) => x)).toEqual([0, 60, 90]);
   });
@@ -86,7 +113,7 @@ describe("a stroke", () => {
     stroke.move(at(10));
     stroke.move(off);
     stroke.move(off);
-    stroke.end();
+    void stroke.end();
     sendTyped();
     expect(sent.flat().map(([x]) => x)).toEqual([0, 60]);
   });
@@ -95,8 +122,8 @@ describe("a stroke", () => {
     const stroke = new Stroke([5, 5], send);
     await taken();
     await vi.advanceTimersByTimeAsync(2000);
-    stroke.end();
-    expect(sent).toEqual([[[5, 5]]]);
+    void stroke.end();
+    expect(sent).toEqual([[[5, 5]], []]);
   });
 
   it("ends when the core refuses a step", async () => {
@@ -104,13 +131,14 @@ describe("a stroke", () => {
     stroke.move(at(64));
     await refused();
     await vi.advanceTimersByTimeAsync(500);
+    await stroke.end();
     expect(sent).toHaveLength(1);
   });
 
   it("has what it gathered go before a save that is asked for meanwhile", async () => {
     const stroke = new Stroke([0, 0], send);
     stroke.move(at(64));
-    stroke.end();
+    void stroke.end();
     sendTyped();
     expect(sent).toEqual([
       [[0, 0]],

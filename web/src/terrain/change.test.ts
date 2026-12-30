@@ -16,7 +16,7 @@ function kitOf(...places: [x: number, y: number][]) {
 function kitWith(things: PlacedThing[], land: Partial<Land> = {}) {
   const edit = vi.fn(async () => true);
   const edges: MapRect = { left: -1024, bottom: -1024, right: 1024, top: 1024 };
-  const view = { edges, groundAt: () => 0, waterAt: () => null, onlyShipsAt: () => false, ...land };
+  const view = { edges, groundAt: () => 0, waterAt: () => null, pathingAt: () => null, ...land };
   const coming = someOf(things);
   const kit = {
     ...{ coming, view, edit, tools: { overlap: false, overlaps: {} }, room: new Room(things) },
@@ -266,7 +266,11 @@ describe("things on uneven ground and in water", () => {
   });
 
   it("swim only where nothing but ships goes, if they walk too", () => {
-    const land = { groundAt: () => -60, waterAt: () => 0, onlyShipsAt: (x: number) => x > 0 };
+    const land = {
+      groundAt: () => -60,
+      waterAt: () => 0,
+      pathingAt: (x: number) => (x > 0 ? 0x0a : 0x08),
+    };
     const naga = footman({ x: -512, z: -60, limits: limitsOf({ floats: "whereShipsGo" }) });
     const [ghost] = ghostsOf(kitWith([naga], land), to(1024));
     expect(ghost?.z).toBe(0);

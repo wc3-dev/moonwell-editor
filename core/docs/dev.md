@@ -334,8 +334,8 @@ changes.
 
 Nothing of the map is changed in place. `TerrainPart.Do` gives a `TerrainEdit`, which hands out copies to change and puts them in
 the map at once. At its end it adds what follows from the change, the same for every tool: things rise with the ground, the doodads and
-destructables that come to stand outside the playable area get the mark that World Editor gives them there, and lose it inside, the
-pathing under what changed is worked out again (all other cells keep what World Editor wrote), and the map's info learns where
+destructables that come to stand outside the playable area get the mark that World Editor gives them there, and lose it inside, blight
+grows around new undead buildings and goes where it cannot lie any more, the pathing under what changed is worked out again (all other cells keep what World Editor wrote), and the map's info learns where
 players start and whether the map needs the expansion now. What came of it is a `TerrainStep`: every value before and after, which undo and redo put back.
 
 The pathing has the textures of the doodads and the bridges in it, so it follows their types too. An edit of the objects or of the
@@ -377,15 +377,54 @@ A new thing gets a creation number that none had since the map was opened, and t
 (`TerrainState.NextCreation`): the name in the script is made of it, and would come to mean the new thing.
 
 Things take up room (`Body`), as in World Editor (mdlsvensson, 2026-12-25): a building, a doodad or a destructable the cells of its
-pathing texture, a unit its circle. `Crowding` finds what one would stand in. What would be placed or pasted there is left out, and
+pathing texture, a unit or an item its circle, of which the square around it counts beside such a texture. `Crowding` finds what one would stand in. What would be placed or pasted there is left out, and
 to move or turn something into another is refused (`TerrainError.Taken`), also when both are turned, unless the page says that they may
 overlap. What stands in something already can be moved on. Numbers typed as a place are taken as they are. The page has the same rule
 in `terrain/room.ts`, to show it before it asks: change both.
 
-A unit that walks or hovers stands nowhere that has deep water in its circle, as in World Editor (mdlsvensson, 2026-12-30), and
-`DeepWater` says where that is: the same edits leave it out or are refused then (`TerrainError.TooDeep`), also when things may overlap.
-Ships, what flies or swims, buildings, items, trees and doodads go there. A piece of the map that is pasted with its water is taken as it
-is, since the pathing is worked out anew once the edit ends. This rule too is in `terrain/room.ts`.
+Nor does a thing stand on ground that World Editor does not put it on (mdlsvensson, 2026-12-30). `TypeLimits.Bars` has the bits of a
+pathing cell that its type does not stand on, and `BarredGround` finds whether it covers such a cell: the same edits leave it out or are
+refused then (`TerrainError.Barred`), also when things may overlap. All of this was tried in World Editor 3.0.1:
+
+| What | Does not stand where |
+| --- | --- |
+| Units that walk, ride or hover, items | nothing walks: cliffs, deep water, some tiles |
+| Units that swim too | cliffs are |
+| Ships | no water is |
+| Flyers | nothing flies: outside the playable area |
+| Buildings | their "Placement Prevented By" says: most where nothing is built, some where nothing walks. None outside the playable area, which is all for the neutral ones without it |
+| Shipyards | no water is, and nothing walks |
+| Doodads and destructables | cliffs or water are, if their type is not placeable there |
+| A random building | nothing flies: outside the playable area |
+| Start locations | (they stand anywhere) |
+
+The map's pathing has the cells of its doodads as well, which look like those of a cliff. They do not count here, as doodads take up room
+themselves. A piece of the map that is pasted with its heights, cliffs or water is put down as it is, since the pathing is worked out anew
+once the edit ends. This rule too is in `terrain/room.ts`.
+
+The ground can also change under a thing. A stroke of a brush takes all things off the map that stand on ground barred to them as the
+stroke left it, and so does a paste, in the same edit (`BarredGround.On`): nothing is moved or turned instead, and one undo brings back
+both. That is World Editor's rule too (3.0.1, 2026-12-30). What counts is the stroke's end: a thing that a cliff went through and that
+stands on its top by then stays. So the page says which part of a stroke is the last (`StrokeArgs.Last`), and `terrain.stroke` answers what
+would go as the ground is by now, which the page shows in red. "Replace Tiles" takes nothing, here and there. On World Editor's own ground
+after some 30 strokes and a paste, our rule took 331 of the 332 things that stood well before and went there. Ours differs on purpose in this:
+
+- It goes by the tiles whose pathing the stroke changed. World Editor looks at all that is around the brush, so it also takes what stood
+  badly before, on ground that the stroke left alone.
+- It takes what stands on a cliff's side that only changed along with the ones beside it. World Editor left 4 such things of some 280.
+- It leaves what only stands in something else, such as a farm in a farm, which World Editor takes: here things may overlap.
+
+A building that grows blight has it around it as soon as it is put on the map, in the same edit (`TerrainEdit.GrowBlight`), as in World
+Editor. All of this was tried in 3.0.1 (2026-12-30), and the same buildings put down in both gave the same corners and pathing:
+
+- It is a building with the ability `Abgs` or `Abgl`, and all corners as far from it as the ability's area says get blight: 768 around most,
+  960 around a Necropolis (`ThingTypes.BlightAround`). An ability made from one of the two does nothing.
+- One that is moved, copied or pasted has it in its new place too. What it left behind stays, also when it is deleted. World Editor lays it
+  on the way of a drag as well; here only where the building is dropped.
+- `Blight` lays it, for the brush too: only on corners whose ground can all be built on (`Pathing.TakesBlight`), with rough dirt under it, and
+  that on one in six of the corners two off. The tiles keep their variations.
+- A cliff, water or a tile that comes to where it lies takes it off beside that alone: it stays on a plateau (`TerrainEdit.ClearBlight`).
+- In the pathing it is a mark of its own on the cells nearest to its corners. The rest of those cells stays, whoever made them so.
 
 A thing can name an item table, a random group or, as a waygate, a region. The edit that removes one of those takes it from the
 things too, so none names what is not there: the script would not take such a thing. What was copied before names neither what

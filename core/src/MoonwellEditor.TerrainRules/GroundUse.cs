@@ -19,10 +19,6 @@ internal sealed class GroundUse(
     private static readonly (double Own, double Around) Smoothed = (0.80, 0.20);
     private static readonly (double Own, double Around) Roughened = (1.00, 0.05);
 
-    // Blight lays rough dirt by chance on one in so many of the corners two columns or rows from each corner it covers.
-    private const int BlightChance = 5;
-    private const int BlightReach = 2;
-
     private readonly int _columns = (int)terrain.Width + 1;
     private readonly List<TerrainTile> _corners = terrain.TerrainTiles;
 
@@ -40,6 +36,10 @@ internal sealed class GroundUse(
         if (GroundTools.ChangesCliffs(tool))
         {
             MakeCliffs(covered.Select(corner => Number(corner.Column, corner.Row)));
+        }
+        else if (tool == GroundTool.Blight)
+        {
+            start.Blight?.Lay(covered.Select(corner => Number(corner.Column, corner.Row)), change);
         }
         else
         {
@@ -74,24 +74,16 @@ internal sealed class GroundUse(
         }
     }
 
-    // The tools for heights, blight and the boundary. A paint does nothing here: its tile comes after.
+    // The tools for heights and the boundary, and the one that takes blight away. A paint does nothing here: its tile comes after.
     private void Shape(List<(int Column, int Row, float Weight)> covered)
     {
         // Both go by the ground as it was before the brush changed any of it.
         var averages = tool is GroundTool.Smooth or GroundTool.Roughen
             ? covered.ConvertAll(corner => Average(corner.Column, corner.Row))
             : null;
-        var sound = tool == GroundTool.Blight && start.BlightTile >= 0
-            ? covered.FindAll(corner => !_corners[Number(corner.Column, corner.Row)].IsBlighted)
-            : [];
         foreach (var (at, (column, row, weight)) in covered.Index())
         {
             Shape(Number(column, row), weight, averages?[at] ?? 0);
-        }
-
-        foreach (var (column, row, _) in sound)
-        {
-            RoughUp(column, row);
         }
     }
 
@@ -99,7 +91,7 @@ internal sealed class GroundUse(
     {
         var corner = _corners[index];
         var height = GroundTools.Bounded(HeightOf(corner, weight, average));
-        var blighted = tool == GroundTool.Blight || (tool != GroundTool.BlightRemove && corner.IsBlighted);
+        var blighted = tool != GroundTool.BlightRemove && corner.IsBlighted;
         var boundary = tool == GroundTool.Boundary || (tool != GroundTool.BoundaryRemove && corner.IsBoundary);
         if (corner.Height == height && corner.IsBlighted == blighted && corner.IsBoundary == boundary)
         {
@@ -135,29 +127,6 @@ internal sealed class GroundUse(
     private float Average(int column, int row) =>
         GroundTools.Within(terrain, column, row, 1).Average(corner => _corners[Number(corner.Column, corner.Row)].Height);
 
-    // A corner that got blight has another tile under it, and so have some of the corners around it.
-    private void RoughUp(int column, int row)
-    {
-        var tile = start.BlightTile;
-        var index = Number(column, row);
-        if (_corners[index].Texture != tile)
-        {
-            var corner = change(index);
-            corner.Texture = tile;
-            GroundTools.Vary(corner, GroundTools.AnyVariation());
-        }
-
-        foreach (var (right, up) in GroundTools.Within(terrain, column, row, BlightReach))
-        {
-            var around = Number(right, up);
-            var far = Math.Max(Math.Abs(right - column), Math.Abs(up - row)) == BlightReach;
-            if (far && !_corners[around].IsBlighted && Random.Shared.Next(BlightChance) == 0)
-            {
-                GiveTile(around, tile);
-            }
-        }
-    }
-
     // A painted corner loses its blight, and gets a variation by chance when its tile is another one.
     private void GiveTile(int index, int texture)
     {
@@ -177,7 +146,8 @@ internal sealed class GroundUse(
         corner.IsBlighted = false;
     }
 
-    // A cliff or water tool on some corners; then the corners around follow (see GroundTools.Follow).
+    // A cliff or water tool on some corners; then the corners around follow (see GroundTools.Follow). Blight stays on what can still be built
+    // on, as in World Editor: what it cannot lie on any more loses it when the edit ends.
     private void MakeCliffs(IEnumerable<int> indices)
     {
         var water = tool is GroundTool.ShallowWater or GroundTool.DeepWater;
@@ -202,7 +172,6 @@ internal sealed class GroundUse(
             corner = change(index);
             corner.CliffLevel = level;
             corner.IsRamp = false;
-            corner.IsBlighted = false;
             corner.IsWater = wet;
             if (water)
             {

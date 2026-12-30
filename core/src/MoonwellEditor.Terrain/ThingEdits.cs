@@ -135,7 +135,7 @@ internal static class ThingEdits
 
     /// <summary>
     /// Places things, and gives their numbers. What would be off the map is left out, and what would stand in something, one of
-    /// the others too, or in water that is too deep for it.
+    /// the others too, or on ground that is barred to it.
     /// </summary>
     public static IReadOnlyList<int> Place(TerrainEdit edit, PlaceArgs args)
     {
@@ -156,8 +156,9 @@ internal static class ThingEdits
 
         var ground = state.NeedGround();
         var numbers = new List<int>();
-        var there = args.Overlap ? null : new Crowding(state, [.. args.Spots.Select(spot => new Vector2(spot.X, spot.Y))]);
-        var water = new DeepWater(state);
+        var places = args.Spots.Select(spot => new Vector2(spot.X, spot.Y)).ToList();
+        var there = args.Overlap ? null : new Crowding(state, places);
+        var barred = new BarredGround(state, places);
         foreach (var spot in args.Spots.Take(args.Kind == ThingKind.StartLocation ? 1 : args.Spots.Count))
         {
             var thing = New(args.Kind, args.TypeId, args.Owner, spot, types);
@@ -168,7 +169,7 @@ internal static class ThingEdits
             }
 
             thing.Position = new Vector3(at, edit.GroundAt(at.X, at.Y));
-            if (water.Has(thing) || there?.Under(thing).Any() == true)
+            if (barred.Has(thing) || there?.Under(thing).Any() == true)
             {
                 continue;
             }
@@ -209,7 +210,7 @@ internal static class ThingEdits
     /// Moves things, each to its place on the ground there; one whose height is fixed keeps it over the ground. Several that go the same
     /// way keep their places to each other: all go as far as those that keep to the grid.
     /// </summary>
-    /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/> or <see cref="TerrainError.TooDeep"/>.</exception>
+    /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/> or <see cref="TerrainError.Barred"/>.</exception>
     public static void Move(TerrainEdit edit, MoveArgs args) => InRoom(edit, args.Things.Select(thing => thing.Number), args.Overlap, () =>
     {
         // The places cross the bridge as numbers with fewer digits than the page works with.
@@ -230,7 +231,7 @@ internal static class ThingEdits
     /// <summary>
     /// Puts copies of things some way from them, all as one, and gives the copies' numbers. What was copied to be pasted stays.
     /// </summary>
-    /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/> or <see cref="TerrainError.TooDeep"/>.</exception>
+    /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/> or <see cref="TerrainError.Barred"/>.</exception>
     public static IReadOnlyList<int> Duplicate(TerrainEdit edit, DuplicateArgs args)
     {
         var state = edit.State;
@@ -239,10 +240,9 @@ internal static class ThingEdits
         var originals = args.Numbers.Distinct().Select(number => (Number: number, Thing: edit.Thing(number)))
             .Where(each => !each.Thing.IsStart()).ToList();
         var by = Stepped(types, originals.Select(each => each.Thing), new Vector2(args.X, args.Y));
-        var there = args.Overlap || !goes
-            ? null
-            : new Crowding(state, [.. originals.Select(each => PlaceOf(each.Thing)).SelectMany(at => new[] { at, at + by })]);
-        var water = new DeepWater(state);
+        var places = originals.Select(each => PlaceOf(each.Thing)).SelectMany(at => new[] { at, at + by }).ToList();
+        var there = args.Overlap || !goes ? null : new Crowding(state, places);
+        var barred = new BarredGround(state, places);
         var copies = originals.Select(each =>
         {
             var (number, original) = each;
@@ -258,9 +258,9 @@ internal static class ThingEdits
                 Raise(edit, copy, args.Z);
             }
 
-            if (goes && water.Has(copy) && !water.Has(original))
+            if (goes && barred.Has(copy) && !barred.Has(original))
             {
-                throw DeepWater.Refused();
+                throw BarredGround.Refused();
             }
 
             // It may stand in what its original does, as if that were moved on, but not in the original.
@@ -277,7 +277,7 @@ internal static class ThingEdits
 
     /// <summary>Turns things, each where it stands or all about their middle, or tilts them.</summary>
     /// <exception cref="RefusedException">
-    /// <see cref="TerrainError.Taken"/>, <see cref="TerrainError.TooDeep"/>, or <see cref="TerrainError.TerrainFile"/>: the map's file has no room for a tilt.
+    /// <see cref="TerrainError.Taken"/>, <see cref="TerrainError.Barred"/>, or <see cref="TerrainError.TerrainFile"/>: the map's file has no room for a tilt.
     /// </exception>
     public static void Turn(TerrainEdit edit, TurnArgs args) => InRoom(edit, args.Numbers, args.Overlap, () =>
     {
@@ -299,7 +299,7 @@ internal static class ThingEdits
     });
 
     /// <summary>Turns things a quarter or mirrors them, about their middle.</summary>
-    /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/> or <see cref="TerrainError.TooDeep"/>.</exception>
+    /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/> or <see cref="TerrainError.Barred"/>.</exception>
     public static void Arrange(TerrainEdit edit, ArrangeArgs args) =>
         InRoom(edit, args.Numbers, args.Overlap, () => AboutMiddle(edit, args.Numbers, ThingTurn.Of(args.How)));
 
@@ -465,6 +465,9 @@ internal static class ThingEdits
     /// <summary>Where the map's file has a thing: it can stand beside that (<see cref="ThingTypes.PlaceOf"/>).</summary>
     public static Vector2 PlaceOf(WidgetData thing) => new(thing.Position.X, thing.Position.Y);
 
+    /// <summary>The name of the map's file that a thing is in.</summary>
+    public static string FileOf(WidgetData? thing) => thing is DoodadData ? MapDoodads.FileName : MapUnits.FileName;
+
     /// <summary>The middle of the box around some places.</summary>
     public static Vector2 MiddleOf(IEnumerable<Vector2> places)
     {
@@ -515,15 +518,15 @@ internal static class ThingEdits
             ? new Vector2(PlacedThings.Nearest(by.X, 0), PlacedThings.Nearest(by.Y, 0))
             : by;
 
-    // Makes a change of where things stand, and refuses it when one comes to stand in water that is too deep for it, or in something, be it
+    // Makes a change of where things stand, and refuses it when one comes to stand on ground that is barred to it, or in something, be it
     // another one of them: those that keep to the grid do not go quite as far as the rest when they are turned.
     private static void InRoom(TerrainEdit edit, IEnumerable<int> numbers, bool overlap, Action change)
     {
         var before = numbers.Distinct().ToDictionary(number => number, edit.Thing);
         change();
-        if (DeepWater.Came(edit.State, before))
+        if (BarredGround.Came(edit.State, before))
         {
-            throw DeepWater.Refused();
+            throw BarredGround.Refused();
         }
 
         if (!overlap && Crowding.Came(edit.State, before))

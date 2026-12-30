@@ -498,7 +498,7 @@ public sealed class ThingEditsTests
 
         map.Terrain.Do(edit => ThingEdits.Own(edit, new OwnArgs([1], PlayerRules.NeutralPassive)));
         map.Terrain.Do(edit => ThingEdits.Own(edit, new OwnArgs([3], PlayerRules.NeutralHostile)));
-        map.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Item, "ratf", 0, [new PlaceSpot(0, 0)])));
+        map.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Item, "ratf", 0, [new PlaceSpot(512, 0)])));
         map.Map.Save();
 
         using var reader = new BinaryReader(File.OpenRead(Path.Combine(map.Folder, "war3mapUnits.doo")));

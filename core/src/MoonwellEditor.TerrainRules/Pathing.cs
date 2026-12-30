@@ -79,6 +79,20 @@ public sealed class Pathing(
     /// <summary>Whether ships float on a cell and nothing walks there, as in deep water.</summary>
     public static bool IsOnlyForShips(byte cell) => (cell & (NotWalkable | Dry)) == NotWalkable;
 
+    /// <summary>
+    /// Whether blight can lie on a corner: where all the ground around it can be built on, whatever stands there, and in the boundary too.
+    /// World Editor lays none elsewhere, and takes it off where a cliff comes (3.0.1, 2026-12-30): of more than 130,000 blighted corners
+    /// in the install's 466 maps some eight lie on other ground.
+    /// </summary>
+    public bool TakesBlight(int column, int row)
+    {
+        // A cell of each of the four tiles around it, as all in a quarter of a tile are alike.
+        var (x, y) = (column * CellsAcross, row * CellsAcross);
+        return Takes(x - 1, y - 1) && Takes(x, y - 1) && Takes(x - 1, y) && Takes(x, y);
+
+        bool Takes(int x, int y) => x < 0 || y < 0 || x >= _across || y >= terrain.Height * CellsAcross || IsBuildable(Ground(x, y));
+    }
+
     /// <summary>Works the cells of some tiles out again, as many of them as are on the map.</summary>
     /// <param name="cells">The map's cells, a byte each, row by row from the bottom left.</param>
     /// <param name="tiles">The tiles, by column and row.</param>
@@ -106,6 +120,38 @@ public sealed class Pathing(
             }
         }
     }
+
+    /// <summary>The numbers of the cells that a corner is the nearest to.</summary>
+    /// <param name="corner">The corner's number.</param>
+    public IEnumerable<int> CellsBy(int corner)
+    {
+        var (column, row) = (corner % grid.Columns, corner / grid.Columns);
+        return
+            from y in Enumerable.Range((row * CellsAcross) - 2, CellsAcross)
+            from x in Enumerable.Range((column * CellsAcross) - 2, CellsAcross)
+            where x >= 0 && y >= 0 && x < _across && y < terrain.Height * CellsAcross
+            select (y * _across) + x;
+    }
+
+    /// <summary>
+    /// Has the cells by a corner blighted or not as it is itself, in the boundary too (seen in maps saved by World Editor 3.0.1,
+    /// 2026-12-30), and leaves the rest of them as it is.
+    /// </summary>
+    /// <param name="cells">The map's cells.</param>
+    /// <param name="corner">The corner's number.</param>
+    public void Mark(byte[] cells, int corner)
+    {
+        var blight = terrain.TerrainTiles[corner].IsBlighted ? Blight : (byte)0;
+        foreach (var index in CellsBy(corner))
+        {
+            cells[index] = (byte)((cells[index] & ~Blight) | blight);
+        }
+    }
+
+    /// <summary>What a cell of the map is without the doodads and bridges on it, and without its blight.</summary>
+    /// <param name="x">Its column.</param>
+    /// <param name="y">Its row.</param>
+    public byte Bare(int x, int y) => Cell(x, y, 0);
 
     /// <summary>All the cells of the map, worked out from nothing.</summary>
     public byte[] All()

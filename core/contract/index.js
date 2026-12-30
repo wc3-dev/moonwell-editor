@@ -59,7 +59,11 @@ export const pathingRules = Object.freeze({
   notWalkable: 2,
   notFlyable: 4,
   notBuildable: 8,
+  blighted: 32,
   notFloatable: 64,
+  notSwimmable: 128,
+  cliff: 256,
+  water: 512,
 });
 
 export const thingRules = Object.freeze({

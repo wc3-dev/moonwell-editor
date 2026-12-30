@@ -181,6 +181,9 @@ internal sealed class TerrainState
         return Info ?? throw new RefusedException(TerrainError.NoInfo, Texts.Get("terrain.noInfo"));
     }
 
+    /// <summary>Whether a save could write a file, so that what is in it can be changed.</summary>
+    public bool Writes(string name) => _readOnly(name) == null;
+
     /// <summary>
     /// Refuses to change what is in a file that a save could not write, or that could not be read, as the save would lose what it
     /// holds.

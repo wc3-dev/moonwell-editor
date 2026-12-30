@@ -13,8 +13,8 @@ namespace MoonwellEditor.Terrain;
 /// <summary>
 /// A step of an edit while it is made. It changes the terrain at once, and nothing in place: what it gives to change is a copy,
 /// and the one before goes into the step. What follows from a change is done here once for every tool: things rise and sink
-/// with the ground, the pathing under what changed is worked out again, and the map's info knows where the players start and
-/// whether the map needs the expansion.
+/// with the ground, blight grows around new undead buildings, the pathing under what changed is worked out again, and the map's
+/// info knows where the players start and whether the map needs the expansion.
 /// </summary>
 internal sealed class TerrainEdit
 {
@@ -47,6 +47,11 @@ internal sealed class TerrainEdit
     /// Set by an edit that changes the ground in a way that leaves all the pathing as it is, though it could seem not to.
     /// </summary>
     public bool KeepsPathing { get; set; }
+
+    /// <summary>
+    /// The tiles whose pathing was worked out again as their ground is another one now, by column and row: known once the edit is made.
+    /// </summary>
+    public IReadOnlySet<(int Column, int Row)> Remade { get; private set; } = new HashSet<(int Column, int Row)>();
 
     /// <summary>The terrain, with what the edit has changed so far.</summary>
     public TerrainState State => _state;
@@ -109,6 +114,13 @@ internal sealed class TerrainEdit
 
         _state.HeightsChanged();
         return swap.After;
+    }
+
+    /// <summary>What lays blight on the ground as the edit has it now, as long as that keeps its heights, its cliffs and its water.</summary>
+    public Blight Blight()
+    {
+        var terrain = _state.NeedGround().Terrain;
+        return new Blight(terrain, _state.PathingWith([]), _state.Types.BlightTileOf(terrain));
     }
 
     /// <summary>How high the ground is at a point, as the edit has it now.</summary>
@@ -184,7 +196,7 @@ internal sealed class TerrainEdit
     /// <summary>Puts a changed copy of a thing in its place, or takes the thing away.</summary>
     public void Set(int number, WidgetData? thing)
     {
-        _state.NeedFile((thing ?? _state.Things.Find(number)) is DoodadData ? MapDoodads.FileName : MapUnits.FileName);
+        _state.NeedFile(ThingEdits.FileOf(thing ?? _state.Things.Find(number)));
         Set(_state.Things, _step.Things, number, thing);
     }
 
@@ -258,6 +270,8 @@ internal sealed class TerrainEdit
             Rise();
         }
 
+        ClearBlight();
+        GrowBlight();
         Bound();
         Repath();
         Start();
@@ -323,10 +337,23 @@ internal sealed class TerrainEdit
     private bool SamePlace => _state.Grid is var now && (_before?.Columns, _before?.Rows, _before?.Left, _before?.Bottom)
         == (now?.Columns, now?.Rows, now?.Left, now?.Bottom);
 
-    // The corners the pathing goes by that are other ones than before.
+    // The corners that differ from those there were.
+    private IEnumerable<int> Differing(Func<TerrainTile, TerrainTile, bool> differ)
+    {
+        if (KeepsPathing || !SamePlace || _state.Ground is not { Terrain.TerrainTiles: var after })
+        {
+            return [];
+        }
+
+        var before = _step.Ground?.Before.Terrain.TerrainTiles ?? after;
+        var changed = _step.Ground == null ? _step.Corners.Keys : Enumerable.Range(0, after.Count);
+        return changed.Where(index => differ(_step.Corners.TryGetValue(index, out var swap) ? swap.Before : before[index], after[index]));
+    }
+
+    // The corners the pathing goes by that are other ones than before, but for their blight: that is a mark of its own on it.
     private IEnumerable<int> Walked()
     {
-        if (KeepsPathing || !SamePlace || _state.Ground is not { Terrain: var after })
+        if (_state.Ground is not { Terrain: var after })
         {
             return [];
         }
@@ -336,22 +363,79 @@ internal sealed class TerrainEdit
 
         // Another tileset can have other water: Outland's is an abyss.
         var flows = _step.Ground != null && _state.WaterOf(before) != _state.WaterOf(after);
-        var changed = _step.Ground == null ? _step.Corners.Keys : Enumerable.Range(0, after.TerrainTiles.Count);
-        return changed.Where(index =>
-        {
-            var was = _step.Corners.TryGetValue(index, out var swap) ? swap.Before : before.TerrainTiles[index];
-            var now = after.TerrainTiles[index];
-            return (flows && (was.IsWater || now.IsWater)) || WalkOf(was, wereGrounds) != WalkOf(now, grounds);
-        });
+        return Differing((was, now) => (flows && (was.IsWater || now.IsWater)) || WalkOf(was, wereGrounds) != WalkOf(now, grounds));
 
-        static (float, int, bool, bool, float, bool, bool, byte?) WalkOf(TerrainTile corner, IReadOnlyList<byte> grounds) => (
-            corner.Height, corner.CliffLevel, corner.IsRamp, corner.IsWater, corner.WaterHeight, corner.IsBlighted, corner.IsBoundary,
+        static (float, int, bool, bool, float, bool, byte?) WalkOf(TerrainTile corner, IReadOnlyList<byte> grounds) => (
+            corner.Height, corner.CliffLevel, corner.IsRamp, corner.IsWater, corner.WaterHeight, corner.IsBoundary,
             corner.Texture < grounds.Count ? grounds[corner.Texture] : null);
     }
 
+    // The tiles whose pathing goes by those.
+    private HashSet<(int Column, int Row)> WalkedTiles()
+    {
+        var (tiles, bends) = (new HashSet<(int Column, int Row)>(), new HashSet<(int Column, int Row)>());
+        var cliffs = _step.ChangesCliffs;
+        var columns = _state.Ground?.Columns ?? 1;
+        foreach (var index in Walked())
+        {
+            Around(tiles, index % columns, index / columns, cliffs ? CliffReach : 1);
+            Around(bends, index % columns, index / columns, cliffs ? BendReach : 0);
+        }
+
+        tiles.UnionWith(bends.Where(Moved));
+        return tiles;
+    }
+
+    // Takes the blight off the ground changed where it cannot lie any more, as beside a cliff or in water.
+    private void ClearBlight()
+    {
+        if (_state.Ground is not { Terrain.TerrainTiles: var corners } ground || !corners.Exists(corner => corner.IsBlighted))
+        {
+            return;
+        }
+
+        var blighted = WalkedTiles().SelectMany(CornersOf).Distinct()
+            .Where(corner => corner.Column >= 0 && corner.Row >= 0 && corner.Column < ground.Columns && corner.Row < ground.Rows
+                && corners[(corner.Row * ground.Columns) + corner.Column].IsBlighted)
+            .ToList();
+        if (blighted.Count == 0)
+        {
+            return;
+        }
+
+        var pathing = _state.PathingWith([]);
+        foreach (var (column, row) in blighted.Where(corner => !pathing.TakesBlight(corner.Column, corner.Row)))
+        {
+            Corner((row * ground.Columns) + column).IsBlighted = false;
+        }
+    }
+
+    // Lays blight around the undead buildings that are new, came to another place or are of another type now. As in World Editor what
+    // they leave behind stays (tried in 3.0.1, 2026-12-30: placed, pasted, moved and deleted ones). When the map gets another size
+    // nothing was put anywhere.
+    private void GrowBlight()
+    {
+        if (_state.Ground is not { } ground || !SamePlace || !_state.Writes(MapEnvironment.FileName) || !_state.Writes(MapPathingMap.FileName))
+        {
+            return;
+        }
+
+        var types = _state.Placing;
+        var corners = _step.Things.Values
+            .Where(swap => swap.After is { } now
+                && (swap.Before is not { } was || was.TypeId != now.TypeId || types.PlaceOf(was) != types.PlaceOf(now)))
+            .Select(swap => (At: types.PlaceOf(swap.After!), Reach: types.BlightAround(swap.After!)))
+            .Where(building => building.Reach > 0)
+            .SelectMany(building => ground.CornersAround(building.At, building.Reach)).ToHashSet();
+        if (corners.Count > 0)
+        {
+            Blight().Lay(corners, Corner);
+        }
+    }
+
     // Works the pathing out again round the corners changed, and under the doodads and bridges changed, where they were and where
-    // they are. The other cells stay as they are, whoever made them so (mdlsvensson, 2026-11-07), and so do all of them while a file
-    // that they come from cannot be read.
+    // they are. Where only the blight changed the cells get or lose its mark alone. The other cells stay as they are, whoever made
+    // them so (mdlsvensson, 2026-11-07), and so do all of them while a file that they come from cannot be read.
     private void Repath()
     {
         if (_state.Ground is not { Cells: { } cells } ground || _state.PathingLacks.Count > 0)
@@ -360,15 +444,8 @@ internal sealed class TerrainEdit
         }
 
         var tiles = _tiles;
-        var cliffs = _step.ChangesCliffs;
-        var bends = new HashSet<(int Column, int Row)>();
-        foreach (var index in Walked())
-        {
-            Around(tiles, index % ground.Columns, index / ground.Columns, cliffs ? CliffReach : 1);
-            Around(bends, index % ground.Columns, index / ground.Columns, cliffs ? BendReach : 0);
-        }
-
-        tiles.UnionWith(bends.Where(Moved));
+        Remade = WalkedTiles();
+        tiles.UnionWith(Remade);
         var stamps = new PlacedStamps(_state.LooksIn(GraphicsMode.Sd));
         foreach (var swap in _step.Things.Values)
         {
@@ -383,13 +460,17 @@ internal sealed class TerrainEdit
         }
 
         tiles.RemoveWhere(tile => tile.Column < 0 || tile.Row < 0 || tile.Column >= ground.Columns - 1 || tile.Row >= ground.Rows - 1);
-        if (tiles.Count == 0)
+        var blighted = Differing((was, now) => was.IsBlighted != now.IsBlighted).ToList();
+        if (tiles.Count == 0 && blighted.Count == 0)
         {
             return;
         }
 
-        var before = tiles.SelectMany(tile => CellsOf(ground, tile)).Select(index => (Index: index, Cell: cells[index])).ToList();
-        _state.PathingWith(stamps.On(_state.Things.All.Values.OfType<DoodadData>())).Rebuild(cells, tiles);
+        var pathing = _state.PathingWith(stamps.On(_state.Things.All.Values.OfType<DoodadData>()));
+        var before = tiles.SelectMany(tile => CellsOf(ground, tile)).Concat(blighted.SelectMany(pathing.CellsBy)).Distinct()
+            .Select(index => (Index: index, Cell: cells[index])).ToList();
+        pathing.Rebuild(cells, tiles);
+        blighted.ForEach(corner => pathing.Mark(cells, corner));
         foreach (var (index, cell) in before)
         {
             if (cells[index] != cell)
@@ -410,8 +491,7 @@ internal sealed class TerrainEdit
     {
         var (before, now) = (_before!, _state.Grid!);
         return tile.Column >= 0 && tile.Row >= 0 && tile.Column < now.Columns - 1 && tile.Row < now.Rows - 1
-            && Enumerable.Range(0, 4).Select(corner => (Column: tile.Column + (corner % 2), Row: tile.Row + (corner / 2)))
-                .Any(corner => before.Ground(corner.Column, corner.Row) != now.Ground(corner.Column, corner.Row));
+            && CornersOf(tile).Any(corner => before.Ground(corner.Column, corner.Row) != now.Ground(corner.Column, corner.Row));
     }
 
     // World Editor marks each doodad and destructable outside the playable area, and the game makes such a destructable like a doodad (all
@@ -484,6 +564,9 @@ internal sealed class TerrainEdit
             }
         }
     }
+
+    private static IEnumerable<(int Column, int Row)> CornersOf((int Column, int Row) tile) =>
+        Enumerable.Range(0, 4).Select(corner => (tile.Column + (corner % 2), tile.Row + (corner / 2)));
 
     private static IEnumerable<int> CellsOf(Ground ground, (int Column, int Row) tile) =>
         from up in Enumerable.Range(tile.Row * Pathing.CellsAcross, Pathing.CellsAcross)

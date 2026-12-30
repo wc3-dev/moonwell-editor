@@ -1,6 +1,7 @@
 using System.Numerics;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.TerrainRules;
+using War3Net.Build.Environment;
 using War3Net.Build.Widget;
 
 namespace MoonwellEditor.Terrain;
@@ -14,14 +15,10 @@ internal sealed class Crowding
     // The side of the squares the things are kept in, so that only those near one are looked at.
     private const float Square = 512f;
 
-    // Units that stand right beside each other come this near by the digits of their places alone, as when they are turned together.
-    private const float Touching = 0.05f;
-
-    // The facing at which a texture is not turned.
-    private const float Unturned = 1.5f * MathF.PI;
-
     // A thing can stand up to a place of the grid, 64 off, from where the file has it, and as far from where it was asked to.
     private const float Beside = 128f;
+
+    private static readonly Body OneCell = new(PathingRules.CellSize / 2f);
 
     private readonly TerrainState _state;
     private readonly PlacedThings _drawn;
@@ -47,11 +44,17 @@ internal sealed class Crowding
         (_places, _besides) = (places, besides);
         if (places.Count > 0)
         {
-            // The things of a type have the same body, but for a destructable without life.
-            _furthest = state.Things.All.Values.DistinctBy(thing => (thing.TypeId, thing is DoodadData { Life: 0 }))
-                .Select(thing => ReachOf(_drawn.Of(0, thing).Body)).DefaultIfEmpty().Max();
+            _furthest = FurthestOf(state, _drawn);
         }
     }
+
+    /// <summary>How far the largest body of a map reaches from where it stands, along an axis.</summary>
+    /// <param name="state">The map's terrain.</param>
+    /// <param name="drawn">What its things look like.</param>
+    public static float FurthestOf(TerrainState state, PlacedThings drawn) =>
+        // The things of a type have the same body, but for a destructable without life.
+        state.Things.All.Values.DistinctBy(thing => (thing.TypeId, thing is DoodadData { Life: 0 }))
+            .Select(thing => ReachOf(drawn.Of(0, thing).Body)).DefaultIfEmpty().Max();
 
     /// <summary>Counts one more thing.</summary>
     public void Add(int number, WidgetData thing)
@@ -74,36 +77,30 @@ internal sealed class Crowding
     public IEnumerable<int> Under(WidgetData thing)
     {
         var placed = _drawn.Of(0, thing);
-        if (placed.Body == null)
-        {
-            yield break;
-        }
-
-        var reach = See(placed.Body);
-        var (left, bottom) = SquareOf(placed.X - reach, placed.Y - reach);
-        var (right, top) = SquareOf(placed.X + reach, placed.Y + reach);
-        for (var y = bottom; y <= top; y++)
-        {
-            for (var x = left; x <= right; x++)
-            {
-                foreach (var other in _squares.GetValueOrDefault((x, y)) ?? [])
-                {
-                    if (Meet(placed, other))
-                    {
-                        yield return other.Number;
-                    }
-                }
-            }
-        }
+        return placed.Body == null
+            ? []
+            : Near(placed.X, placed.Y, placed.Body).Where(other => Meet(placed, other)).Select(other => other.Number);
     }
 
     /// <summary>Whether a destructable stands in a texture that would lie at a place.</summary>
     public bool AnyDestructableIn(Vector2 place, Body body)
     {
         See(body);
-        var lie = Lie(place.X, place.Y, body, Unturned);
+        var lie = CellsUnder.Lie(place.X, place.Y, body, CellsUnder.Unturned, Terrain);
         return _squares.Values.SelectMany(things => things)
             .Any(thing => thing.Kind == ThingKind.Destructable && Meet(lie, body, Lie(thing), thing.Body!));
+    }
+
+    /// <summary>Whether a doodad's texture covers a cell of the map's pathing that a thing at one of the places covers.</summary>
+    public bool HasDoodadOn(PlacedThing thing, int column, int row)
+    {
+        See(thing.Body ?? OneCell);
+        var at = new Vector2(Terrain.Left, Terrain.Bottom) + ((new Vector2(column, row) + new Vector2(0.5f)) * PathingRules.CellSize);
+        return Near(at.X, at.Y, OneCell).Any(other => other.Kind == ThingKind.Doodad && Covers(Lie(other), other.Body!));
+
+        bool Covers(PictureLie lie, Body body) =>
+            column >= lie.Left && column < lie.Left + lie.Across && row >= lie.Bottom && row < lie.Bottom + lie.Up
+            && CellsUnder.On(lie, body, column, row) != '0';
     }
 
     /// <summary>
@@ -133,6 +130,8 @@ internal sealed class Crowding
         return things.SelectMany(thing => all.Under(thing.Value).Where(under => under > thing.Key).Select(under => (thing.Key, under)));
     }
 
+    private MapEnvironment Terrain => _state.NeedGround().Terrain;
+
     // Adds what stands so near to the places that it can meet a body there, and gives how far from its middle that is at most.
     private float See(Body body)
     {
@@ -158,6 +157,19 @@ internal sealed class Crowding
         return reach;
     }
 
+    // Those near enough to a place to meet a body there.
+    private IEnumerable<PlacedThing> Near(float x, float y, Body body)
+    {
+        var reach = See(body);
+        var (left, bottom) = SquareOf(x - reach, y - reach);
+        var (right, top) = SquareOf(x + reach, y + reach);
+        return
+            from row in Enumerable.Range(bottom, top - bottom + 1)
+            from column in Enumerable.Range(left, right - left + 1)
+            from thing in _squares.GetValueOrDefault((column, row)) ?? []
+            select thing;
+    }
+
     // How far a body reaches from where it stands, along an axis.
     private static float ReachOf(Body? body) =>
         body == null ? 0 : MathF.Max(body.Radius, Math.Max(body.Across, body.Up) * PathingRules.CellSize / 2f);
@@ -167,10 +179,10 @@ internal sealed class Crowding
     private bool Meet(PlacedThing one, PlacedThing other) => (one.Body!.Across > 0, other.Body!.Across > 0) switch
     {
         (true, true) => Meet(Lie(one), one.Body, Lie(other), other.Body),
-        (true, false) => Meet(other, Lie(one), one.Body),
-        (false, true) => Meet(one, Lie(other), other.Body),
+        (true, false) => MeetsTexture(other, one),
+        (false, true) => MeetsTexture(one, other),
         _ => one.Body.Air == other.Body.Air
-            && Vector2.Distance(new Vector2(one.X, one.Y), new Vector2(other.X, other.Y)) < one.Body.Radius + other.Body.Radius - Touching,
+            && Vector2.Distance(new Vector2(one.X, one.Y), new Vector2(other.X, other.Y)) < one.Body.Radius + other.Body.Radius - CellsUnder.Touching,
     };
 
     // Two textures.
@@ -180,7 +192,7 @@ internal sealed class Crowding
         {
             for (var x = Math.Max(one.Left, other.Left); x < Math.Min(one.Left + one.Across, other.Left + other.Across); x++)
             {
-                if (Cell(one, body, x, y) != '0' && Cell(other, otherBody, x, y) != '0')
+                if (CellsUnder.On(one, body, x, y) != '0' && CellsUnder.On(other, otherBody, x, y) != '0')
                 {
                     return true;
                 }
@@ -190,24 +202,21 @@ internal sealed class Crowding
         return false;
     }
 
-    // A unit's circle and a texture.
-    private bool Meet(PlacedThing unit, PictureLie lie, Body body)
+    // A unit or an item and a texture: what flies meets only a doodad's, where nothing flies.
+    private bool MeetsTexture(PlacedThing unit, PlacedThing thing)
     {
-        if (unit.Body!.Air)
+        if (unit.Body!.Air && thing.Kind != ThingKind.Doodad)
         {
             return false;
         }
 
-        var side = (float)PathingRules.CellSize;
-        var terrain = _state.NeedGround().Terrain;
-        var (at, radius) = (new Vector2(unit.X - terrain.Left, unit.Y - terrain.Bottom), unit.Body.Radius);
-        for (var y = Math.Max(lie.Bottom, (int)MathF.Floor((at.Y - radius) / side)); y < lie.Bottom + lie.Up && y * side < at.Y + radius; y++)
+        var (lie, body) = (Lie(thing), thing.Body!);
+        var (left, bottom, right, top) = CellsUnder.SquareOf(unit, Terrain);
+        for (var y = Math.Max(bottom, lie.Bottom); y <= Math.Min(top, lie.Bottom + lie.Up - 1); y++)
         {
-            for (var x = Math.Max(lie.Left, (int)MathF.Floor((at.X - radius) / side)); x < lie.Left + lie.Across && x * side < at.X + radius; x++)
+            for (var x = Math.Max(left, lie.Left); x <= Math.Min(right, lie.Left + lie.Across - 1); x++)
             {
-                var corner = new Vector2(x, y) * side;
-                if (Cell(lie, body, x, y) == '2'
-                    && Vector2.Distance(at, Vector2.Clamp(at, corner, corner + new Vector2(side))) < radius - Touching)
+                if (((CellsUnder.On(lie, body, x, y) - '0') & (unit.Body.Air ? Body.NoFlying : Body.NoWalking)) != 0)
                 {
                     return true;
                 }
@@ -217,18 +226,5 @@ internal sealed class Crowding
         return false;
     }
 
-    private static char Cell(PictureLie lie, Body body, int x, int y)
-    {
-        var (column, row) = lie.PixelAt(x, y);
-        return body.Cells[(row * body.Across) + column];
-    }
-
-    // A building's texture lies the same whichever way it faces.
-    private PictureLie Lie(PlacedThing thing) => Lie(thing.X, thing.Y, thing.Body!, thing.Kind == ThingKind.Unit ? Unturned : thing.Facing);
-
-    private PictureLie Lie(float x, float y, Body body, float facing)
-    {
-        var terrain = _state.NeedGround().Terrain;
-        return PictureLie.Of(body.Across, body.Up, x - terrain.Left, y - terrain.Bottom, facing);
-    }
+    private PictureLie Lie(PlacedThing thing) => CellsUnder.Lie(thing, Terrain);
 }

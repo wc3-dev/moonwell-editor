@@ -122,6 +122,25 @@ public sealed class PathingTests
         Assert.Equal([0x71, 0x71, 0x51, 0x51], cells[..4]);
     }
 
+    [Fact]
+    public void The_blight_of_a_corner_is_marked_on_the_cells_nearest_to_it_and_nothing_else_of_them_changes()
+    {
+        var terrain = Grids.Flat(3, 2);
+        terrain.At(1, 0).IsBlighted = terrain.At(2, 0).IsBoundary = terrain.At(2, 0).IsBlighted = true;
+        var cells = Enumerable.Range(0, 32).Select(cell => (byte)(cell % 2 == 0 ? 0xCE : 0x20)).ToArray();
+        var pathing = Of(terrain);
+
+        foreach (var corner in Enumerable.Range(0, 3))
+        {
+            pathing.Mark(cells, corner);
+        }
+
+        Assert.Equal([0xCE, 0x00, 0xEE, 0x20, 0xEE, 0x20, 0xEE, 0x20], cells[..8]);
+        Assert.Equal(cells[..8], cells[8..16]);
+        Assert.Equal([0xCE, 0x20, 0xCE, 0x20], cells[16..20]);
+        Assert.Equal([2, 3, 4, 5, 10, 11, 12, 13], pathing.CellsBy(1));
+    }
+
     // A picture 4 by 2 whose top left cell nothing can walk and whose others nothing is built on, in the middle of a tile.
     // World Editor turns it a quarter at a facing of 0, and once more for each quarter of the facing.
     [Theory]
@@ -205,7 +224,7 @@ public sealed class PathingTests
         Assert.Equal([0, 0, 0, 0, Ground, Ground, Ground, Ground], cells[..8]);
     }
 
-    private static Pathing Of(
+    internal static Pathing Of(
         MapEnvironment terrain,
         RectangleMargins? margins = null,
         IReadOnlyList<byte>? grounds = null,

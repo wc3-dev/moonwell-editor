@@ -20,7 +20,7 @@ import {
   snapped,
   stoodAt,
 } from "./limits.ts";
-import { isTooDeep } from "./room.ts";
+import { isBarred } from "./room.ts";
 
 const messages = part("terrain");
 const { grid } = thingRules;
@@ -365,19 +365,18 @@ export const ghostsOf = (kit: Ground, change: Change): PlacedThing[] =>
   both(kit, change, mostGhosts).after;
 
 /**
- * Whether the things chosen can be changed so: there is room for them, or they may stand in others, and none comes into water that is
- * too deep for it.
+ * Whether the things chosen can be changed so: there is room for them, or they may stand in others, and none comes onto ground that
+ * is barred to it.
  */
 export function fits(kit: Ground & Pick<Kit, "room" | "tools">, change: Change): boolean {
   // What only rises or grows covers the ground it did.
   if (change.rise || change.size) return true;
   const { now, after } = both(kit, change);
-  const { tools, view } = kit;
-  const sinks = after.some((thing, at) => {
+  const isBad = after.some((thing, at) => {
     const was = now[at];
-    return isTooDeep(view, thing) && !(was && isTooDeep(view, was));
+    return isBarred(kit, thing) && !(was && isBarred(kit, was));
   });
-  if (sinks || tools.overlap) return !sinks;
+  if (isBad || kit.tools.overlap) return !isBad;
   return kit.room.lets(now, after, new Set(change.copies ? [] : kit.coming.numbers));
 }
 

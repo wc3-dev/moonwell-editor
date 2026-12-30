@@ -2,10 +2,17 @@
  * What its type keeps a thing to, as the core has it (ThingTypes.cs): which way it faces, where on the grid it stands, how large it
  * is, and how it stands on the water and on a slope. So the page shows how a thing will stand before the core has put it there.
  */
-import { type Footing, type MapRect, type PlacedThing, thingRules } from "../bridge/index.ts";
+import {
+  type Footing,
+  type MapRect,
+  type PlacedThing,
+  pathingRules,
+  thingRules,
+} from "../bridge/index.ts";
 import type { MapView } from "../mapView/index.ts";
 
 const { grid } = thingRules;
+const { notFloatable, notWalkable } = pathingRules;
 
 /** A quarter turn, in radians. */
 export const quarter = Math.PI / 2;
@@ -103,13 +110,17 @@ export function resized(thing: PlacedThing, drawn: number, times: number): numbe
   return Math.sign(drawn) * Math.max(smallest, Math.min(size * times, largest)) * own;
 }
 
-/** What things stand on: the ground, the water over it, and where ships go and nothing else. */
-export type Land = Pick<MapView, "groundAt" | "waterAt" | "onlyShipsAt">;
+/** What things stand on: the ground, the water over it, and what goes there. */
+export type Land = Pick<MapView, "groundAt" | "waterAt" | "pathingAt">;
+
+/** Whether ships float at a point and nothing walks, as the core has it (Pathing.cs); nowhere while the pathing is not there. */
+const isOnlyForShips = (land: Land, x: number, y: number): boolean =>
+  ((land.pathingAt(x, y) ?? 0) & (notWalkable | notFloatable)) === notWalkable;
 
 /** How high what a thing stands on is at a point, and whether that is the water. */
 function footAt(land: Land, { limits }: PlacedThing, x: number, y: number) {
   const { floats = "never", footing = null } = limits ?? {};
-  const isWet = floats === "always" || (floats === "whereShipsGo" && land.onlyShipsAt(x, y));
+  const isWet = floats === "always" || (floats === "whereShipsGo" && isOnlyForShips(land, x, y));
   const water = isWet ? land.waterAt(x, y) : null;
   if (water !== null) return { z: water, wet: true };
   const middle = land.groundAt(x, y);

@@ -19,6 +19,9 @@ internal sealed class ThingTypes(TypeLooks looks)
 {
     private static readonly TypeLimits Free = new(0, 0, Turning.Freely, null);
 
+    // Blight Growth, small and large.
+    private static readonly string[] GrowBlight = ["Abgs", "Abgl"];
+
     // By the type and the skin; for a doodad or destructable whether it has the state's first flag too, for others what they are, and of a
     // unit whether it is uprooted.
     private readonly Dictionary<(int Type, int Skin, bool Marked, ThingKind? Kind), Keeping> _kept = [];
@@ -122,6 +125,17 @@ internal sealed class ThingTypes(TypeLooks looks)
         limits = thing.IsFixed() && limits.Floats != Floating.Never ? limits with { Floats = Floating.Never } : limits;
         return limits == Free ? null : limits;
     }
+
+    /// <summary>
+    /// How far from a building the ground gets blight when it is put on the map, as in World Editor (tried in 3.0.1, 2026-12-30); 0 for none.
+    /// That is the area of its ability to grow blight. An ability made from one of the game's two does nothing there, nor does one that a
+    /// unit has which is no building.
+    /// </summary>
+    public float BlightAround(WidgetData thing) =>
+        KindOf(thing) == ThingKind.Unit && looks.Find(ObjectKind.Unit, thing.TypeId.ToRawcode()) is { } look && look.Text("ubdg") == "1"
+            ? (look.Text("uabi") ?? "").Split(',', StringSplitOptions.TrimEntries).Intersect(GrowBlight)
+                .Max(ability => (float?)looks.Find(ObjectKind.Ability, ability)?.Number("aare", 0f, level: 1)) ?? 0f
+            : 0f;
 
     /// <summary>How a thing turns, by what it is and by its type.</summary>
     public Turning TurningOf(WidgetData thing) => KeepingOf(thing).Limits.Turns;
@@ -245,7 +259,7 @@ internal sealed class ThingTypes(TypeLooks looks)
             : Turning.Freely;
         var limits = new TypeLimits(
             footprint?.Width ?? 0, footprint?.Height ?? 0, turns, doodad == null ? null : ScalesOf(doodad), FloatingOf(thing), FootingOf(thing),
-            WalksOf(thing));
+            BarsOf(thing));
         return _kept[key] = new Keeping(limits, facing, Counting(thing, kind, turns).ToHashSet());
     }
 
@@ -306,15 +320,57 @@ internal sealed class ThingTypes(TypeLooks looks)
 
     private static bool IsUprooted(WidgetData thing) => thing is UnitData unit && UnitOwner.IsUprooted(unit);
 
-    // World Editor puts what hovers where one walks too, and a unit picked by chance (counted, see DeepWater). Buildings stand in deep water
-    // in some of those maps, and of what does not move at all there are too few to tell.
-    private bool WalksOf(WidgetData thing)
+    // The ground that World Editor does not put a thing on (tried in 3.0.1, 2026-12-30). A start location goes anywhere, and so does a
+    // building picked by chance, but not in the boundary.
+    private int BarsOf(WidgetData thing)
     {
+        var kind = KindOf(thing);
+        if (kind is ThingKind.Item or ThingKind.StartLocation)
+        {
+            return kind == ThingKind.Item ? PathingRules.NotWalkable : 0;
+        }
+
         var id = thing.TypeId.ToRawcode();
-        return KindOf(thing) == ThingKind.Unit && (looks.Find(ObjectKind.Unit, id) is { } look
-            ? look.Text("ubdg") != "1" && look.Text("umvt") is "foot" or "horse" or "hover"
-            : id == ThingRules.RandomUnit);
+        return (kind, looks.Find(kind.ObjectKind(), id)) switch
+        {
+            (ThingKind.Unit, null) => id == ThingRules.RandomUnit ? PathingRules.NotWalkable
+                : id == ThingRules.RandomBuilding ? PathingRules.NotFlyable
+                : 0,
+            (ThingKind.Unit, { } look) => IsRootedBuilding(thing) ? BarsOfBuilding(look) : BarsOfUnit(look),
+            (ThingKind.Destructable, { } look) => BarsBy(look, "bonc", "bonw"),
+            (_, { } look) => BarsBy(look, "donc", "donw"),
+            _ => 0,
+        };
     }
+
+    // One that hovers, or does not move at all, stands only where one walks.
+    private static int BarsOfUnit(TypeLook look) => look.Text("umvt") switch
+    {
+        "fly" => PathingRules.NotFlyable,
+        "float" => PathingRules.NotFloatable,
+        "amph" => PathingRules.NotSwimmable,
+        _ => PathingRules.NotWalkable,
+    };
+
+    // A building goes by what prevents its placement, and anywhere without that but in the boundary, the one ground that nothing flies over.
+    // That it needs blight counts for nothing here.
+    private static int BarsOfBuilding(TypeLook look) =>
+        (look.Text("upap") ?? "").Split(',', StringSplitOptions.TrimEntries).Aggregate(
+            PathingRules.NotFlyable | (look.Text("umvt") == "float" ? PathingRules.NotFloatable : 0),
+            (bars, prevents) => bars | prevents switch
+            {
+                "unwalkable" => PathingRules.NotWalkable,
+                "unflyable" => PathingRules.NotFlyable,
+                "unbuildable" => PathingRules.NotBuildable,
+                "blighted" => PathingRules.Blighted,
+                "unfloat" => PathingRules.NotFloatable,
+                "unamph" => PathingRules.NotSwimmable,
+                _ => 0,
+            });
+
+    // Whether a doodad or destructable can be placed on cliffs and on water.
+    private static int BarsBy(TypeLook look, string onCliffs, string onWater) =>
+        (look.Number(onCliffs, 1f) == 0f ? PathingRules.Cliff : 0) | (look.Number(onWater, 1f) == 0f ? PathingRules.Water : 0);
 
     // A unit leans with the ground around it, but no further than its type does (seen in 3.0.1). One that samples the ground at four points,
     // as buildings do, stands on the highest of them (measured in 3.0.1).

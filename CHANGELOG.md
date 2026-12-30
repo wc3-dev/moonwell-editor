@@ -20,7 +20,12 @@ About 200 fixes since 0.3.1. The ones you are most likely to notice:
 - With the right button held the camera flies up with `Space` and down with `C`, no longer with `E` and `Q`.
 - Hotkeys work while the right button is held, such as those of the tools. Only the keys that fly the camera are the flight's.
 - Select and Move have a button each in the Terrain Editor's toolbar again. `Q` still goes from one to the other.
-- Units that walk or hover are not placed in deep water or moved there, as in World Editor. Ships, trees and the like still are.
+- Things are placed, moved and pasted only where World Editor puts them, by the map's pathing. Units and items stay off cliffs, deep water and other ground that nothing walks on, ships stay in the water, and most buildings stand only where one can build. Trees and doodads go on cliffs and into water as their type allows.
+- A brush that turns the ground into a cliff, water, the map's boundary or a tile that nothing is built on takes the things off the map that cannot stand there, as in World Editor, and so does pasting ground. They show red until you let go of the button, and one undo brings back both.
+- No building is placed outside the playable area, as in World Editor.
+- Undead buildings have blight around them once they are placed, pasted or moved, as in World Editor. One undo takes back both.
+- The blight brush leaves out what World Editor's does: water, the ground beside cliffs, and tiles that nothing is built on. A cliff drawn on blight clears it only beside the cliff.
+- Items take up room, as in World Editor: none is placed in a unit, a building, a tree or another item.
 - Buildings have no facing to set and are not turned, as in World Editor. Only an ancient that was placed uprooted is.
 - With a type in hand to place, a click on something that is there does not choose it: the type still shows, red where it has no room.
 - A look through a camera leans with the camera's roll, as in World Editor.

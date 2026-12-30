@@ -166,7 +166,7 @@ export type Bridge = {
       setTileset: { args: TilesetPlan; answer: null };
       settle: { args: SettleArgs; answer: null };
       sounds: { args: Record<string, never>; answer: string[] };
-      stroke: { args: StrokeArgs; answer: null };
+      stroke: { args: StrokeArgs; answer: number[] };
       tables: { args: Record<string, never>; answer: MapTables };
       things: { args: ViewArgs; answer: ThingTable };
       tileset: { args: ViewArgs; answer: TilesetView };
@@ -475,8 +475,16 @@ export declare const pathingRules: {
   readonly notFlyable: number;
   /** Buildings cannot stand here. */
   readonly notBuildable: number;
+  /** The ground here is blighted. */
+  readonly blighted: number;
   /** Ships cannot float here. */
   readonly notFloatable: number;
+  /** What both walks and swims cannot go here. */
+  readonly notSwimmable: number;
+  /** A cliff is here. No cell has this bit: it follows from the others (TypeLimits.Bars). */
+  readonly cliff: number;
+  /** Water is here, shallow or deep. No cell has this bit either. */
+  readonly water: number;
 };
 
 /** What both sides know of the things placed on a map. */
@@ -1216,17 +1224,17 @@ export type BlockView = {
   functions: FunctionView[];
 };
 
-/** The room a thing takes up, where World Editor puts nothing else that takes some: a building's, doodad's or destructable's pathing texture, or the circle a unit walks in. Counted in the 466 maps of the install (3.0.1, 2026-12-25), but for what their makers put into each other on purpose: no two textures share a cell, no two units on the ground and no two in the air are nearer than their circles, and no circle on the ground has a cell of a texture in it where nothing walks. Items, start locations and bridges stand anywhere. */
+/** The room a thing takes up, where World Editor puts nothing else that takes some: a building's, doodad's or destructable's pathing texture, or the circle of a unit or an item. In the 466 maps of the install (3.0.1, counted 2026-12-25 and 2026-12-30), but for what their makers put into each other on purpose, no two textures share a cell, no two circles on the ground and no two in the air are nearer than they reach, no circle on the ground has a cell of a texture in the square around it where nothing walks, and none in the air one of a doodad where nothing flies. Start locations and bridges stand anywhere. */
 export type Body = {
-  /** How far a unit's circle reaches; 0 for a thing with a texture. */
+  /** How far the circle reaches; 0 for a thing with a texture. */
   radius: number;
-  /** Whether it is a unit that flies, over all but the others that do. */
+  /** Whether it is a unit that flies, over all but the others that do and doodads that nothing flies over. */
   air: boolean;
-  /** The texture's cells of 32 from left to right, as it lies in its file; 0 for a unit. */
+  /** The texture's cells of 32 from left to right, as it lies in its file; 0 for a circle. */
   across: number;
   /** Its cells from bottom to top. */
   up: number;
-  /** A digit for each cell, row by row from the bottom left: 2 where nothing walks, 1 where only nothing is built, 0 for none of it. */
+  /** A digit for each cell, row by row from the bottom left: 2 where nothing walks, 4 where nothing flies and 6 for both, 1 where only nothing is built, 0 for none of it. */
   cells: string;
 };
 
@@ -3642,6 +3650,8 @@ export type StrokeArgs = {
   cliffType?: number;
   /** Whether a tool for cliffs leaves the water. */
   keepWater?: boolean;
+  /** Whether nothing more comes of the stroke, which then takes the things off the map that stand on ground barred to them as it left it. */
+  last?: boolean;
 };
 
 /** Why no shell started. */
@@ -3716,7 +3726,7 @@ export type TerrainChanges = {
 };
 
 /** Why a message about the map's terrain is refused. */
-export type TerrainError = "noTerrain" | "noInfo" | "terrainFile" | "noType" | "noThing" | "noMark" | "markName" | "tileCount" | "badSize" | "noRoom" | "taken" | "tooLow" | "tooDeep" | "nothingCopied";
+export type TerrainError = "noTerrain" | "noInfo" | "terrainFile" | "noType" | "noThing" | "noMark" | "markName" | "tileCount" | "badSize" | "noRoom" | "taken" | "tooLow" | "barred" | "nothingCopied";
 
 /** A ground texture: a sheet of 4 by 4 pieces, 8 by 4 when it has variations. */
 export type TerrainTexture = {
@@ -4172,8 +4182,8 @@ export type TypeLimits = {
   floats: Floating;
   /** How it stands on a slope; null for one that stands upright on the ground at its middle. */
   footing: Footing | null;
-  /** Whether it is a unit that goes where one walks, as one that hovers does too, and so stands nowhere that only ships go (DeepWater). */
-  walks: boolean;
+  /** The bits of a pathing cell (PathingRules) that it does not stand on with any part of it (BarredGround). */
+  bars: number;
 };
 
 /** A tile or cliff type the map lists. */
