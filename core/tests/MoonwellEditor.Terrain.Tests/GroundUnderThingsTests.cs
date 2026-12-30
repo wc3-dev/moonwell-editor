@@ -158,6 +158,26 @@ public sealed class GroundUnderThingsTests : IDisposable
         Assert.Equal([copied, side, on], Things);
     }
 
+    [InstallFact]
+    public void Tiles_that_are_pasted_with_things_decide_where_they_can_stand()
+    {
+        var farm = Place(ThingKind.Unit, Farm, 1024);
+        var grassWithFarm = TerrainClip.Of(State, new CopyThingsArgs([farm], new CornerArea(6, 30, 10, 34)));
+        Stroke(1, GroundTool.Paint, Bricks, true, Middle);
+        var tilesAndThings = new PasteParts(Tiles: true, Heights: false, Cliffs: false, Water: false, Things: true);
+
+        // Buildable grass replaces unbuildable bricks underneath, so the farm stays.
+        var pastedFarm = Assert.Single(_map.Terrain.Paste(grassWithFarm, new PasteArgs(Middle, Middle, tilesAndThings)));
+        Assert.NotNull(State.Things.Find(pastedFarm));
+
+        // Same grass pasted onto a grass cliff keeps the cliff, so a footman must not land on it.
+        var footman = Place(ThingKind.Unit, Footman, 1024);
+        var grassWithFootman = TerrainClip.Of(State, new CopyThingsArgs([footman], new CornerArea(6, 30, 10, 34)));
+        Stroke(2, GroundTool.CliffUp, null, true, West + 2048);
+
+        Assert.Empty(_map.Terrain.Paste(grassWithFootman, new PasteArgs(West + 2048, Middle, tilesAndThings)));
+    }
+
     private int Place(ThingKind kind, string type, float x) => Assert.Single(_map.Terrain.Do(edit =>
         ThingEdits.Place(edit, new PlaceArgs(kind, type, 0, [new PlaceSpot(x, Middle, Variation: 0)], true))));
 

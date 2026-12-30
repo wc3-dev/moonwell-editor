@@ -349,7 +349,19 @@ public sealed class TerrainPart : IMapPart
         var joins = new object();
         TerrainEdit? made = null;
         var numbers = Do(edit => clip.Paste(made = edit, args), joins);
-        var barred = BarredGround.On(State, made!.Remade);
+        var barred = BarredGround.On(State, made!.Remade).ToList();
+        if (numbers.Count > 0 && args.Parts is not { Tiles: false, Heights: false, Cliffs: false, Water: false })
+        {
+            // A copy whose ground came along skipped the barred check while putting things down; catch any whose tile kept its pathing.
+            var already = barred.ToHashSet();
+            var left = numbers.Where(number => !already.Contains(number)).ToList();
+            if (left.Count > 0)
+            {
+                var ground = new BarredGround(State, [.. left.Select(number => ThingEdits.PlaceOf(State.Need(number)))]);
+                barred.AddRange(left.Where(number => ground.Has(State.Need(number))));
+            }
+        }
+
         if (barred.Count > 0)
         {
             Do(edit => ThingEdits.Remove(edit, new ThingsArgs(barred)), joins);
