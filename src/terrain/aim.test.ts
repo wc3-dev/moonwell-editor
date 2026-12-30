@@ -20,6 +20,7 @@ describe("a camera of the map's", () => {
     const through = viewThrough(aimOf(seen({ yaw: 1 })) as CameraMark);
     expect(through).toMatchObject({ x: 10, y: 20, distance: 1650 });
     expect([through.yaw, through.pitch]).toEqual([expect.closeTo(1), expect.closeTo(view.pitch)]);
+    expect(viewThrough(aimOf(seen({ roll: 0.5 })) as CameraMark).roll).toBeCloseTo(0.5);
     const down = viewThrough({ ...aimOf(seen()), angleOfAttack: 270 } as CameraMark);
     expect(down.pitch).toBeLessThan(Math.PI / 2);
   });

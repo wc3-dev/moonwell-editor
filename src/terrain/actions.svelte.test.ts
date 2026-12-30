@@ -278,14 +278,14 @@ describe("the region or camera chosen", () => {
     await marks.newCamera();
     chosen.mark = { kind: "camera", number: 1 };
     marks.aim();
-    const aim = { x: 64, y: 32, z: 0, distance: 1000, rotation: 90, angleOfAttack: 315 };
+    const aim = { x: 64, y: 32, z: 0, distance: 1000, rotation: 90, angleOfAttack: 315, roll: 0 };
     expect(await sent()).toEqual([
       ["setCamera", { number: null, ...aim }],
-      // The view is never rolled or turned aside.
-      ["setCamera", { number: 1, ...aim, roll: 0, localPitch: 0, localYaw: 0, localRoll: 0 }],
+      // The view is never turned by angles of its own.
+      ["setCamera", { number: 1, ...aim, localPitch: 0, localYaw: 0, localRoll: 0 }],
     ]);
     lookThrough();
-    expect(view.camera).toMatchObject({ x: 0, y: 0, distance: 1650 });
+    expect(view.camera).toMatchObject({ x: 0, y: 0, distance: 1650, roll: 0 });
   });
 
   it("is nudged up to the map's edge, and no further", async () => {

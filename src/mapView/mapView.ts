@@ -83,7 +83,7 @@ export type At = { clientX: number; clientY: number };
 export type Graphics = "card" | "software" | "none";
 
 /** The game's own camera looks down 56 degrees from 1650 away (angle of attack 304). */
-const game = { distance: 1650, yaw: 0, pitch: (56 * Math.PI) / 180 };
+const game = { distance: 1650, yaw: 0, pitch: (56 * Math.PI) / 180, roll: 0 };
 /** The same for all the paths that a model or a texture is asked for by. */
 const fileKey = (path: string): string =>
   path
