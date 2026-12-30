@@ -1,6 +1,7 @@
 # Moonwell Editor
 
 An editor for Warcraft III maps, for Windows. Get it from the [releases](https://github.com/wc3-dev/moonwell-editor/releases).
+[CHANGELOG.md](CHANGELOG.md) says what changed in each.
 
 | Folder | Holds |
 |---|---|
