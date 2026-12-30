@@ -112,6 +112,14 @@ const press = (within_: HTMLElement, name: string) =>
   fireEvent.click(within(within_).getByRole("button", { name }));
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
+/** Waits until a file is in the map, and the page has the list with it and has done all that follows on that. */
+const cameIn = async () => {
+  await waitFor(() => expect(said.map(([text]) => text)).toContain("Imported 1 file"), {
+    timeout: 4000,
+  });
+  await wait(0);
+};
+
 /** A file as a drop hands it over. It takes some time to be read, or cannot be. */
 const entry = (name: string, ms = 0, problem = "") => ({
   kind: "file",
@@ -376,7 +384,7 @@ describe("importing", () => {
   it("leaves the file chosen that is clicked meanwhile", async () => {
     await dropOn(table(), entry("One.blp", 40));
     await fireEvent.click(row(hello));
-    await wait(200);
+    await cameIn();
     expect(names()).toContain("war3mapImported\\One.blp");
     expect(chosen()).toEqual([hello]);
   });
@@ -390,7 +398,7 @@ describe("importing", () => {
     const box = await screen.findByLabelText("New name of Hello.mp3");
     await wait(20);
     await fireEvent.input(box, { target: { value: "Good" } });
-    await wait(200);
+    await cameIn();
     expect(imports.asked("imports.add")).toHaveLength(1);
     expect(imports.asked("imports.move")).toEqual([]);
     expect(screen.getByLabelText("New name of Hello.mp3")).toBe(box);
@@ -402,7 +410,7 @@ describe("importing", () => {
     run("rename");
     const box = await screen.findByLabelText("New name of Hello.mp3");
     await dropOn(folder(/All files/), entry("One.blp", 40));
-    await wait(200);
+    await cameIn();
     expect(imports.asked("imports.add")).toHaveLength(1);
     expect(screen.getByLabelText("New name of Hello.mp3")).toBe(box);
   });
