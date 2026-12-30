@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The open map's own sounds and music, and what the user does to them. -->
+  <ItemGroup>
+    <ProjectReference Include="..\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.MapScript\MoonwellEditor.MapScript.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Session\MoonwellEditor.Session.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Moonwell.GameData" Version="$(MoonwellVersion)" />
+    <PackageReference Include="Moonwell.War3Net.Build.Core" Version="$(War3NetVersion)" />
+  </ItemGroup>
+
+  <!-- What an edit of the sounds makes of the script and the triggers can only be tried with those. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="MoonwellEditor.MapTriggers.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- An AI made of lists, as World Editor's AI Editor has it: its file, and the script the game runs, made from it. -->
+  <ItemGroup>
+    <ProjectReference Include="..\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Imports\MoonwellEditor.Imports.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.MapScript\MoonwellEditor.MapScript.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Objects\MoonwellEditor.Objects.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Session\MoonwellEditor.Session.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Triggers\MoonwellEditor.Triggers.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Moonwell.GameData" Version="$(MoonwellVersion)" />
+    <PackageReference Include="Moonwell.War3Net.Build.Core" Version="$(War3NetVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="New\*.wai" LogicalName="New.%(Filename)%(Extension)" />
+    <Using Alias="ObjectKind" Include="Moonwell.GameData.Kind" />
+  </ItemGroup>
+
+</Project>

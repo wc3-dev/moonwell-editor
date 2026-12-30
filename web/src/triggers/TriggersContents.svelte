@@ -1,0 +1,166 @@
+<script lang="ts">
+/** The contents of the trigger editor: the map's categories with what is in them, in World Editor's order. */
+import type { TreeItem } from "../bridge/index.ts";
+import { FilterBox, foldByKey, goByKey, icons, RenameInput, t } from "../controls/index.ts";
+import { nameOf } from "../scripts/index.ts";
+import { TreeDrag } from "./drag.svelte.ts";
+import type { TriggerEditor } from "./editor.svelte.ts";
+import { itemIcons } from "./looks.ts";
+import { itemMenu } from "./menus.ts";
+
+let { editor }: { editor: TriggerEditor } = $props();
+
+const { here, rows, readOnly } = $derived(editor);
+const drag = $derived(new TreeDrag(editor));
+let tree: HTMLDivElement | undefined = $state();
+
+/** The keys go to the tree and never to a row, which goes when its category closes, and the focus with it. */
+function focusTree(): void {
+  tree?.focus({ preventScroll: true });
+}
+
+function pick(item: TreeItem): void {
+  focusTree();
+  editor.select(item.id);
+}
+
+function openMenu(item: TreeItem, x: number, y: number): void {
+  focusTree();
+  editor.select(item.id);
+  here.menu = { items: itemMenu(editor, item), at: { x, y } };
+}
+
+function onkeydown(event: KeyboardEvent): void {
+  if (event.target !== tree) return;
+  const at = rows.findIndex(({ item }) => item === editor.item);
+  const to = goByKey(event, { at, count: rows.length });
+  const opens = foldByKey(event);
+  const row = rows[to ?? at];
+  if (to !== null) {
+    if (row) editor.select(row.item.id);
+  } else if (opens !== null) {
+    if (row?.children && editor.isOpen(row.item) !== opens) editor.toggle(row.item);
+  } else if (event.key === "Enter" && row && !event.altKey && !event.ctrlKey) {
+    editor.open(row.item.id);
+  } else {
+    return;
+  }
+  event.preventDefault();
+}
+
+/** The key for a menu goes to the tree too, and opens the menu of what is selected at its row. */
+function menuByKey(event: MouseEvent): void {
+  const { item } = editor;
+  if (event.button === 2 || event.target !== tree || !item) return;
+  event.preventDefault();
+  const row = tree?.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (!row) return;
+  reveal(row);
+  const { left, bottom } = row.getBoundingClientRect();
+  openMenu(item, left + 28, bottom);
+}
+
+/** What is selected is in view, also once the filter has others come or go above it. */
+function reveal(row: HTMLElement): void {
+  void here.filter;
+  row.scrollIntoView({ block: "nearest" });
+}
+
+function lookOf(item: TreeItem): string {
+  const takes = drag.at?.id === item.id ? drag.at.shows : null;
+  if (takes === "inside") {
+    return "bg-accent-background text-normal outline-1 -outline-offset-1 outline-accent";
+  }
+  const line = {
+    before: "shadow-[inset_0_2px_0_var(--accent-normal)]",
+    after: "shadow-[inset_0_-2px_0_var(--accent-normal)]",
+  };
+  if (takes) return `text-soft ${line[takes]}`;
+  if (item !== editor.item) return "text-soft hover:bg-hover";
+  return here.zone === "tree"
+    ? "bg-selection text-normal [&_*]:text-inherit"
+    : "bg-raised text-normal";
+}
+</script>
+
+<aside
+  class="flex min-h-0 flex-col overflow-hidden rounded-ui bg-panel"
+  aria-label={t("triggers.tree")}
+  onpointerdown={() => (here.zone = "tree")}
+  onfocusin={() => (here.zone = "tree")}
+>
+  <div class="p-[3px]">
+    <FilterBox label={t("triggers.filter")} bind:text={here.filter} bind:asked={editor.asksFilter} />
+  </div>
+  <div
+    class="min-h-0 flex-1 overflow-auto py-1 outline-none"
+    role="tree"
+    aria-label={t("triggers.tree")}
+    tabindex="0"
+    bind:this={tree}
+    {onkeydown}
+    oncontextmenu={menuByKey}
+  >
+    {#each rows as { item, depth, children } (item.id)}
+      {@const Icon = itemIcons[item.kind]}
+      {@const selected = item === editor.item}
+      {@const renaming = here.renaming?.id === item.id && here.renaming.zone === "tree"}
+      {@const faint = item.enabled ? "" : "text-faint"}
+      <!-- svelte-ignore a11y_click_events_have_key_events (the tree has the keys) -->
+      <div
+        class="flex h-[22px] items-center gap-1 pr-2 {lookOf(item)}"
+        style:padding-left="{depth * 16 + 4}px"
+        role="treeitem"
+        aria-level={depth + 1}
+        aria-selected={selected}
+        aria-expanded={children ? editor.isOpen(item) : undefined}
+        tabindex="-1"
+        draggable={!readOnly && item.kind !== "root" && !renaming}
+        onclick={() => pick(item)}
+        ondblclick={() => !renaming && editor.open(item.id)}
+        oncontextmenu={(event) => {
+          event.preventDefault();
+          openMenu(item, event.clientX, event.clientY);
+        }}
+        ondragstart={(event) => drag.start(event, item)}
+        ondragover={(event) => drag.over(event, item)}
+        ondragleave={drag.left}
+        ondrop={(event) => drag.drop(event, item)}
+        ondragend={drag.end}
+        {@attach selected && reveal}
+      >
+        {#if children && item.kind !== "root"}
+          <button
+            type="button"
+            class="shrink-0 text-muted hover:text-normal"
+            tabindex="-1"
+            aria-label={editor.isOpen(item)
+              ? t("triggers.close", { name: item.name })
+              : t("triggers.open", { name: item.name })}
+            onclick={(event) => {
+              event.stopPropagation();
+              focusTree();
+              editor.toggle(item);
+            }}
+            ondblclick={(event) => event.stopPropagation()}
+          >
+            {#if editor.isOpen(item)}<icons.chevronDown size={14} />{:else}<icons.chevronRight size={14} />{/if}
+          </button>
+        {:else}
+          <span class="w-[14px] shrink-0"></span>
+        {/if}
+        <Icon size={15} class="shrink-0 {faint || 'text-muted'}" />
+        {#if renaming}
+          <RenameInput
+            value={editor.items.nameOf(item)}
+            label={t("triggers.name")}
+            onname={(name) => editor.items.renamed(item.id, name)}
+            next={() => tree}
+          />
+        {:else}
+          <span class="truncate {faint}">{nameOf(item)}</span>
+        {/if}
+      </div>
+    {/each}
+  </div>
+</aside>

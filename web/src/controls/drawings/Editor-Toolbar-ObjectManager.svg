@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true" color="var(--text-muted)" fill="none" stroke="currentColor" stroke-width="1.333" stroke-linecap="round" stroke-linejoin="round">
+  <g fill="currentColor" stroke="none">
+    <path d="M7.5.8l6 3-6 3-6-3z"/>
+    <path opacity=".75" d="M1 5l6 3v7l-6-3z"/>
+    <path opacity=".5" d="M14 5L8 8v7l6-3z"/>
+  </g>
+</svg>

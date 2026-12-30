@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true" color="var(--kind-unit)" fill="none" stroke="currentColor" stroke-width="1.333" stroke-linecap="round" stroke-linejoin="round">
+  <g fill="currentColor" stroke="none">
+    <path color="var(--kind-upgrade)" d="M5.9 4.9a3.7 3.7 0 0 1 4.2 0l1.7-2.5A6.7 6.7 0 0 0 9 1.4V.3H7v1.1a6.7 6.7 0 0 0-2.8 1z"/>
+    <path color="var(--kind-destructable)" transform="rotate(90 8 8)" d="M5.9 4.9a3.7 3.7 0 0 1 4.2 0l1.7-2.5A6.7 6.7 0 0 0 9 1.4V.3H7v1.1a6.7 6.7 0 0 0-2.8 1z"/>
+    <path color="var(--kind-unit)" transform="rotate(180 8 8)" d="M5.9 4.9a3.7 3.7 0 0 1 4.2 0l1.7-2.5A6.7 6.7 0 0 0 9 1.4V.3H7v1.1a6.7 6.7 0 0 0-2.8 1z"/>
+    <path color="var(--kind-doodad)" transform="rotate(270 8 8)" d="M5.9 4.9a3.7 3.7 0 0 1 4.2 0l1.7-2.5A6.7 6.7 0 0 0 9 1.4V.3H7v1.1a6.7 6.7 0 0 0-2.8 1z"/>
+  </g>
+</svg>

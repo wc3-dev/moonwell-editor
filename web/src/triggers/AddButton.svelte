@@ -1,0 +1,34 @@
+<script lang="ts">
+/** The button beside a list's title that adds a function to it. There is none where nothing can be changed. */
+import type { FunctionKind, FunctionPlace } from "../bridge/index.ts";
+import { icons, nameWithKey } from "../controls/index.ts";
+import type { TriggerEditor } from "./editor.svelte.ts";
+import { addCommands, addsName } from "./menus.ts";
+
+type Props = {
+  editor: TriggerEditor;
+  trigger: number;
+  kind: FunctionKind;
+  /** The block of a function that it adds to; without one, the trigger's own list, which has a command too. */
+  place?: FunctionPlace;
+};
+
+let { editor, trigger, kind, place }: Props = $props();
+
+const name = $derived(addsName(kind));
+const title = $derived(
+  place || kind === "call" ? name : nameWithKey(editor, name, addCommands[kind]),
+);
+</script>
+
+{#if !editor.readOnly}
+  <button
+    type="button"
+    class="rounded-[4px] bg-raised p-0.5 text-normal hover:bg-accent hover:text-deep"
+    {title}
+    aria-label={name}
+    onclick={() => editor.functions.askNew(trigger, kind, place)}
+  >
+    <icons.plus size={12} />
+  </button>
+{/if}

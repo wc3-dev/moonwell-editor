@@ -1,0 +1,340 @@
+import { mat4 } from "gl-matrix";
+import { describe, expect, it, vi } from "vitest";
+import type { PlacedThing } from "../../bridge/index.ts";
+import type { ParsedModel } from "../model/mdx.ts";
+import { type MapModel, mapModel } from "../model/model.ts";
+import { footman } from "../testing.ts";
+import { type Batch, thingBatches } from "./batches.ts";
+import type { Land } from "./land.ts";
+import type { Lighting } from "./lighting.ts";
+import type { ModelKit } from "./modelKit.ts";
+import type { StoredModel } from "./modelStore.ts";
+import { ModelLayer, type Part } from "./models.ts";
+import type { Standing } from "./posed.ts";
+import { anyGl, type FakeFloats } from "./testing.ts";
+
+vi.mock("./program.ts", async () => (await import("./testing.ts")).floatTextures);
+
+/** A model of one triangle that reaches 100 over the ground, or of nothing. */
+const triangle = (path: string) => {
+  const positions = Float32Array.from([0, 0, 0, 100, 0, 0, 0, 0, 50]);
+  const geosets = path.startsWith("Nothing")
+    ? []
+    : [{ solid: true, layers: [], positions, normals: positions, indices: [0, 1, 2] }];
+  const animation = { frames: 1, poses: new Float32Array(), boneTexels: 0 };
+  const model = { geosets, links: [], emitters: [], effects: false, animation };
+  return { model: model as unknown as MapModel, buffers: [{}], emitters: [] };
+};
+
+/** A layer of models whose files arrive when the test says so, and what it draws of which of them. */
+function layer() {
+  const { gl, deleted } = anyGl();
+  const arrivals = new Map<string, () => void>();
+  const asked: string[] = [];
+  const drawn: Standing[] = [];
+  const kit = {
+    pbr: false,
+    store: {
+      model: (path: string) => {
+        asked.push(path);
+        return new Promise((arrive) => {
+          arrivals.set(path, () => arrive(triangle(path) as unknown as StoredModel));
+        });
+      },
+      // Whatever has no layers shows as much as the test needs.
+      isClear: () => false,
+    },
+    geosets: { begin: () => {}, use: (standing: Standing) => drawn.push(standing), draw: () => {} },
+  };
+  const land = { terrain: { left: 0, bottom: 0 }, textures: {}, reach: 0 } as unknown as Land;
+  const failed = vi.fn();
+  const made = new ModelLayer(gl, land, kit as unknown as ModelKit, () => {}, failed);
+  const everything = mat4.ortho(mat4.create(), -5000, 5000, -5000, 5000, -5000, 5000);
+  return {
+    layer: made,
+    asked,
+    deleted,
+    failed,
+    arrive: async (path: string) => {
+      arrivals.get(path)?.();
+      await new Promise((resolve) => setTimeout(resolve));
+    },
+    /** Where along x the copies drawn stand, by the textures they are read from. */
+    draw: () => {
+      drawn.length = 0;
+      made.draw(everything, { eye: [0, 0, 0] } as unknown as Lighting, ["solid"]);
+      return drawn.map(({ copies, room }) => {
+        const { texels } = copies as unknown as FakeFloats;
+        return [...room.kept.subarray(0, room.count)].map((copy) => texels[copy * 20 + 3]);
+      });
+    },
+    copies: () => drawn.map(({ copies }) => copies),
+  };
+}
+
+const at = (model: string, number: number, x: number) => footman({ model, number, x });
+
+describe("ModelLayer.replace", () => {
+  const trees = [at("Tree.mdl", 1, 10), at("Tree.mdl", 2, 20)];
+  const rocks = [at("Rock.mdl", 3, 30)];
+  const batchesOf = (things: PlacedThing[], old: Batch[] = []) => thingBatches(things, old);
+
+  it("draws a batch's copies at once where it draws others of its key, and leaves the rest alone", async () => {
+    const { layer: models, arrive, draw, asked, copies, deleted } = layer();
+    models.replace(batchesOf([...trees, ...rocks]));
+    void models.load([0, 0]);
+    await arrive("Tree.mdl");
+    await arrive("Rock.mdl");
+    expect(draw()).toEqual([[10, 20], [30]]);
+    const [treeCopies, rockCopies] = copies();
+
+    models.replace(batchesOf([...trees, at("Tree.mdl", 4, 40), ...rocks], models.batches));
+    expect(draw()).toEqual([[10, 20, 40], [30]]);
+    expect(copies()[1]).toBe(rockCopies);
+    expect(deleted).toEqual([treeCopies]);
+    expect(asked).toEqual(["Tree.mdl", "Rock.mdl"]);
+  });
+
+  it("drops what is gone, and loads only what is new", async () => {
+    const { layer: models, arrive, draw, asked } = layer();
+    models.replace(batchesOf(trees));
+    void models.load([0, 0]);
+    await arrive("Tree.mdl");
+    models.replace(batchesOf(rocks, models.batches));
+    void models.load([0, 0]);
+    expect(draw()).toEqual([]);
+    await arrive("Rock.mdl");
+    expect(draw()).toEqual([[30]]);
+    expect(asked).toEqual(["Tree.mdl", "Rock.mdl"]);
+  });
+
+  it("draws a model that arrives after an edit where that has put its copies, and none that has gone", async () => {
+    const { layer: models, arrive, draw } = layer();
+    models.replace(batchesOf([...trees, ...rocks]));
+    void models.load([0, 0]);
+    models.replace(batchesOf([at("Tree.mdl", 1, 11)], models.batches));
+    await arrive("Tree.mdl");
+    await arrive("Rock.mdl");
+    expect(draw()).toEqual([[11]]);
+  });
+
+  it("knows the batches that show nothing, with the things they have by now", async () => {
+    const { layer: models, arrive, failed } = layer();
+    models.replace(batchesOf([at("Nothing.mdl", 1, 10), ...rocks]));
+    void models.load([0, 0]);
+    await arrive("Nothing.mdl");
+    expect(failed).toHaveBeenCalledTimes(1);
+    const now = [at("Nothing.mdl", 1, 10), at("Nothing.mdl", 2, 20)];
+    models.replace(batchesOf(now, models.batches));
+    expect(models.bare.map(({ things }) => things)).toEqual([now]);
+  });
+
+  it("says how far a model reaches over the ground once it has loaded", async () => {
+    const { layer: models, arrive } = layer();
+    const [batch] = batchesOf(rocks);
+    if (!batch) throw new Error("no batch");
+    models.replace([batch]);
+    void models.load([0, 0]);
+    expect(models.groundReachOf(batch.key)).toBeNull();
+    await arrive("Rock.mdl");
+    expect(models.groundReachOf(batch.key)).toBe(100);
+  });
+});
+
+/** A map's view from straight above that sees all of it, without a light of its own but where the eye is. */
+const above = mat4.ortho(mat4.create(), -5000, 5000, -5000, 5000, -5000, 5000);
+const seenFrom = (...eye: [number, number, number]) => ({ eye }) as unknown as Lighting;
+
+/** A layer of a geoset by its picture's name; one named "Clear" shows nothing where it blends. */
+const layerOf = (name: string, blend = 0, more: object = {}) => ({
+  ...{ texture: { name }, blend, hd: null, pages: null, ...more },
+});
+const geosetOf = (layers: object[], more: object = {}) => {
+  const positions = Float32Array.from([0, 0, 0, 100, 0, 0, 0, 0, 50]);
+  const solid = !layers.some((layer) => "blend" in layer && layer.blend);
+  return {
+    ...{ solid, layers, positions, normals: positions, indices: [0, 1, 2], tangents: null },
+    ...{ priority: 0, middle: [0, 0, 0], ...more },
+  };
+};
+const modelOf = (change: object = {}) => {
+  const animation = { frames: 1, poses: new Float32Array(), boneTexels: 0 };
+  return { geosets: [], links: [], emitters: [], effects: false, animation, ...change };
+};
+const fire = { texture: { name: "Fire.blp" }, reach: 50, priority: 0, middle: [0, 0, 0] };
+
+/** Things whose models, by their paths, are all there; what is drawn of them, and where along x its copies stand. */
+async function shown(models: Record<string, object>, things: PlacedThing[]) {
+  type OnCard = { model: { geosets: object[]; emitters: object[] } };
+  const drawn: { what: { geoset?: object; emitter?: object }; layers: string[]; at: number[] }[] =
+    [];
+  const pass = () => {
+    let standing: Standing | undefined;
+    return {
+      begin: () => {},
+      use: (now: Standing) => {
+        standing = now;
+      },
+      draw: (what: object, layers: unknown) => {
+        if (!standing) throw new Error("Nothing is made ready.");
+        const { texels } = standing.copies as unknown as FakeFloats;
+        const { kept, count } = standing.room;
+        drawn.push({
+          what,
+          layers: Array.isArray(layers)
+            ? layers.map((each) => each?.layer.texture.name)
+            : ["particles"],
+          at: [...kept.slice(0, count)].map((copy) => texels[copy * 20 + 3] ?? Number.NaN),
+        });
+      },
+    };
+  };
+  // As the store has it: one model on the card for a path and a pose, whoever asks.
+  const stored = new Map<string, OnCard>();
+  const store = {
+    model: async (path: string) => {
+      const model = models[path] as OnCard["model"] | undefined;
+      const known = stored.get(path);
+      if (!model || known) return known ?? null;
+      const [buffers, emitters] = [model.geosets.map(() => ({})), model.emitters.map(() => ({}))];
+      const made = { model, buffers, emitters };
+      stored.set(path, made);
+      return made;
+    },
+    texture: async ([path = ""]: string[]) => ({ path }),
+    isClear: ({ path }: { path?: string }) => path?.startsWith("Clear") ?? false,
+  };
+  const kit = { store, geosets: pass(), particles: pass() } as unknown as ModelKit;
+  const land = { terrain: {}, textures: {}, reach: 0 } as unknown as Land;
+  const made = new ModelLayer(
+    anyGl().gl,
+    land,
+    kit,
+    () => {},
+    () => {},
+  );
+  made.replace(thingBatches(things));
+  await made.load([0, 0]);
+  const draw = (part: Part, eye: Lighting = seenFrom(0, 0, 0)) => {
+    drawn.length = 0;
+    made.draw(above, eye, [part]);
+    return [...drawn];
+  };
+  return { layer: made, key: made.batches[0]?.key ?? "", draw };
+}
+
+describe("what is drawn of the models", () => {
+  it("has the particles of each batch of one model where its own copies stand", async () => {
+    const { draw } = await shown({ "Fire.mdl": modelOf({ emitters: [fire] }) }, [
+      footman({ number: 1, kind: "unit", model: "Fire.mdl", x: 10 }),
+      footman({ number: 2, kind: "doodad", model: "Fire.mdl", x: 20 }),
+    ]);
+    for (const part of ["blended", "numbers"] as const)
+      expect(draw(part).map((each) => each.at)).toEqual([[10], [20]]);
+  });
+
+  it("goes from the farthest to the nearest of what blends, though something was picked before", async () => {
+    const sheet = (x: number) => geosetOf([layerOf("Sheet.blp", 2)], { middle: [x, 0, 0] });
+    const ghost = modelOf({ geosets: [sheet(-50), sheet(50)] });
+    const { draw } = await shown({ "Ghost.mdl": ghost }, [footman({ model: "Ghost.mdl", x: 500 })]);
+    // The light that is picked by has no eye. The camera is in the east.
+    draw("numbers");
+    const order = draw("blended", seenFrom(2000, 0, 0)).map(({ what }) => what.geoset);
+    expect(order).toEqual(
+      ghost.geosets.map((_, at) => expect.objectContaining(sheet([-50, 50][at] ?? 0))),
+    );
+  });
+});
+
+describe("what a thing is picked by", () => {
+  const picked = async (model: object) => {
+    const { layer: models, draw } = await shown({ "Fire.mdl": model }, [
+      footman({ model: "Fire.mdl" }),
+    ]);
+    return { layers: draw("numbers").flatMap(({ layers }) => layers), bare: models.bare.length };
+  };
+
+  it("is its particles where none of its geosets shows anything", async () => {
+    const sheet = geosetOf([layerOf("Clear.blp", 2)]);
+    const both = modelOf({ geosets: [sheet], emitters: [fire] });
+    expect(await picked(both)).toEqual({ layers: ["particles"], bare: 0 });
+    expect(await picked(modelOf({ geosets: [sheet] }))).toEqual({ layers: [], bare: 1 });
+  });
+
+  it("is its geosets that show, each by a layer that does", async () => {
+    const geosets = [
+      geosetOf([layerOf("Clear.blp", 2)]),
+      geosetOf([layerOf("Clear.blp", 2), layerOf("Glow.blp", 3)]),
+      geosetOf([layerOf("Glow.blp", 3), layerOf("Body.blp", 2)]),
+    ];
+    const { layers } = await picked(modelOf({ geosets, emitters: [fire] }));
+    expect(layers).toEqual(["Glow.blp", "Body.blp"]);
+  });
+
+  it("is a layer whose first picture alone is clear", async () => {
+    const pages = new Map([[1, { name: "Flame.blp" }]]);
+    const source = { TextureID: 0 };
+    const geosets = [geosetOf([layerOf("Clear.blp", 2, { pages, source })])];
+    const loop = { from: 0, to: 1000, hold: null, globals: [], length: 1000 };
+    expect(await picked(modelOf({ geosets, loop }))).toEqual({ layers: ["Clear.blp"], bare: 0 });
+  });
+});
+
+describe("whether a model moves", () => {
+  const Keys = [
+    { Frame: 0, Vector: [0] },
+    { Frame: 500, Vector: [1] },
+  ];
+  /** One that shows another texture every half a second, and dies for a moment without. */
+  const screen = (dead: boolean) =>
+    mapModel(
+      {
+        Sequences: [
+          { Name: "Stand", Interval: [0, 1000] },
+          { Name: "Death", Interval: [2000, 2000] },
+        ],
+        Textures: [{ Image: "One.blp" }, { Image: "Two.blp" }],
+        Materials: [{ Layers: [{ FilterMode: 0, TextureID: { LineType: 0, Keys } }] }],
+        Geosets: [
+          {
+            ...{ Vertices: new Float32Array(9), Normals: new Float32Array(9) },
+            ...{ TVertices: [new Float32Array(6)], VertexGroup: new Uint8Array(3), Groups: [[0]] },
+            ...{ Faces: new Uint16Array([0, 1, 2]), MaterialID: 0 },
+          },
+        ],
+        GeosetAnims: [],
+        Nodes: [{ ObjectId: 0, PivotPoint: [0, 0, 0] }],
+      } as unknown as ParsedModel,
+      dead ? "death" : [],
+    );
+
+  it("is so where only its texture is another every moment", async () => {
+    const moves = async (model: object) =>
+      (await shown({ "Screen.mdl": model }, [footman({ model: "Screen.mdl" })])).layer.moves(
+        () => true,
+      );
+    expect(await moves(screen(false))).toBe(true);
+    expect(await moves(screen(true))).toBe(false);
+  });
+});
+
+describe("a model that brings another along", () => {
+  const doors = modelOf({ geosets: [geosetOf([layerOf("Doors.blp")])] });
+  const link = { path: "Doors.mdl", matrix: mat4.fromTranslation(mat4.create(), [0, 300, 0]) };
+
+  it("has its body where that one stands, and reaches as far as that does from there", async () => {
+    for (const own of [{}, { emitters: [fire] }]) {
+      const models = { "Gate.mdl": modelOf({ ...own, links: [link] }), "Doors.mdl": doors };
+      const { layer: made, key } = await shown(models, [footman({ model: "Gate.mdl" })]);
+      expect(made.middleOf(key)?.[1]).toBeCloseTo(300);
+      expect(made.groundReachOf(key)).toBeCloseTo(Math.hypot(100, 300));
+    }
+  });
+
+  it("has the middle of its own body where it has one", async () => {
+    const models = { "Gate.mdl": modelOf({ ...doors, links: [link] }), "Doors.mdl": doors };
+    const { layer: made, key } = await shown(models, [footman({ model: "Gate.mdl" })]);
+    expect(made.middleOf(key)?.[1]).toBeCloseTo(0);
+    expect(made.groundReachOf(key)).toBeCloseTo(Math.hypot(100, 300));
+  });
+});

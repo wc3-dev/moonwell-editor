@@ -1,0 +1,100 @@
+/** Draws lines in plain colours, whatever the light: what the editor adds to the map to work on it. */
+import type { mat4 } from "gl-matrix";
+import { canvasGlsl } from "./canvas.ts";
+import type { Rgb } from "./color.ts";
+import { program, shaders } from "./program.ts";
+
+/** How many numbers a corner has: its place and its colour. */
+const cornerFloats = 6;
+
+const vertex = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 color;
+uniform mat4 viewProjection;
+out vec3 vColor;
+void main() {
+  vColor = color;
+  gl_Position = viewProjection * vec4(position, 1.0);
+}`;
+
+const fragment = `#version 300 es
+precision highp float;
+in vec3 vColor;
+out vec4 color;
+${canvasGlsl}
+void main() {
+  color = vec4(onCanvas(vColor), 1.0);
+}`;
+
+const sources = shaders(vertex, fragment);
+
+/** The ends of lines, two each, as they are put together. */
+export class Corners {
+  readonly numbers: number[] = [];
+
+  add(x: number, y: number, z: number, [red, green, blue]: Rgb): void {
+    this.numbers.push(x, y, z, red, green, blue);
+  }
+}
+
+/** Some lines on the card. */
+type Shape = { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number };
+
+export class FlatPass<Name extends string> {
+  private readonly program: WebGLProgram;
+  private readonly viewProjection: WebGLUniformLocation | null;
+  private readonly shapes = new Map<Name, Shape>();
+
+  constructor(private readonly gl: WebGL2RenderingContext) {
+    this.program = program(gl, sources);
+    this.viewProjection = gl.getUniformLocation(this.program, "viewProjection");
+  }
+
+  /** Has the lines of this name be these. */
+  set(name: Name, { numbers }: Corners): void {
+    const { gl } = this;
+    const shape = this.shapes.get(name) ?? this.make();
+    this.shapes.set(name, shape);
+    gl.bindBuffer(gl.ARRAY_BUFFER, shape.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(numbers), gl.DYNAMIC_DRAW);
+    shape.count = numbers.length / cornerFloats;
+  }
+
+  /** Draws the lines of these names. */
+  draw(viewProjection: mat4, names: readonly Name[]): void {
+    const { gl } = this;
+    const shapes = names.map((name) => this.shapes.get(name)).filter((shape) => shape?.count);
+    if (shapes.length === 0) return;
+    gl.useProgram(this.program);
+    gl.uniformMatrix4fv(this.viewProjection, false, viewProjection);
+    gl.disable(gl.BLEND);
+    for (const shape of shapes) {
+      gl.bindVertexArray(shape?.vao ?? null);
+      gl.drawArrays(gl.LINES, 0, shape?.count ?? 0);
+    }
+    gl.bindVertexArray(null);
+  }
+
+  private make(): Shape {
+    const { gl } = this;
+    const vao = gl.createVertexArray();
+    const buffer = gl.createBuffer();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    for (const place of [0, 1]) {
+      gl.enableVertexAttribArray(place);
+      gl.vertexAttribPointer(place, 3, gl.FLOAT, false, cornerFloats * 4, place * 12);
+    }
+    gl.bindVertexArray(null);
+    return { vao, buffer, count: 0 };
+  }
+
+  dispose(): void {
+    const { gl } = this;
+    for (const { vao, buffer } of this.shapes.values()) {
+      gl.deleteBuffer(buffer);
+      gl.deleteVertexArray(vao);
+    }
+  }
+}

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The .moonwell folder: the user's settings, hotkeys and themes, and what the editor remembers. It knows no map. -->
+  <ItemGroup>
+    <ProjectReference Include="..\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
+  </ItemGroup>
+
+</Project>

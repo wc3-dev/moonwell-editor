@@ -1,0 +1,83 @@
+<script lang="ts">
+/** The dialogs the open map asks with (see `Question`). */
+import { Confirm, Dialog, DialogButton, PathDialog, t } from "../controls/index.ts";
+import type { Session } from "./session.svelte.ts";
+
+let { session }: { session: Session } = $props();
+
+/** The path typed last, which is there still when the user is asked again. */
+let path = $state("");
+
+const close = () => (session.question = null);
+</script>
+
+{#if session.question?.about === "unsaved"}
+  {@const { text, canSave, answer } = session.question}
+  <Dialog title={t("dialog.unsaved.title")} oncancel={() => answer("cancel")}>
+    <p class="m-0">{t("dialog.unsaved.text", { question: text })}</p>
+    {#snippet actions()}
+      {#if canSave}
+        <DialogButton look="primary" onclick={() => answer("save")}>{t("dialog.unsaved.save")}</DialogButton>
+      {/if}
+      <DialogButton look={canSave ? "plain" : "danger"} onclick={() => answer("discard")}>
+        {t("dialog.unsaved.discard")}
+      </DialogButton>
+    {/snippet}
+  </Dialog>
+{:else if session.question?.about === "changedOnDisk"}
+  <Confirm
+    title={t("dialog.changedOnDisk.title")}
+    action={t("dialog.changedOnDisk.reload")}
+    danger={false}
+    onconfirm={() => {
+      close();
+      return session.reload();
+    }}
+    oncancel={close}
+  >
+    <p class="m-0">{session.question.text}</p>
+  </Confirm>
+{:else if session.question?.about === "reload"}
+  <Confirm
+    title={t("dialog.reload.title")}
+    action={t("dialog.reload.reload")}
+    danger={false}
+    onconfirm={() => {
+      close();
+      return session.reloadAnyway();
+    }}
+    oncancel={close}
+  >
+    <p class="m-0">{t("dialog.reload.text")}</p>
+    {#if session.map?.state.dirty}
+      <p class="mt-2 mb-0 flex items-center gap-1.5 text-changed">
+        <span class="size-1.5 shrink-0 rounded-full bg-changed"></span>
+        {t("dialog.reload.unsaved")}
+      </p>
+    {/if}
+  </Confirm>
+{:else if session.question?.about === "path"}
+  <PathDialog
+    title={t("dialog.path.title")}
+    label={t("dialog.path.label")}
+    action={t("dialog.path.open")}
+    bind:path
+    onpath={(typed) => {
+      close();
+      return session.open(typed);
+    }}
+    oncancel={close}
+  />
+{:else if session.question?.about === "saveAs"}
+  <PathDialog
+    title={t("dialog.path.saveTitle")}
+    label={t("dialog.path.saveLabel")}
+    action={t("dialog.path.save")}
+    bind:path
+    onpath={(typed) => {
+      close();
+      return session.saveAs(typed);
+    }}
+    oncancel={close}
+  />
+{/if}

@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MoonwellEditor.App/MoonwellEditor.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MoonwellEditor.App.Tests/MoonwellEditor.App.Tests.csproj" />
+  </Folder>
+</Solution>

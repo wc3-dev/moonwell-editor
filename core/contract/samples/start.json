@@ -1,0 +1,22 @@
+[
+  {"event":"gameData.changed","payload":{"folder":"C:\\Warcraft III","loaded":false,"next":null,"error":null,"version":1,"game":null}},
+  {"event":"gameData.changed","payload":{"folder":"C:\\Warcraft III","loaded":true,"next":null,"error":null,"version":2,"game":null}},
+  {"command":"settings.files","args":{}},
+  {"ok":true,"result":{"folder":"C:\\Users\\name\\.moonwell","settings":"{\n  \u0022$schema\u0022: \u0022./schemas/settings.schema.json\u0022,\n  \u0022appearance.theme\u0022: \u0022mine\u0022,\n  // I have read it.\n  \u0022editor.alphaNotice\u0022: false,\n}\n","hotkeys":"{\n  \u0022$schema\u0022: \u0022./schemas/hotkeys.schema.json\u0022,\n  \u0022fieldIds\u0022: [\u0022Ctrl\u002BI\u0022],\n  \u0022openFolder\u0022: [\u0022Ctrl\u002BO\u0022]\n}\n","state":"{\u0022recentMaps\u0022:[\u0022C:\\\\Maps\\\\Sample\u0022,\u0022C:\\\\Maps\\\\Gone.w3x\u0022]}","themes":[{"file":"themes/mine.json","text":"{\n  \u0022$schema\u0022: \u0022../schemas/theme.schema.json\u0022,\n  \u0022name\u0022: \u0022Mine\u0022,\n  \u0022type\u0022: \u0022light\u0022,\n  \u0022colors\u0022: {\n    \u0022background.base\u0022: \u0022#f0f0f0\u0022,\n    \u0022background.panel\u0022: \u0022#ffffff\u0022,\n    \u0022text.normal\u0022: \u0022#202020\u0022,\n    \u0022accent.normal\u0022: \u0022#3060c0\u0022\n  }\n}\n"}],"unreadable":[]}},
+  {"command":"terminal.closeAll","args":{}},
+  {"ok":true,"result":null},
+  {"command":"window.state","args":{}},
+  {"ok":true,"result":null},
+  {"command":"window.about","args":{}},
+  {"ok":true,"result":{"version":"0.1.0","dotNet":"10.0.1","browser":"143.0.3650.80","hasLog":false}},
+  {"command":"gameData.state","args":{}},
+  {"ok":true,"result":{"folder":"C:\\Warcraft III","loaded":true,"next":null,"error":null,"version":2,"game":null}},
+  {"command":"map.current","args":{}},
+  {"ok":true,"result":null},
+  {"command":"settings.recentMaps","args":{}},
+  {"ok":true,"result":[{"path":"C:\\Maps\\Sample","found":true,"archive":false},{"path":"C:\\Maps\\Gone.w3x","found":false,"archive":false}]},
+  {"command":"map.startup","args":{}},
+  {"ok":true,"result":null},
+  {"command":"play.state","args":{}},
+  {"ok":true,"result":{"running":false,"code":null}}
+]

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.Settings\MoonwellEditor.Settings.csproj" />
+  </ItemGroup>
+
+</Project>

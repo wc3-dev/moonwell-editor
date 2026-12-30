@@ -1,12 +1,12 @@
 name: Release
 
-# Makes the zip from the three repositories at one tag, and a draft of the release with it, for somebody to look at and publish. The tag
-# has to be in all three. From a branch, such as main, it only makes the zip, which is then among the run's files.
+# Makes the zip at a tag, and a draft of the release with it, for somebody to look at and publish. From a branch, such as main, it only
+# makes the zip, which is then among the run's files.
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: A tag that is in all three, such as v0.3.0. A branch makes the zip and no release
+        description: A tag, such as v0.4.0. A branch makes the zip and no release
         default: main
         required: true
 
@@ -21,19 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          repository: wc3-dev/moonwell-editor-app
           ref: ${{ inputs.ref }}
-          path: moonwell-editor-app
-      - uses: actions/checkout@v6
-        with:
-          repository: wc3-dev/moonwell-editor-core
-          ref: ${{ inputs.ref }}
-          path: moonwell-editor-core
-      - uses: actions/checkout@v6
-        with:
-          repository: wc3-dev/moonwell-editor-web
-          ref: ${{ inputs.ref }}
-          path: moonwell-editor-web
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
@@ -41,27 +29,27 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-        working-directory: moonwell-editor-web
+        working-directory: web
       - run: npm run check
-        working-directory: moonwell-editor-web
+        working-directory: web
       - run: npm test
-        working-directory: moonwell-editor-web
+        working-directory: web
       - run: dotnet test
-        working-directory: moonwell-editor-core
+        working-directory: core
       - run: dotnet test
-        working-directory: moonwell-editor-app
+        working-directory: app
       - run: ./tools/pack.ps1
-        working-directory: moonwell-editor-app
+        working-directory: app
       - uses: actions/upload-artifact@v7
         with:
           name: MoonwellEditor
           path: |
-            moonwell-editor-app/artifacts/*.zip
-            moonwell-editor-app/artifacts/*.sha256
+            app/artifacts/*.zip
+            app/artifacts/*.sha256
           retention-days: 90
       - name: Draft the release
         if: startsWith(inputs.ref, 'v')
-        working-directory: moonwell-editor-app/artifacts
+        working-directory: app/artifacts
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

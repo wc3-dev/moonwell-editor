@@ -1,0 +1,62 @@
+{
+  "name": "moonwell-editor-web",
+  "private": true,
+  "version": "0.3.1",
+  "description": "The page of the Moonwell Editor.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "trace": "node tools/trace.ts",
+    "check": "biome check . && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.4",
+    "@codingame/monaco-vscode-api": "37.6.1",
+    "@codingame/monaco-vscode-configuration-service-override": "37.6.1",
+    "@codingame/monaco-vscode-editor-api": "37.6.1",
+    "@codingame/monaco-vscode-lua-default-extension": "37.6.1",
+    "@codingame/monaco-vscode-textmate-service-override": "37.6.1",
+    "@fontsource-variable/google-sans": "5.3.2",
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@internationalized/date": "3.12.4",
+    "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "@testing-library/svelte": "5.4.2",
+    "@tiptap/core": "3.32.2",
+    "@tiptap/extension-document": "3.32.2",
+    "@tiptap/extension-hard-break": "3.32.2",
+    "@tiptap/extension-paragraph": "3.32.2",
+    "@tiptap/extension-text": "3.32.2",
+    "@tiptap/extensions": "3.32.2",
+    "@tiptap/pm": "3.32.2",
+    "@types/node": "24.19.2",
+    "@unocss/extractor-svelte": "66.12.0",
+    "@wc3-dev/moonwell-editor-bridge": "file:../core/contract",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "bits-ui": "2.20.4",
+    "dds-parser": "1.0.1",
+    "gl-matrix": "3.3.0",
+    "jsdom": "30.1.3",
+    "jsonc-parser": "3.3.1",
+    "monaco-languageclient": "11.0.3",
+    "svelte": "5.57.3",
+    "svelte-check": "4.7.8",
+    "tm-themes": "1.12.12",
+    "typescript": "6.0.3",
+    "unocss": "66.12.0",
+    "vite": "8.3.8",
+    "vitest": "5.1.0",
+    "vscode": "npm:@codingame/monaco-vscode-extension-api@37.6.1",
+    "war3-model": "github:wc3-dev/war3-model#v4.0.1-moonwell.3"
+  },
+  "overrides": {
+    "dompurify": "3.5.2"
+  }
+}
