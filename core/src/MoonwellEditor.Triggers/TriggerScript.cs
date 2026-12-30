@@ -55,7 +55,7 @@ internal sealed partial class TriggerScript
     {
         var script = new TriggerScript(catalog, state, language == ScriptLanguage.Lua);
         var items = state.Live.OfType<TriggerDefinition>().Where(item => item.IsEnabled).ToList();
-        var header = ScriptText.Shown(state.HeaderCode);
+        var header = ScriptText.Written(ScriptText.Shown(state.HeaderCode));
 
         var on = script._triggers.FindAll(IsWritten);
 

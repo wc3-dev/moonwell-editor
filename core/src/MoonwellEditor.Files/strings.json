@@ -340,6 +340,7 @@
   "trigger.inCode": "custom text",
   "trigger.intoItself": "It cannot go inside itself.",
   "trigger.itemCount": "their file has {count} as the number of items of one type",
+  "trigger.layoutLost": "The map was saved, but {name} was damaged, so it was made anew. The places that it had for the triggers' cards are lost.",
   "trigger.mapScript": "Map Script",
   "trigger.nameInGlobals": "The map was saved, but your own Lua uses {name}, a variable that an event watches. Write globals.{name} in {places}, or it is another variable there.",
   "trigger.nameNotInGlobals": "The map was saved, but your own Lua uses globals.{name}, and no event watches that variable now. Write {name} in {places}, or the code stops there.",

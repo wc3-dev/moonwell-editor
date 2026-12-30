@@ -49,9 +49,9 @@ export type Note = { text: string; warn: boolean };
 export type TerrainDialog = "bounds" | "tileset" | "findReplace" | "heights";
 
 const none: never[] = [];
-const viewValues = ["x", "y", "z", "distance", "yaw", "pitch"] as const;
+const viewValues = ["x", "y", "z", "distance", "yaw", "pitch", "roll"] as const;
 /** What of a camera the view through it goes by. */
-const lookValues = ["x", "y", "z", "distance", "rotation", "angleOfAttack"] as const;
+const lookValues = ["x", "y", "z", "distance", "rotation", "angleOfAttack", "roll"] as const;
 /** The layer that the regions and the cameras are in. */
 const layerOf = { region: "regions", camera: "cameras" } as const;
 const nothing: ReadonlySet<number> = new Set();

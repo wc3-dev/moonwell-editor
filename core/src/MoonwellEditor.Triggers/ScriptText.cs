@@ -16,6 +16,12 @@ internal static partial class ScriptText
     /// <summary>A stored script as the user sees it.</summary>
     public static string Shown(string stored) => stored.TrimEnd(End);
 
+    /// <summary>
+    /// The map's own script as it goes into the map's. World Editor writes it as a format, and of nothing else the user writes: two
+    /// <c>%</c> give one there. What it makes of a single one is garbage, so that stays as it is.
+    /// </summary>
+    public static string Written(string header) => header.Replace("%%", "%", StringComparison.Ordinal);
+
     /// <summary>A text's lines. Some maps have a carriage return too many at a line's end: it stays there, as in their script.</summary>
     public static string[] Lines(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 

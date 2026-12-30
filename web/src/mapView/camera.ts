@@ -5,7 +5,10 @@
 import { mat3, mat4, vec3, vec4 } from "gl-matrix";
 import type { MapRect } from "../bridge/index.ts";
 
-/** Where the camera looks (x, y, z), from how far, and its yaw and pitch in radians. */
+/**
+ * Where the camera looks (x, y, z), from how far, and its yaw and pitch in radians. Only one of the map's cameras leans aside: what it
+ * sees goes round against the clock by its roll.
+ */
 export type View = {
   x: number;
   y: number;
@@ -13,6 +16,7 @@ export type View = {
   distance: number;
   yaw: number;
   pitch: number;
+  roll?: number;
 };
 
 /** What a camera sees through: how wide from top to bottom, and from how near, by how far away what it looks at is. */
@@ -33,7 +37,7 @@ const steepest = Math.PI / 2 - 0.001;
 
 /** The direction the camera looks in, and its up. */
 function axes(view: View): { forward: vec3; up: vec3 } {
-  const { yaw, pitch } = view;
+  const { yaw, pitch, roll = 0 } = view;
   const forward = vec3.fromValues(
     Math.sin(yaw) * Math.cos(pitch),
     Math.cos(yaw) * Math.cos(pitch),
@@ -45,6 +49,11 @@ function axes(view: View): { forward: vec3; up: vec3 } {
     Math.cos(yaw) * Math.sin(pitch),
     Math.cos(pitch),
   );
+  if (roll) {
+    const right = vec3.cross(vec3.create(), forward, up);
+    vec3.scale(up, up, Math.cos(roll));
+    vec3.scaleAndAdd(up, up, right, Math.sin(roll));
+  }
   return { forward, up };
 }
 
@@ -116,11 +125,17 @@ export function ray(
   return { origin, direction };
 }
 
-/** The view moved along the ground: `right` to the camera's right, `ahead` the way it faces. */
+/** The view moved along the ground: `right` to the right on the screen, `ahead` up on it. */
 export function panned(view: View, right: number, ahead: number): View {
-  const sin = Math.sin(view.yaw);
-  const cos = Math.cos(view.yaw);
+  const way = view.yaw + (view.roll ?? 0);
+  const sin = Math.sin(way);
+  const cos = Math.cos(way);
   return { ...view, x: view.x + right * cos + ahead * sin, y: view.y - right * sin + ahead * cos };
+}
+
+/** The view without its roll: one that is turned stands upright. */
+function upright({ x, y, z, distance, yaw, pitch }: View): View {
+  return { x, y, z, distance, yaw, pitch };
 }
 
 /** What the distance becomes with each step nearer. */
@@ -137,10 +152,10 @@ export function advanced(view: View, steps: number): View {
   return flown(view, { right: 0, ahead: view.distance * (1 - nearer ** steps), up: 0 });
 }
 
-/** The view turned by `yaw` and tilted by `pitch`, in radians. */
+/** The view turned by `yaw` and tilted by `pitch`, in radians, and upright. */
 export function turned(view: View, yaw: number, pitch: number): View {
   return {
-    ...view,
+    ...upright(view),
     yaw: view.yaw + yaw,
     pitch: Math.min(Math.max(view.pitch + pitch, -steepest), Math.PI / 2),
   };
@@ -213,11 +228,11 @@ export function numpadView(view: View, code: string, ctrl: boolean): View | null
   const pan = view.distance * 0.1;
   switch (code) {
     case "Numpad1":
-      return { ...view, yaw: ctrl ? Math.PI : 0, pitch: 0 };
+      return { ...upright(view), yaw: ctrl ? Math.PI : 0, pitch: 0 };
     case "Numpad3":
-      return { ...view, yaw: ctrl ? Math.PI / 2 : -Math.PI / 2, pitch: 0 };
+      return { ...upright(view), yaw: ctrl ? Math.PI / 2 : -Math.PI / 2, pitch: 0 };
     case "Numpad7":
-      return { ...view, pitch: ctrl ? -steepest : Math.PI / 2 };
+      return { ...upright(view), pitch: ctrl ? -steepest : Math.PI / 2 };
     case "Numpad4":
       return ctrl ? panned(view, -pan, 0) : turned(view, step, 0);
     case "Numpad6":
@@ -227,7 +242,7 @@ export function numpadView(view: View, code: string, ctrl: boolean): View | null
     case "Numpad2":
       return ctrl ? panned(view, 0, -pan) : turned(view, 0, -step);
     case "Numpad9":
-      return { ...view, yaw: view.yaw + Math.PI };
+      return { ...upright(view), yaw: view.yaw + Math.PI };
     case "NumpadAdd":
       return ctrl ? null : zoomed(view, 1);
     case "NumpadSubtract":

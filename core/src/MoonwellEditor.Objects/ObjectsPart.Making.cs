@@ -105,8 +105,8 @@ public sealed partial class ObjectsPart
                 var file = FileFor(edit, kind, skin);
                 var entry = Added(edit, file, file.AddCustom(baseId, id));
 
-                // Of two for one field and level the first counts, as everywhere.
-                foreach (var mod in from?.Entry(skin)?.Mods.DistinctBy(mod => (mod.Field, mod.Level)) ?? [])
+                // Of several for one field and level the last counts, as everywhere: each goes in over the one before.
+                foreach (var mod in from?.Entry(skin)?.Mods ?? [])
                 {
                     // The entry is this edit's alone, so what goes into it needs no steps of its own.
                     entry.Set(mod.Field, mod.Level, mod.Pointer, Inline(mod.Value));

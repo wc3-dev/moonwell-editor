@@ -17,7 +17,8 @@ public interface IDialogs
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="like">The map it is a copy of, whose folder, name and kind it offers; null for one of its own.</param>
-    MapPlace? AskNewMap(string text, MapPlace? like = null);
+    /// <param name="extension">What an archive gets whose name the user types without one (<see cref="MapOptions.ExtensionOf"/>).</param>
+    MapPlace? AskNewMap(string text, MapPlace? like = null, string extension = ".w3x");
 
     /// <summary>Asks for a file, with a text that says which, among those of some kinds.</summary>
     /// <param name="text">The text.</param>

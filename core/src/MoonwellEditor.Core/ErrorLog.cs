@@ -32,8 +32,9 @@ public sealed class ErrorLog(string folder, string program)
     /// <summary>How many faults one run writes.</summary>
     internal const int MostInRun = 500;
 
-    // Another program, or a second editor, can have the file for a moment.
-    private const int Tries = 5;
+    /// <summary>How often it tries to write a fault: another program, or a second editor, can have the file for a moment.</summary>
+    internal const int Tries = 5;
+
     private const int BetweenTries = 20;
 
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -44,6 +45,9 @@ public sealed class ErrorLog(string folder, string program)
 
     /// <summary>The folder it is in, which need not be there yet.</summary>
     public string Folder { get; } = folder;
+
+    /// <summary>Waits after a try that failed. A test does it without a clock.</summary>
+    internal Action Wait { get; init; } = () => Thread.Sleep(BetweenTries);
 
     /// <summary>The folder of the user's own log, beside what else the program keeps for itself.</summary>
     public static string UsersFolder() => Path.Combine(
@@ -128,7 +132,7 @@ public sealed class ErrorLog(string folder, string program)
                 or ArgumentException or NotSupportedException)
             {
                 // There is nowhere left to tell of it.
-                Thread.Sleep(BetweenTries);
+                Wait();
             }
         }
     }

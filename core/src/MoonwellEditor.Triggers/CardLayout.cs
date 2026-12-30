@@ -30,31 +30,35 @@ internal static class CardLayout
     private const ImportedFileFlags OwnPath = ImportedFileFlags.UNK1 | ImportedFileFlags.UNK4 | ImportedFileFlags.UNK8;
 
     /// <summary>The places by the items' ids; none for a file that cannot be read.</summary>
-    public static ImmutableDictionary<int, CardPlace> Read(byte[]? bytes) => Read(bytes, "cards", cards =>
-    {
-        var places = ImmutableDictionary.CreateBuilder<int, CardPlace>();
-        foreach (var card in cards.EnumerateObject())
-        {
-            if (int.TryParse(card.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
-            {
-                places[id] = new CardPlace(
-                    card.Value.GetProperty("x").GetInt32(),
-                    card.Value.GetProperty("y").GetInt32(),
-                    card.Value.GetProperty("folded").GetBoolean());
-            }
-        }
-
-        return places.ToImmutable();
-    }) ?? ImmutableDictionary<int, CardPlace>.Empty;
+    public static ImmutableDictionary<int, CardPlace> Read(byte[]? bytes) =>
+        Read(bytes, "cards", PlacesIn) ?? ImmutableDictionary<int, CardPlace>.Empty;
 
     /// <summary>The triggers the script had when the file was written; null when it had the map's.</summary>
-    public static KeptTriggers? Kept(byte[]? bytes) => Read(bytes, "kept", kept => new KeptTriggers(
-        kept.GetProperty("triggers").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal),
-        kept.GetProperty("code").GetString(),
-        kept.GetProperty("script").GetString()!)
+    public static KeptTriggers? Kept(byte[]? bytes) => Read(bytes, "kept", KeptIn);
+
+    /// <summary>Whether what a file has can be read. Of one that has nothing in it nothing is lost.</summary>
+    public static bool IsWhole(byte[] bytes)
     {
-        Functions = kept.TryGetProperty("functions", out var functions) ? NamesIn(functions) : new HashSet<string>(),
-    });
+        try
+        {
+            using var file = JsonDocument.Parse(bytes.Length == 0 ? "{}"u8.ToArray() : bytes);
+            if (file.RootElement.TryGetProperty("cards", out var cards))
+            {
+                PlacesIn(cards);
+            }
+
+            if (file.RootElement.TryGetProperty("kept", out var kept))
+            {
+                KeptIn(kept);
+            }
+
+            return true;
+        }
+        catch (Exception exception) when (IsOfForm(exception))
+        {
+            return false;
+        }
+    }
 
     /// <summary>The file for the places, and for the triggers the script has when they are not the map's.</summary>
     public static byte[] Write(ImmutableDictionary<int, CardPlace> places, KeptTriggers? kept = null)
@@ -113,6 +117,31 @@ internal static class CardLayout
     /// </summary>
     public static byte[]? ImportsWith(byte[]? imports) => ImportList.With(imports, FileName, OwnPath);
 
+    private static ImmutableDictionary<int, CardPlace> PlacesIn(JsonElement cards)
+    {
+        var places = ImmutableDictionary.CreateBuilder<int, CardPlace>();
+        foreach (var card in cards.EnumerateObject())
+        {
+            if (int.TryParse(card.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
+            {
+                places[id] = new CardPlace(
+                    card.Value.GetProperty("x").GetInt32(),
+                    card.Value.GetProperty("y").GetInt32(),
+                    card.Value.GetProperty("folded").GetBoolean());
+            }
+        }
+
+        return places.ToImmutable();
+    }
+
+    private static KeptTriggers KeptIn(JsonElement kept) => new(
+        kept.GetProperty("triggers").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal),
+        kept.GetProperty("code").GetString(),
+        kept.GetProperty("script").GetString()!)
+    {
+        Functions = kept.TryGetProperty("functions", out var functions) ? NamesIn(functions) : new HashSet<string>(),
+    };
+
     // A list of names that the rest of the file can do without: none when it is something else.
     private static HashSet<string> NamesIn(JsonElement list) =>
         list.ValueKind == JsonValueKind.Array && list.EnumerateArray().All(name => name.ValueKind == JsonValueKind.String)
@@ -128,10 +157,13 @@ internal static class CardLayout
             using var file = JsonDocument.Parse(bytes ?? "{}"u8.ToArray());
             return file.RootElement.TryGetProperty(key, out var value) ? read(value) : null;
         }
-        catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException
-            or FormatException)
+        catch (Exception exception) when (IsOfForm(exception))
         {
             return null;
         }
     }
+
+    // Whether that is what a file with another form throws.
+    private static bool IsOfForm(Exception exception) =>
+        exception is JsonException or KeyNotFoundException or InvalidOperationException or FormatException;
 }

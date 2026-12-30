@@ -624,12 +624,12 @@ public sealed class FileUsersTests
         const string sword = @"war3mapImported\Sword.blp";
         const string attack = @"war3mapImported\攻击.blp";
         using var files = TempMap.Of("we-3.0");
-        MapStore.Open(files.Map).Write([(sword, [1, 2, 3]), (attack, [1]), ("Заметки.txt", [1]), ("gone.txt", [1])]);
+        MapStore.Open(files.Map).Write([(sword, [1, 2, 3]), (attack, [1]), ("Half\ud800.txt", [1]), ("gone.txt", [1])]);
         var copy = Path.Combine(files.Root, "Copy.w3x");
         using var page = new Page(Page.OfExport with { Dialogs = new Answers(null, new MapPlace(copy, Folder: false)) });
         await page.Core.Start();
         await page.Ask("map.open", new { path = files.Map });
-        List<string> all = [sword, "late.txt", "SOURCE.md"];
+        List<string> all = [sword, attack, "late.txt", "SOURCE.md"];
         if (edited)
         {
             await page.Ask("imports.remove", new { paths = new[] { "gone.txt" } });
@@ -646,10 +646,11 @@ public sealed class FileUsersTests
 
         var archive = MapStore.Open(copy);
         Assert.Equal([1, 2, 3], archive.Read(sword));
+        Assert.Equal([1], archive.Read(attack));
         Assert.Equal([4], archive.Read("late.txt"));
         Assert.Equal(all.Order(), ImportList.Paths(archive.Read(ImportList.FileName)).Order());
-        Assert.Contains(attack, note);
-        Assert.Contains("Заметки.txt", note);
+        Assert.Contains("Half", note);
+        Assert.DoesNotContain(attack, note);
 
         // The folder is as it was.
         Assert.Null(MapStore.Open(files.Map).Read(ImportList.FileName));

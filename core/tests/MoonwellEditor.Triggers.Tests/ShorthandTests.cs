@@ -178,6 +178,26 @@ public sealed class ShorthandTests
     [InlineData(
         "cause triggering unit to damage boss dealing 100",
         "Cause <Triggering unit> to damage <Boss>, dealing <100.00> damage of attack type {Spells} and damage type {Normal}")]
+    [InlineData(
+        "damage area 100",
+        "Cause {Triggering unit} to damage circular area after {0.00} seconds of radius {500.00} at {Center of (Playable map area)}, "
+        + "dealing <100.00> damage of attack type {Spells} and damage type {Normal}")]
+    [InlineData(
+        "damage boss 50 by the triggering unit",
+        "Cause <Triggering unit> to damage <Boss>, dealing <50.00> damage of attack type {Spells} and damage type {Normal}")]
+    [InlineData(
+        "triggering unit damages boss 100",
+        "Cause <Triggering unit> to damage <Boss>, dealing <100.00> damage of attack type {Spells} and damage type {Normal}")]
+    [InlineData("give boss 50 experience", "Add <50> experience to <Boss>, {Hide} level-up graphics")]
+    [InlineData("display to all players the end", "Display to <All players> the text: <the end>")]
+    [InlineData("set txt to the end", "Set <Txt> = <the end>")]
+    [InlineData("set txt = a < b", "Set <Txt> = <a < b>")]
+    [InlineData("change quest description to kill them all", "Change the description of {Last created quest} to <kill them all>")]
+    [InlineData("wait until boss is dead", "Wait until <(Boss is dead) Equal to True>, checking every {1.00} seconds")]
+    [InlineData("wait until wave > 5, checking every 2 seconds", "Wait until <Wave Greater than 5>, checking every <2.00> seconds")]
+    [InlineData("wait for condition boss is not dead", "Wait until <(Boss is dead) Equal to False>, checking every {1.00} seconds")]
+    [InlineData("call DoIt()", "Custom script:   <call DoIt()>")]
+    [InlineData("call BJDebugMsg(\"hi\")", "Custom script:   <call BJDebugMsg(\"hi\")>")]
     public void An_action_is_read_from_a_few_words(string line, string sentence) =>
         Assert.Equal(sentence, Sentence(Read(FunctionKind.Action, line)[0]));
 
@@ -204,6 +224,9 @@ public sealed class ShorthandTests
     [InlineData("boss is a hero", "<Boss is A Hero> {Equal to} {True}")]
     [InlineData("wave greater than 1,000", "<Wave> <Greater than> <1000>")]
     [InlineData("txt equal to hello", "<Txt> <Equal to> <hello>")]
+    [InlineData("this trigger is on", "<(This trigger) is on> {Equal to} {True}")]
+    [InlineData("this trigger is off", "<(This trigger) is on> <Equal to> <False>")]
+    [InlineData("flag is off", "<Flag> <Equal to> <False>")]
     public void A_condition_needs_no_word_for_the_comparison(string line, string sentence) =>
         Assert.Equal(sentence, Sentence(Read(FunctionKind.Condition, line)[0]));
 
@@ -227,6 +250,8 @@ public sealed class ShorthandTests
     [InlineData("player 1 selects a unit", "<Player 1 (Red)> <Selects> a unit")]
     [InlineData("boss's life becomes less than 50", "<Boss>'s life becomes <Less than> <50.00>")]
     [InlineData("boss's life <= 50", "<Boss>'s life becomes <Less than or equal to> <50.00>")]
+    [InlineData("player 1 changes alliance settings", "<Player 1 (Red)> changes alliance settings")]
+    [InlineData("player 1 changes shared vision settings", "<Player 1 (Red)> changes <Shared vision> settings")]
     public void An_event_is_read_too(string line, string sentence) =>
         Assert.Equal(sentence, Sentence(Read(FunctionKind.Event, line)[0]));
 
@@ -246,7 +271,10 @@ public sealed class ShorthandTests
     [InstallFact]
     public void What_it_says_is_what_is_added()
     {
-        foreach (var line in new[] { "create 3 footman killing owner graveyard facing 90", "set boss triggering", "wait 3", "order triggering attack graveyard" })
+        foreach (var line in new[]
+        {
+            "create 3 footman killing owner graveyard facing 90", "set boss triggering", "wait 3", "order triggering attack graveyard", "wait until boss is dead",
+        })
         {
             foreach (var meaning in Read(FunctionKind.Action, line))
             {
@@ -328,6 +356,19 @@ public sealed class ShorthandTests
         Assert.Equal(sentence, set == null ? null : Sentence(set));
     }
 
+    // An article is never in front of these.
+    [InstallTheory]
+    [InlineData("set a 5", "Set <A> = <5>")]
+    [InlineData("set a = 5", "Set <A> = <5>")]
+    [InlineData("set a to 5", "Set <A> = <5>")]
+    [InlineData("set wave to a", "Set <Wave> = <A>")]
+    [InlineData("kill a boss", "Kill <Boss>")]
+    public void A_variable_can_be_called_as_an_article(string line, string sentence)
+    {
+        _trial.AddVariable("A", "integer");
+        Assert.Equal(sentence, Sentence(Read(FunctionKind.Action, line)[0]));
+    }
+
     [InstallTheory]
     [InlineData("kill hero[1]", FunctionKind.Action, "Kill <Hero[1]>")]
     [InlineData("kill hero[index]", FunctionKind.Action, "Kill <Hero[Index]>")]
@@ -340,6 +381,8 @@ public sealed class ShorthandTests
     [InlineData("set scores[1] = scores[2]", FunctionKind.Action, "Set <Scores[1]> = <Scores[2]>")]
     [InlineData("show text hero[1] is dead", FunctionKind.Action, "Display to {All players} the text: <hero[1] is dead>")]
     [InlineData("scores[1] = 5", FunctionKind.Condition, "<Scores[1]> <Equal to> <5>")]
+    [InlineData("hero[1] is dead", FunctionKind.Condition, "<Hero[1] is dead> {Equal to} {True}")]
+    [InlineData("hero[index] is not a hero", FunctionKind.Condition, "<Hero[Index] is A Hero> <Equal to> <False>")]
     public void An_array_is_named_with_its_index(string line, FunctionKind kind, string sentence)
     {
         AddMoreVariables();
@@ -485,6 +528,8 @@ public sealed class ShorthandTests
     [InlineData("unit enters arena", FunctionKind.Event, "A unit enters <Arena <gen>>")]
     [InlineData("wave greater 5", FunctionKind.Condition, "<Wave> <Greater than> <5>")]
     [InlineData("add 50 gold killing owner", FunctionKind.Action, "Add <50> to <Owner of (Killing unit)>.<Current gold>")]
+    [InlineData("this trigger is on", FunctionKind.Condition, "<(This trigger) is on> {Equal to} {True}")]
+    [InlineData("if boss is dead", FunctionKind.Action, "<Boss is dead> {Equal to} {True}")]
     public void A_line_of_no_kind_is_what_it_fits_best(string line, FunctionKind kind, string sentence)
     {
         var read = Read(null, line);
@@ -552,6 +597,10 @@ public sealed class ShorthandTests
     [InlineData("set name to bob", "Set name of {Player 1 (Red)} to <bob>")]
     [InlineData("set life to 5", "Set life of {Triggering unit} to <5.00>%")]
     [InlineData("create item for hero boss", "Create {texp} and give it to <Boss>")]
+    [InlineData("set quest title to hello", "Change the title of {Last created quest} to <hello>")]
+    [InlineData("create timer", "Start {Timer} as a {One-shot} timer that will expire in {30.00} seconds")]
+    [InlineData("create timer window", "Create a timer window for {Last started timer} with title {Title}")]
+    [InlineData("end game", "Victory {Player 1 (Red)} ({Show} dialogs, {Show} scores)")]
     public void A_line_that_is_or_begins_with_a_title_means_its_function(string line, string sentence) =>
         Assert.Equal(sentence, Sentence(Read(FunctionKind.Action, line)[0]));
 

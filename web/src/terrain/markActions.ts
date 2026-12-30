@@ -48,10 +48,10 @@ export class MarkActions {
     chosen.mark = { kind: "camera", number };
   };
 
-  /** Has the camera chosen see what the view does, which is never rolled or turned aside. */
+  /** Has the camera chosen see what the view does, which is never turned by angles of its own. */
   readonly aim = (): Promise<boolean> => {
     const { chosen, view } = this.#kit;
-    const straight = { roll: 0, localPitch: 0, localYaw: 0, localRoll: 0 };
+    const straight = { localPitch: 0, localYaw: 0, localRoll: 0 };
     return this.setCamera({ ...aimOf(view, chosen.camera?.farZ), ...straight });
   };
 

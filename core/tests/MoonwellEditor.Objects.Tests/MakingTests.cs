@@ -205,8 +205,9 @@ public sealed class MakingTests
         Assert.Equal("h001", sets.Create(ObjectKind.Unit, "hfoo"));
     }
 
+    // World Editor saves such a record with the last value alone (seen in 3.0.1).
     [Fact]
-    public void A_copy_has_the_values_that_show_when_a_field_is_there_twice()
+    public void The_last_value_counts_when_a_field_is_there_twice()
     {
         using var files = TempMap.Of(null);
         var units = ObjectFile.Empty(ObjectKind.Unit);
@@ -221,7 +222,17 @@ public sealed class MakingTests
 
         var copy = map.Objects.Copy(ObjectKind.Unit, "h000");
 
-        Assert.Equal(("500", "500"), (map.Field(ObjectKind.Unit, "h000", "uhpm").Value, map.Field(ObjectKind.Unit, copy, "uhpm").Value));
+        Assert.Equal(("900", "900"), (map.Field(ObjectKind.Unit, "h000", "uhpm").Value, map.Field(ObjectKind.Unit, copy, "uhpm").Value));
+        Assert.Equal([new FieldValue.Int(900)], map.Objects.FileOf(ObjectKind.Unit, false)!.Custom[1].Mods.Select(mod => mod.Value));
+
+        map.Set(ObjectKind.Unit, "h000", "uhpm", 0, "700");
+        Assert.Equal("700", map.Field(ObjectKind.Unit, "h000", "uhpm").Value);
+        map.Set(ObjectKind.Unit, "h000", "uhpm", 0, null);
+        Assert.Empty(map.Objects.FileOf(ObjectKind.Unit, false)!.Custom[0].Mods);
+
+        Assert.True(map.Undo());
+        Assert.True(map.Undo());
+        Assert.Equal([new FieldValue.Int(500), new FieldValue.Int(900)], map.Objects.FileOf(ObjectKind.Unit, false)!.Custom[0].Mods.Select(mod => mod.Value));
     }
 
     private static Enum Refused(Action edit) => Assert.Throws<RefusedException>(edit).Code;

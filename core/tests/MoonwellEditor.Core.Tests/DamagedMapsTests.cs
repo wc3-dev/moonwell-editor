@@ -85,6 +85,24 @@ public sealed class DamagedMapsTests : IDisposable
         Assert.Contains(map.GetProperty("problems").EnumerateArray(), problem => problem.GetString()!.StartsWith("war3map.wts is damaged", StringComparison.Ordinal));
     }
 
+    // It has only the places of the cards, and what the script keeps.
+    [InstallFact]
+    public async Task Triggers_are_shown_and_edited_without_the_file_of_the_cards_places()
+    {
+        const string Layout = "war3map.triggerlayout.json";
+        var stored = Damage(Layout);
+        using var page = new Page(Page.OfInstall);
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = _files.Map });
+
+        var tree = await page.Ask("triggers.tree");
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, tree.GetProperty("problem").ValueKind);
+        await page.Ask("triggers.add", new { kind = "trigger", parent = tree.GetProperty("items")[0].GetProperty("id").GetInt32() });
+        Assert.Equal("", (await page.Ask("map.save")).GetProperty("note").GetString());
+
+        Assert.Equal(stored, Stored(Layout));
+    }
+
     // What of the script is made from a damaged file cannot be made again. The rest is.
     [Fact]
     public async Task The_script_keeps_what_a_damaged_file_has_and_the_save_says_so()

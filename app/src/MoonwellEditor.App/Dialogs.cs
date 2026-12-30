@@ -48,15 +48,18 @@ internal sealed class Dialogs(Form window) : IDialogs
     });
 
     // A folder map is called as an archive is, as World Editor calls those it saves.
-    public MapPlace? AskNewMap(string text, MapPlace? like = null) => Ask(() =>
+    public MapPlace? AskNewMap(string text, MapPlace? like = null, string extension = ".w3x") => Ask(() =>
     {
+        // What Windows puts behind a name without an extension is the first of the kind that the user picks.
+        var archives = like == null ? $"{Texts.NewArchive}|*.w3x"
+            : $"{Texts.Archives}|{(extension == ".w3m" ? "*.w3m;*.w3x" : "*.w3x;*.w3m")}";
         var (folder, name) = PartsOf(like?.Path);
         using var dialog = new SaveFileDialog
         {
             Title = text,
-            Filter = $"{(like == null ? $"{Texts.NewArchive}|*.w3x" : $"{Texts.Archives}|*.w3x;*.w3m")}|{Texts.NewFolder}|*.w3x",
+            Filter = $"{archives}|{Texts.NewFolder}|*.w3x",
             FilterIndex = like is { Folder: true } ? 2 : 1,
-            DefaultExt = ExtensionLike(like?.Path),
+            DefaultExt = extension.TrimStart('.'),
             InitialDirectory = folder,
             FileName = name,
             RestoreDirectory = true,
@@ -122,10 +125,6 @@ internal sealed class Dialogs(Form window) : IDialogs
         var path = Path.TrimEndingDirectorySeparator(map ?? "");
         return (Path.GetDirectoryName(path) ?? "", Path.GetFileName(path));
     }
-
-    /// <summary>What Windows puts behind a name that has no extension: that of the map it is like, as an old map is one of Reign of Chaos by it.</summary>
-    internal static string ExtensionLike(string? map) =>
-        Path.GetExtension(PartsOf(map).Name).Equals(".w3m", StringComparison.OrdinalIgnoreCase) ? "w3m" : "w3x";
 
     private bool Show(CommonDialog dialog)
     {

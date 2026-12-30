@@ -17,14 +17,33 @@ public sealed class DialogsTests
     public void A_new_map_goes_beside_the_one_it_is_like(string? map, string folder, string name) =>
         Assert.Equal((folder, name), Dialogs.PartsOf(map));
 
+    // The kind of a map can change with it, and the name goes by the one picked last.
     [Theory]
-    [InlineData(@"C:\Maps\Arena.w3m", "w3m")]
-    [InlineData(@"C:\Maps\Arena.W3M\", "w3m")]
-    [InlineData(@"C:\Maps\Arena.w3x", "w3x")]
-    [InlineData(@"C:\Maps\Arena v1.2", "w3x")]
-    [InlineData(null, "w3x")]
-    public void A_new_map_without_an_extension_gets_that_of_the_one_it_is_like(string? map, string extension) =>
-        Assert.Equal(extension, Dialogs.ExtensionLike(map));
+    [InlineData(true, false, ".w3m", "New.w3m")]
+    [InlineData(true, false, ".w3x", "New.w3x")]
+    [InlineData(true, null, ".w3m", "New.w3x")]
+    [InlineData(false, null, ".w3m", "New.w3m")]
+    [InlineData(false, null, ".w3x", "New.w3x")]
+    [InlineData(false, true, ".w3m", "New.w3x")]
+    public async Task A_new_map_without_an_extension_gets_that_of_the_one_it_is_like(bool isFolder, bool? toFolder, string extension, string name)
+    {
+        var folder = Directory.CreateTempSubdirectory("MoonwellEditor.Tests");
+        await Unseen(async (window, dialogs) =>
+        {
+            var like = new MapPlace(Path.Combine(folder.FullName, "New"), isFolder);
+            var answer = Task.Run(() => dialogs.AskNewMap("A new map", like, extension));
+            var clock = Stopwatch.StartNew();
+            while (!answer.IsCompleted)
+            {
+                Assert.True(clock.Elapsed < Soon, "The dialog stays open.");
+                await Task.Delay(300);
+                window.Invoke(() => OpenDialogs().ForEach(each => Save(each, toFolder)));
+            }
+
+            Assert.Equal(new MapPlace(Path.Combine(folder.FullName, name), toFolder ?? isFolder), await answer);
+        });
+        folder.Delete(true);
+    }
 
     // The core waits for its answer, and a window that is to close waits for the core.
     [Fact]
@@ -130,8 +149,7 @@ public sealed class DialogsTests
         var open = new List<nint>();
         EnumThreadWindows(GetCurrentThreadId(), (found, _) =>
         {
-            var name = new char[16];
-            if (IsWindowVisible(found) && new string(name, 0, GetClassName(found, name, name.Length)) == "#32770")
+            if (IsWindowVisible(found) && ClassOf(found) == "#32770")
             {
                 open.Add(found);
             }
@@ -139,6 +157,39 @@ public sealed class DialogsTests
             return true;
         }, 0);
         return open;
+    }
+
+    // Picks a kind, if any, in a dialog that asks for a new map, and then presses "Save" when it is called again.
+    private static void Save(nint dialog, bool? toFolder)
+    {
+        const uint selected = 0x0147; // CB_GETCURSEL
+        const uint select = 0x014E; // CB_SETCURSEL
+        const uint command = 0x0111; // WM_COMMAND
+        const nint changed = 1 << 16; // CBN_SELCHANGE
+        const nint closed = 8 << 16; // CBN_CLOSEUP
+        const nint ok = 1; // IDOK
+        nint kinds = 0;
+        EnumChildWindows(dialog, (found, _) =>
+        {
+            kinds = ClassOf(found) == "ComboBox" ? found : kinds;
+            return true;
+        }, 0);
+        if (kinds != 0 && toFolder is { } folder && SendMessage(kinds, selected, 0, 0) != (folder ? 1 : 0))
+        {
+            SendMessage(kinds, select, folder ? 1 : 0, 0);
+            SendMessage(GetParent(kinds), command, changed, kinds);
+            SendMessage(GetParent(kinds), command, closed, kinds);
+        }
+        else if (kinds != 0)
+        {
+            PostMessage(dialog, command, ok, 0);
+        }
+    }
+
+    private static string ClassOf(nint window)
+    {
+        var name = new char[64];
+        return new string(name, 0, GetClassName(window, name, name.Length));
     }
 
     private delegate bool Found(nint window, nint given);
@@ -178,6 +229,15 @@ public sealed class DialogsTests
 
     [DllImport("user32.dll")]
     private static extern bool EnumThreadWindows(uint thread, Found found, nint given);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(nint window, Found found, nint given);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetParent(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern nint SendMessage(nint window, uint message, nint w, nint l);
 
     [DllImport("kernel32.dll")]
     private static extern uint GetCurrentThreadId();

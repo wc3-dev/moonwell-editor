@@ -136,9 +136,9 @@ internal sealed record MapObject(string Id, string BaseId, bool Custom, ObjectEn
     /// <summary>The entry in the main or the skin file, or null.</summary>
     public ObjectEntry? Entry(bool ofSkin) => ofSkin ? Skin : Main;
 
-    /// <summary>The modification of a field at a level in the main or the skin file, the first of several; null when there is none.</summary>
+    /// <summary>The modification of a field at a level in the main or the skin file; null when there is none.</summary>
     public FieldMod? Find(bool ofSkin, string field, int level) =>
-        Mods == null ? Entry(ofSkin)?.Find(field, level) : Mods.GetValueOrDefault((ofSkin, field, level));
+        Mods == null ? Entry(ofSkin)?.Last(field, level) : Mods.GetValueOrDefault((ofSkin, field, level));
 
     /// <summary>
     /// The same with its modifications put in order as they are now, for whoever looks up many of them: an entry goes through all it
@@ -151,10 +151,21 @@ internal sealed record MapObject(string Id, string BaseId, bool Custom, ObjectEn
         {
             foreach (var mod in Entry(ofSkin)?.Mods ?? [])
             {
-                mods.TryAdd((ofSkin, mod.Field, mod.Level), mod);
+                mods[(ofSkin, mod.Field, mod.Level)] = mod;
             }
         }
 
         return this with { Mods = mods };
     }
+}
+
+/// <summary>What an object's entry in a file holds.</summary>
+internal static class Entries
+{
+    /// <summary>
+    /// The modification of a field at a level that counts, or null when there is none. Of several it is the last: World Editor keeps
+    /// that one's value alone.
+    /// </summary>
+    public static FieldMod? Last(this ObjectEntry entry, string field, int level) =>
+        entry.Mods.LastOrDefault(mod => mod.Field == field && mod.Level == level);
 }

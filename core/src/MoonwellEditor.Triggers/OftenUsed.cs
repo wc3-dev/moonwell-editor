@@ -50,7 +50,7 @@ internal static class OftenUsed
         ["ForGroupMultiple"] = "loop each all units",
         ["ForLoopAMultiple"] = "loop repeat times",
         ["CustomScriptCode"] = "lua jass code",
-        ["AddHeroXPSwapped"] = "exp level",
+        ["AddHeroXPSwapped"] = "give exp level",
         ["EnableTrigger"] = "enable",
         ["DisableTrigger"] = "disable",
         ["TriggerRegisterAnyUnitEventBJ"] = "dies killed attacked casts any",
@@ -61,6 +61,10 @@ internal static class OftenUsed
     {
         ["EnableTrigger"] = "enable trigger",
         ["DisableTrigger"] = "disable trigger",
+        ["DisplayTextToForce"] = "show text",
+        ["StartTimerBJ"] = "create timer",
+        ["CustomVictoryBJ"] = "end game",
+        ["CustomDefeatBJ"] = "end game",
     };
 
     /// <summary>The signs that people type for a comparison, by the name of its value.</summary>

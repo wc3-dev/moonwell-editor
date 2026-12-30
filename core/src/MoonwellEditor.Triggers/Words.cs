@@ -25,10 +25,13 @@ internal sealed record Word(string Text, int Start, string? Quote = null, (strin
     public (string Name, IReadOnlyList<Word> Index)? Array { get; init; }
 
     /// <summary>Whether it is one that only joins others.</summary>
-    public bool Small => IsSmall(Text) && !IsName;
+    public bool Small => IsSmall(Text) && !IsName && !IsVariable;
 
     /// <summary>Whether it is a part of a name, though such words mostly join others: "this trigger".</summary>
     public bool IsName { get; init; }
+
+    /// <summary>Whether it is the whole name of a variable that is called as such a word: "a".</summary>
+    public bool IsVariable { get; init; }
 
     /// <summary>The number it is, as the script writes one; null when it is none. That of 1,5 is 1.5, though it can be a point too.</summary>
     public string? Digits { get; init; }
@@ -103,6 +106,9 @@ internal static partial class Words
         return score / (1 + (has.Length * 0.06));
     }
 
+    /// <summary>Whether a line is one of the script that calls a function, in JASS: <c>call DoIt(1)</c>.</summary>
+    public static bool IsCall(string line) => Call().IsMatch(line);
+
     // The 1,2 of "1,2,3" is no number of its own.
     private static bool IsInList(string line, Match match) =>
         line.AsSpan(match.Index + match.Length) is [',', >= '0' and <= '9', ..]
@@ -146,6 +152,9 @@ internal static partial class Words
 
     [GeneratedRegex(@"^-?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$")]
     private static partial Regex Thousands();
+
+    [GeneratedRegex(@"^\s*call\s+[A-Za-z]\w*\s*\(.*\)\s*$")]
+    private static partial Regex Call();
 
     [GeneratedRegex($"{Number}{NoLetters}|{Letters}")]
     private static partial Regex Plain();

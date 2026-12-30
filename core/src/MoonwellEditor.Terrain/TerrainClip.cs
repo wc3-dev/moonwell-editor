@@ -81,9 +81,12 @@ internal sealed class TerrainClip
                 .. from row in Enumerable.Range(bottom, rows)
                    from column in Enumerable.Range(left, columns)
                    let corner = terrain.TerrainTiles[(row * ground.Columns) + column]
-                   select new ClipCorner(
-                       corner, tiles.ElementAtOrDefault(corner.Texture), cliffs.ElementAtOrDefault(corner.CliffTexture)),
+                   select new ClipCorner(corner, tiles.ElementAtOrDefault(corner.Texture), CliffOf(corner)),
             ];
+
+            // One past the list counts as its last, but for the number that names none.
+            string? CliffOf(TerrainTile corner) => corner.CliffTexture == ToolRules.MostCliffTypes || cliffs.Count == 0 ? null
+                : cliffs[Math.Min(corner.CliffTexture, cliffs.Count - 1)];
         }
 
         return new TerrainClip(columns, rows, corners, [.. chosen.Select(each =>
@@ -223,7 +226,9 @@ internal sealed class TerrainClip
             if (parts.Cliffs)
             {
                 (corner.CliffLevel, corner.IsRamp) = (from.CliffLevel, from.IsRamp);
-                corner.CliffTexture = copied.Cliff is { } cliff ? Math.Max(cliffs.IndexOf(cliff), 0) : corner.CliffTexture;
+
+                // A cliff goes by the first of its corners that names a type, so one that names none does so here too.
+                corner.CliffTexture = copied.Cliff is { } cliff ? Math.Max(cliffs.IndexOf(cliff), 0) : ToolRules.MostCliffTypes;
                 moved.Enqueue(index);
             }
 

@@ -100,6 +100,38 @@ describe("moving the camera", () => {
   });
 });
 
+describe("a view that leans", () => {
+  const leaning: View = { ...down, pitch: 1, roll: Math.PI / 6 };
+  const onScreen = (view: View, x: number, y: number) => {
+    const at = vec4.transformMat4(vec4.create(), [x, y, 0, 1], viewProjection(view, 600, 600));
+    return [(at[0] ?? 0) / (at[3] ?? 1), (at[1] ?? 0) / (at[3] ?? 1)] as const;
+  };
+
+  // World Editor's look through a camera with a roll of 30 (seen in 3.0.1).
+  it("has what it sees go round against the clock", () => {
+    const [x, y] = onScreen(leaning, 200, 200);
+    expect(Math.atan2(y, x)).toBeCloseTo(Math.PI / 6);
+    expect(onScreen(leaning, 100, 200)).toEqual([expect.closeTo(0), expect.closeTo(0)]);
+  });
+
+  it("pans to where the screen's sides are, and stays leaning", () => {
+    const right = panned({ ...leaning, pitch: Math.PI / 2 }, 50, 0);
+    const [x, y] = onScreen({ ...leaning, pitch: Math.PI / 2 }, right.x, right.y);
+    expect([x > 0, y]).toEqual([true, expect.closeTo(0)]);
+    expect(right.roll).toBe(leaning.roll);
+    expect(zoomed(leaning, 1).roll).toBe(leaning.roll);
+  });
+
+  it("stands upright once it is turned", () => {
+    const views = [
+      looked(leaning, 5, 0),
+      orbited(leaning, 5, 0),
+      numpadView(leaning, "Numpad7", false),
+    ];
+    expect(views.map((view) => view?.roll ?? 0)).toEqual([0, 0, 0]);
+  });
+});
+
 describe("Blender's keys and mouse", () => {
   const view: View = { x: 0, y: 0, z: 0, distance: 1000, yaw: 0.3, pitch: 0.7 };
   const deg = (d: number) => (d * Math.PI) / 180;
