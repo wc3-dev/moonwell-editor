@@ -72,6 +72,7 @@ About 200 fixes since 0.3.1. The ones you are most likely to notice:
 - Text and buttons can be read in every theme that comes with the editor, and the terminal's cursor can be seen.
 - `Ctrl+Z` in a box takes back what was typed there first, and then goes on with the changes of the map.
 - Arrow keys and `Tab` stay in the toolbar, grid or dialog that they are used in.
+- The scroll bar of Preferences and other dialogs starts under the title bar and no longer runs beside it.
 
 ## 0.3.1 (2026-12-29)
 

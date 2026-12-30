@@ -77,6 +77,11 @@ it("has no button that leaves it when it has no other, unless that has a name", 
   expect(names()).toEqual(["Close"]);
 });
 
+it("gives the focus to what scrolls under its title, when nothing in it takes that", async () => {
+  render(Dialog, { props: { title: "Preferences", oncancel: vi.fn(), focus: false, children } });
+  await waitFor(() => expect(focused()).toBe("Go on?"));
+});
+
 it("cannot be left with Cancel while it is busy", () => {
   const actions = snippet("<button>Making</button>");
   render(Dialog, { props: { title: "New map", oncancel: vi.fn(), busy: true, actions, children } });
