@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PlacedThing, PlaceType } from "../../bridge/index.ts";
+import { type PlacedThing, type PlaceType, pathingRules } from "../../bridge/index.ts";
 import { answered, refused } from "../../bridge/testing.ts";
 import { allMade } from "../../controls/index.ts";
 import { cameraMark, footman, limitsOf, regionMark } from "../../mapView/testing.ts";
@@ -663,21 +663,49 @@ describe("the tools with a brush", () => {
     move(40, 0);
     release(40, 0);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(2));
-    const [first, second] = args<{ stroke: number }>();
+    const [first, second] = args<{ stroke: number; last: boolean }>();
     expect(desk.sent[0]?.[0]).toBe("stroke");
     expect(first).toMatchObject({
       tool: "lower",
       brush: { shape: "circle", size: 2, strength: 1 },
       points: [{ x: 0, y: 0 }],
       tile: null,
+      last: false,
     });
-    expect(second).toEqual({ ...first, points: [{ x: 40, y: 0 }] });
+    expect(second).toEqual({ ...first, points: [{ x: 40, y: 0 }], last: true });
     press(0, 0, { shiftKey: true });
     release(0, 0);
-    await vi.waitFor(() => expect(desk.sent).toHaveLength(3));
+    await vi.waitFor(() => expect(desk.sent).toHaveLength(4));
     const third = args<{ stroke: number; tool: string }>()[2];
     expect(third?.stroke).not.toBe(first?.stroke);
     expect(third?.tool).toBe("smooth");
+  });
+
+  it("show red what the stroke would take as it is by now, until it is gone", async () => {
+    let barred = [1, 2];
+    const answers = { "terrain.stroke": () => answered(barred) };
+    const things = [1, 2, 3].map((number) => footman({ number, x: number * 100 }));
+    const { editor, move, press, release } = await open({ things, answers });
+    editor.use("ground");
+    editor.tools.take("raise");
+    const shown = ghosts();
+    const red = () => {
+      flushSync();
+      const all = shown.mock.lastCall?.[0] ?? [];
+      expect(all.every(({ tint }) => tint === 0xff3030)).toBe(true);
+      return all.map(({ number }) => number);
+    };
+    press(0, 0);
+    await quiet();
+    expect(red()).toEqual([1, 2]);
+    barred = [2];
+    move(200, 0);
+    await quiet();
+    expect(red()).toEqual([2]);
+    barred = [];
+    release(200, 0);
+    expect(red()).toEqual([2]);
+    await vi.waitFor(() => expect(red()).toEqual([]));
   });
 
   it("get a brush one size larger by a notch of the wheel that is told in parts", async () => {
@@ -783,7 +811,8 @@ describe("the tools with a brush", () => {
       release(0, 0);
       await quiet();
     }
-    expect(args<{ tile: string }>().map(({ tile }) => tile)).toEqual(["Ldrt", "Ldrt"]);
+    const drawn = args<{ tile: string; last: boolean }>().filter(({ last }) => !last);
+    expect(drawn.map(({ tile }) => tile)).toEqual(["Ldrt", "Ldrt"]);
   });
 
   it("paint up to the edge of the map when the mouse goes past it, and not along it", async () => {
@@ -948,16 +977,16 @@ describe("the Place tools", () => {
     expect([editor.chosen.numbers, desk.sent]).toEqual([[], []]);
   });
 
-  it("put nothing that walks in deep water, nor beside it with its circle", async () => {
-    const wades = { body, limits: limitsOf({ walks: true }) };
+  it("put nothing on ground that is barred to it, nor beside that with its circle", async () => {
+    const walks = { body, limits: limitsOf({ bars: pathingRules.notWalkable }) };
     const { editor, move, press, release } = await place("unit", {
       answers: {
         ...roomy,
         "terrain.placeType": () =>
-          answered({ ...type, samples: [footman({ number: 0, ...wades })] }),
+          answered({ ...type, samples: [footman({ number: 0, ...walks })] }),
       },
     });
-    vi.spyOn(editor.view, "onlyShipsAt").mockImplementation((x) => x >= 128);
+    vi.spyOn(editor.view, "pathingAt").mockImplementation((x) => (x >= 128 ? 0xca : 0x40));
     // It may stand in others, but not there.
     editor.tools.overlap = true;
     const shown = ghosts();
@@ -1515,7 +1544,7 @@ describe("over water", () => {
     press(256, 256);
     release(256, 256);
     await quiet();
-    expect(args()).toMatchObject([{ points: [{ x: 256, y: 256 }] }]);
+    expect(args()).toMatchObject([{ points: [{ x: 256, y: 256 }] }, { points: [], last: true }]);
     editor.use("selectArea");
     press(0, 0);
     move(128, 128);
@@ -1743,14 +1772,14 @@ describe("the pathing", () => {
     await vi.waitFor(() => expect(reads()).toContain("/terrain/pathing"));
   });
 
-  it("is asked for as soon as something is chosen that walks, which stays out of deep water", async () => {
-    const things = [footman({ limits: limitsOf({ walks: true }) })];
+  it("is asked for as soon as something is chosen that some ground is barred to, which stays off that", async () => {
+    const things = [footman({ limits: limitsOf({ bars: pathingRules.notWalkable }) })];
     const { core, editor, move, press, release, under } = await open({ things });
     const reads = () => vi.mocked(core.read).mock.calls.map(([address]) => address);
     editor.chosen.choose([1]);
     flushSync();
     await vi.waitFor(() => expect(reads()).toContain("/terrain/pathing"));
-    vi.spyOn(editor.view, "onlyShipsAt").mockImplementation((x) => x >= 128);
+    vi.spyOn(editor.view, "pathingAt").mockImplementation((x) => (x >= 128 ? 0xca : 0x40));
     under.number = 1;
     press(0, 0);
     move(100, 0);

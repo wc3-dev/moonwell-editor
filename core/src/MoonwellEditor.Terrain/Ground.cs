@@ -32,6 +32,23 @@ internal sealed record Ground(MapEnvironment Terrain, byte[]? Cells, byte[]? Sha
         return (row * Columns) + column;
     }
 
+    /// <summary>The numbers of the corners at most so far from a point.</summary>
+    public IEnumerable<int> CornersAround(Vector2 at, float reach)
+    {
+        var (middle, far) = ((at - new Vector2(Terrain.Left, Terrain.Bottom)) / GroundRules.TileSize, reach / GroundRules.TileSize);
+        return
+            from row in Between(middle.Y, Rows)
+            from column in Between(middle.X, Columns)
+            where Vector2.DistanceSquared(middle, new Vector2(column, row)) <= far * far
+            select (row * Columns) + column;
+
+        IEnumerable<int> Between(float middle, int count)
+        {
+            var (first, last) = (Math.Max((int)MathF.Ceiling(middle - far), 0), Math.Min((int)MathF.Floor(middle + far), count - 1));
+            return Enumerable.Range(first, Math.Max(last - first + 1, 0));
+        }
+    }
+
     /// <summary>The number of the pathing's cell that a point is in; null off the map.</summary>
     public int? CellAt(float x, float y)
     {

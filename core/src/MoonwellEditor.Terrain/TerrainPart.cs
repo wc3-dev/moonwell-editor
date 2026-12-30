@@ -341,6 +341,24 @@ public sealed class TerrainPart : IMapPart
     }
 
     /// <summary>
+    /// Puts a copy down (<see cref="TerrainClip.Paste"/>), and in the same edit takes the things off the map that its ground is barred to,
+    /// be they the copy's own.
+    /// </summary>
+    internal IReadOnlyList<int> Paste(TerrainClip clip, PasteArgs args)
+    {
+        var joins = new object();
+        TerrainEdit? made = null;
+        var numbers = Do(edit => clip.Paste(made = edit, args), joins);
+        var barred = BarredGround.On(State, made!.Remade);
+        if (barred.Count > 0)
+        {
+            Do(edit => ThingEdits.Remove(edit, new ThingsArgs(barred)), joins);
+        }
+
+        return [.. numbers.Except(barred)];
+    }
+
+    /// <summary>
     /// Whether a save is to have a new picture for the minimap first, as each of World Editor's has: the ground or what is placed on
     /// it is not as on disk or looks another way since, the last save went without a picture, or the picture that the user made is of
     /// another ground. Not when the map's author imported a picture for it, when one of its files cannot be written, or when one that it

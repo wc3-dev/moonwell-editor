@@ -18,6 +18,10 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
     // How far a unit's selection circle is across at a selection scale of 1 (UI\MiscData.txt, [SelectionCircle] ScaleFactor).
     private const float CircleScale = 72f;
 
+    // The room an item takes up: World Editor puts none nearer to a unit than the unit's circle and 16 more, nor two within 32 of each
+    // other, and none within 16 of ground where nothing walks (tried in 3.0.1, 2026-12-30).
+    private static readonly Body ItemBody = new(16);
+
     private readonly ThingTypes _types = new(looks);
     private readonly Lazy<UnitShadow?> _itemShadow = new(() => ThingShadows.OfItems(looks.Game));
 
@@ -74,6 +78,7 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
             Variation: placed.Variation,
             Shadow: model == null ? null : _itemShadow.Value,
             Circle: look?.Number("issc", 0f) ?? (random?.Circle ?? 0f) * CircleScale,
+            Body: ItemBody,
             Limits: _types.LimitsOf(placed));
     }
 

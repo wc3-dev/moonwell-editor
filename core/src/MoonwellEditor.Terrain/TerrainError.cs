@@ -44,8 +44,8 @@ public enum TerrainError
     /// <summary>The ground lies too low for the water that a tool makes (<see cref="GroundTools.IsTooLow"/>).</summary>
     TooLow,
 
-    /// <summary>A unit that walks would stand in water where only ships go (<see cref="DeepWater"/>).</summary>
-    TooDeep,
+    /// <summary>A thing would stand on ground that its type does not (<see cref="BarredGround"/>).</summary>
+    Barred,
 
     /// <summary>Nothing has been copied yet.</summary>
     NothingCopied,

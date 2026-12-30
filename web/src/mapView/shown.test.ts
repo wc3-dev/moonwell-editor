@@ -3,7 +3,6 @@ import {
   bytes,
   connect,
   part,
-  pathingRules,
   type Scene,
   type TerrainChanges,
   thingsOf,
@@ -11,7 +10,7 @@ import {
 } from "../bridge/index.ts";
 import { editTheTerrain } from "../bridge/testing.ts";
 import { allLayers } from "./layers.ts";
-import { byNumber, onlyShipsAt, type Shown, takeOver } from "./shown.ts";
+import { byNumber, pathingAt, type Shown, takeOver } from "./shown.ts";
 import { groundAt, readTerrain } from "./terrain.ts";
 import { cameraMark, footman, regionMark, terrainBytes } from "./testing.ts";
 
@@ -146,17 +145,11 @@ describe("takeOver", () => {
   });
 });
 
-it("knows where ships float and nothing walks, once the pathing is there", () => {
-  const { notWalkable, notBuildable, notFloatable } = pathingRules;
-  // Deep water, shallow water that is walked in, and a cliff.
-  const cells = Uint8Array.of(notWalkable | notBuildable, notBuildable, notWalkable | notFloatable);
-  const at = (x: number, pathing: Shown["pathing"]) => onlyShipsAt(shownNow({ pathing }), x, 10);
-  const row = { columns: 3, rows: 1, cells };
-  expect([at(10, row), at(40, row), at(80, row), at(200, row)]).toEqual([
-    true,
-    false,
-    false,
-    false,
-  ]);
-  expect(at(10, null)).toBe(false);
+it("knows the pathing's cell at a point of the map, once the pathing is there", () => {
+  const pathing = { columns: 2, rows: 2, cells: Uint8Array.of(1, 2, 3, 4) };
+  const at = (x: number, y: number, there: Shown["pathing"] = pathing) =>
+    pathingAt(shownNow({ pathing: there }), x, y);
+  expect([at(10, 10), at(40, 10), at(10, 40), at(63, 63)]).toEqual([1, 2, 3, 4]);
+  expect([at(70, 10), at(-1, 10), at(10, 70), at(10, -1)]).toEqual([null, null, null, null]);
+  expect(at(10, 10, null)).toBe(null);
 });

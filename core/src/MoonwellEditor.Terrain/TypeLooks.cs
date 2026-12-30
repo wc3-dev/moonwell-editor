@@ -171,7 +171,8 @@ internal sealed record Footprint(Rgba Picture, bool Even)
             from up in Enumerable.Range(0, picture.Height)
             from across in Enumerable.Range(0, picture.Width)
             let pixel = (((picture.Height - 1 - up) * picture.Width) + across) * 4
-            select picture.Pixels[pixel] > 127 ? '2' : Math.Max(picture.Pixels[pixel + 1], picture.Pixels[pixel + 2]) > 127 ? '1' : '0');
+            let bits = (picture.Pixels[pixel] > 127 ? Body.NoWalking : 0) | (picture.Pixels[pixel + 1] > 127 ? Body.NoFlying : 0)
+            select bits != 0 ? bits : picture.Pixels[pixel + 2] > 127 ? 1 : 0);
         return cells.All(cell => cell == '0') ? null : new Body(0, false, picture.Width, picture.Height, cells);
     }
 }

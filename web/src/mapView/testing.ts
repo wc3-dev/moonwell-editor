@@ -78,7 +78,7 @@ export function footman(change: Partial<PlacedThing> = {}): PlacedThing {
 export function limitsOf(change: Partial<TypeLimits> = {}): TypeLimits {
   return {
     ...{ cellsX: 0, cellsY: 0, turns: "freely", scales: null, floats: "never", footing: null },
-    walks: false,
+    bars: 0,
     ...change,
   };
 }

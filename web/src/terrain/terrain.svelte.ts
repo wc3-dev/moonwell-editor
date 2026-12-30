@@ -21,7 +21,7 @@ import { MapContents } from "./contents/contents.svelte.ts";
 import { DrawnMap, type Wanted } from "./drawnMap.svelte.ts";
 import { describe, describeThing } from "./found.ts";
 import { GameMinimap } from "./gameMinimap.ts";
-import { BrushHand } from "./hands/brush.ts";
+import { BrushHand } from "./hands/brush.svelte.ts";
 import { Gizmo } from "./hands/gizmo.svelte.ts";
 import { GroundHand } from "./hands/ground.ts";
 import type { Hand } from "./hands/hand.ts";
@@ -203,12 +203,12 @@ export class TerrainEditor implements Kit {
     return someOf(this.chosen.things.map((thing) => landing.get(thing.number) ?? thing));
   });
 
-  /** Whether something the user works with stands otherwise, or not at all, where nothing but ships goes, which the pathing says. */
+  /** Whether something the user works with stands otherwise on some ground, or not at all, which the pathing says. */
   readonly #asksPathing: boolean = $derived.by(() => {
     const placed = this.tools.group === "place" ? this.offers.placeType?.samples : null;
     const some = [this.chosen.things, this.clip.pasted?.things ?? none, placed ?? none];
     return some.some((things) =>
-      things.some(({ limits }: PlacedThing) => limits?.walks || limits?.floats === "whereShipsGo"),
+      things.some(({ limits }: PlacedThing) => limits?.bars || limits?.floats === "whereShipsGo"),
     );
   });
 

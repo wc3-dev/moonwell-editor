@@ -9,7 +9,7 @@ import { type Corners, sidesOf } from "../choosing.ts";
 import { rectangle } from "../groundTools.ts";
 import type { Kit } from "../kit.ts";
 import { cellsOf, isOn, keepsToGrid, snapped, stoodAt } from "../limits.ts";
-import { marked } from "../room.ts";
+import { isBarred, marked } from "../room.ts";
 import {
   type Drag,
   type Hand,
@@ -53,7 +53,8 @@ export class PasteHand implements Hand {
   }
 
   get ghosts(): PlacedThing[] {
-    const { room, tools, view } = this.#kit;
+    const kit = this.#kit;
+    const { room, tools, view } = kit;
     const { cliffs, heights, water } = tools.parts;
     const placed = this.#placed;
     if (!placed || !tools.parts.things) return [];
@@ -64,9 +65,11 @@ export class PasteHand implements Hand {
       const [x, y] = snapped([left + thing.x, bottom + thing.y], cellsOf(thing));
       return edges && !isOn(edges, { x, y }) ? [] : [stoodAt(view, thing, [x, y], thing.z)];
     });
-    // Where the ground comes along, the water does too.
+    // Where more of the ground comes along than its tiles, its pathing is another then.
     const isOther = placed.clip.columns > 0 && (cliffs || heights || water);
-    return marked(ghosts.slice(0, mostGhosts), tools.overlap ? null : room, isOther ? null : view);
+    const stands = (ghost: PlacedThing) =>
+      (isOther || !isBarred(kit, ghost)) && (tools.overlap || room.has(ghost));
+    return marked(ghosts.slice(0, mostGhosts), stands);
   }
 
   get outlines() {

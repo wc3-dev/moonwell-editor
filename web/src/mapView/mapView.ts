@@ -37,7 +37,7 @@ import {
   heightAt,
   type Mark,
   type Outline,
-  onlyShipsAt,
+  pathingAt,
   type RegionShape,
   type Shown,
   takeOver,
@@ -678,9 +678,9 @@ export class MapView {
     return this.#shown && waterAt(this.#shown.terrain, x, y);
   }
 
-  /** Whether ships float at a point and nothing walks; nowhere while the pathing is not there (`setPathing`). */
-  onlyShipsAt(x: number, y: number): boolean {
-    return this.#shown !== null && onlyShipsAt(this.#shown, x, y);
+  /** The pathing's cell at a point; null off the map, and while the pathing is not there (`setPathing`). */
+  pathingAt(x: number, y: number): number | null {
+    return this.#shown && pathingAt(this.#shown, x, y);
   }
 
   /** How high the ground is at a point of the map, or the water over it where that shows. */

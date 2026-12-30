@@ -35,6 +35,18 @@ public static class PathingRules
     /// <summary>Buildings cannot stand here.</summary>
     public static int NotBuildable => 0x08;
 
+    /// <summary>The ground here is blighted.</summary>
+    public static int Blighted => 0x20;
+
     /// <summary>Ships cannot float here.</summary>
     public static int NotFloatable => 0x40;
+
+    /// <summary>What both walks and swims cannot go here.</summary>
+    public static int NotSwimmable => 0x80;
+
+    /// <summary>A cliff is here. No cell has this bit: it follows from the others (<see cref="TypeLimits.Bars"/>).</summary>
+    public static int Cliff => 0x100;
+
+    /// <summary>Water is here, shallow or deep. No cell has this bit either.</summary>
+    public static int Water => 0x200;
 }

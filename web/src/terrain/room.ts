@@ -1,12 +1,12 @@
 /**
  * Where there is room on the map: which things take some, and which of them another would stand in, as the core has it
- * (Crowding.cs), and where the water is too deep for a thing (DeepWater.cs), so that what is dragged or placed shows it before the
+ * (Crowding.cs), and where the ground is barred to a thing (BarredGround.cs), so that what is dragged or placed shows it before the
  * core is asked.
  */
 import { type Body, type PlacedThing, pathingRules } from "../bridge/index.ts";
 import { type Land, quartersOf } from "./limits.ts";
 
-const { cellSize } = pathingRules;
+const { cellSize, cliff, notFlyable, notFloatable, notSwimmable, water } = pathingRules;
 
 /** What counts of a thing. */
 export type Standing = Pick<PlacedThing, "kind" | "x" | "y" | "facing" | "body">;
@@ -23,14 +23,17 @@ const touching = 0.05;
 const reachOf = ({ radius, across, up }: Body) =>
   Math.max(radius, (Math.max(across, up) * cellSize) / 2);
 
-/** How a body's texture lies on the map's cells: from which, how many, and what is on one of them. */
-type Lie = {
-  left: number;
-  bottom: number;
-  right: number;
-  top: number;
-  cellAt(x: number, y: number): string;
-};
+/** The bits of a texture's digit where nothing walks, and where nothing flies (Body.cs). */
+const [noWalking, noFlying] = [2, 4];
+
+/** A cell of the map's pathing, counted from 0, 0. */
+type Cell = readonly [column: number, row: number];
+
+/** Some of those cells, from the left and bottom ones up to the right and top ones, which are none of them any more. */
+type Cells = { left: number; bottom: number; right: number; top: number };
+
+/** How a body's texture lies on them, and what digit is on one of them. */
+type Lie = Cells & { cellAt(x: number, y: number): string };
 
 /** Things that others may stand in, by their numbers. */
 export type Under = ReadonlySet<number>;
@@ -56,13 +59,28 @@ export class Room {
   /** The things that one stands in, but for those with the numbers `besides`. */
   *under(thing: Standing, besides?: Under): Generator<PlacedThing> {
     if (!thing.body) return;
-    const { x, y } = thing;
-    const reach = reachOf(thing.body) + this.#furthest;
+    for (const other of this.#near(thing.x, thing.y, reachOf(thing.body))) {
+      if (!besides?.has(other.number) && meet(thing, other)) yield other;
+    }
+  }
+
+  /** Whether a doodad's texture covers a cell of the map's pathing. */
+  hasDoodadOn([column, row]: Cell): boolean {
+    for (const thing of this.#near((column + 0.5) * cellSize, (row + 0.5) * cellSize, cellSize)) {
+      if (thing.kind !== "doodad" || !thing.body) continue;
+      const lie = lieOf(thing, thing.body);
+      const within = column >= lie.left && column < lie.right && row >= lie.bottom && row < lie.top;
+      if (within && lie.cellAt(column, row) !== "0") return true;
+    }
+    return false;
+  }
+
+  /** Those near enough to a place to meet a body there that reaches so far. */
+  *#near(x: number, y: number, far: number): Generator<PlacedThing> {
+    const reach = far + this.#furthest;
     for (let row = squareOf(y - reach); row <= squareOf(y + reach); row++) {
       for (let column = squareOf(x - reach); column <= squareOf(x + reach); column++) {
-        for (const other of this.#squares.get(keyOf(column, row)) ?? []) {
-          if (!besides?.has(other.number) && meet(thing, other)) yield other;
-        }
+        yield* this.#squares.get(keyOf(column, row)) ?? [];
       }
     }
   }
@@ -130,9 +148,9 @@ function meet(one: Standing, other: Standing): boolean {
   if (body.across > 0) {
     return otherBody.across > 0
       ? texturesMeet(lieOf(one, body), lieOf(other, otherBody))
-      : circleMeets(other, otherBody, lieOf(one, body));
+      : meetsTexture(other, one.kind, lieOf(one, body));
   }
-  if (otherBody.across > 0) return circleMeets(one, body, lieOf(other, otherBody));
+  if (otherBody.across > 0) return meetsTexture(one, other.kind, lieOf(other, otherBody));
   const apart = Math.hypot(one.x - other.x, one.y - other.y);
   return body.air === otherBody.air && apart < body.radius + otherBody.radius - touching;
 }
@@ -172,57 +190,70 @@ function texturesMeet(one: Lie, other: Lie): boolean {
   return false;
 }
 
-/** Whether a unit's circle has a cell in it where nothing walks. */
-function circleMeets({ x, y }: Standing, { air, radius }: Body, lie: Lie): boolean {
-  if (air) return false;
-  const first = (at: number, least: number) =>
-    Math.max(least, Math.floor((at - radius) / cellSize));
-  /** How far a point is from the cell with a number, along one way. */
-  const from = (at: number, cell: number) =>
-    at - Math.min(Math.max(at, cell * cellSize), (cell + 1) * cellSize);
-  for (let row = first(y, lie.bottom); row < lie.top && row * cellSize < y + radius; row++) {
-    for (let cell = first(x, lie.left); cell < lie.right && cell * cellSize < x + radius; cell++) {
-      const apart = Math.hypot(from(x, cell), from(y, row));
-      if (lie.cellAt(cell, row) === "2" && apart < radius - touching) return true;
+/** The cells that the square around a thing's circle covers, which count where the circle comes near them slantwise too (CellsUnder.cs). */
+function squareAround({ x, y, body }: Standing): Cells {
+  const reach = Math.max((body?.radius ?? 0) - touching, 0);
+  const at = (place: number) => Math.floor(place / cellSize);
+  return {
+    left: at(x - reach),
+    bottom: at(y - reach),
+    right: at(x + reach) + 1,
+    top: at(y + reach) + 1,
+  };
+}
+
+/** Whether a unit or an item meets the texture of a thing of a kind: one that flies only a doodad's, where nothing flies. */
+function meetsTexture(unit: Standing, kind: PlacedThing["kind"], lie: Lie): boolean {
+  const air = unit.body?.air ?? false;
+  if (air && kind !== "doodad") return false;
+  const around = squareAround(unit);
+  for (let y = Math.max(around.bottom, lie.bottom); y < Math.min(around.top, lie.top); y++) {
+    for (let x = Math.max(around.left, lie.left); x < Math.min(around.right, lie.right); x++) {
+      if ((Number(lie.cellAt(x, y)) & (air ? noFlying : noWalking)) !== 0) return true;
     }
   }
   return false;
 }
 
-/** What says where only ships go. */
-type Water = Pick<Land, "onlyShipsAt">;
+/** The cells that a thing covers: those of its texture, or of the square around it, or the one that it stands in. */
+function* cellsUnder(thing: Standing): Generator<Cell> {
+  const lie = thing.body && thing.body.across > 0 ? lieOf(thing, thing.body) : null;
+  const { left, bottom, right, top } = lie ?? squareAround(thing);
+  for (let y = bottom; y < top; y++) {
+    for (let x = left; x < right; x++) if (lie?.cellAt(x, y) !== "0") yield [x, y];
+  }
+}
 
-/** All of the map's cells, those that nothing walks on where only ships go. */
-const deepOf = (water: Water): Lie => ({
-  left: -Infinity,
-  bottom: -Infinity,
-  right: Infinity,
-  top: Infinity,
-  cellAt: (x, y) => (water.onlyShipsAt((x + 0.5) * cellSize, (y + 0.5) * cellSize) ? "2" : "0"),
-});
+/** A cell's own bits, and whether it is a cliff or water (BarredGround.cs). */
+function bitsOf(cell: number): number {
+  const isCliff = (cell & (notSwimmable | notFlyable)) === notSwimmable;
+  const isWater = cell !== 0 && (cell & notFloatable) === 0;
+  return cell | (isCliff ? cliff : 0) | (isWater ? water : 0);
+}
 
-/** Whether a thing walks and has deep water where it stands. That may not be known yet (`MapView.setPathing`): then the core says it. */
-export function isTooDeep(water: Water, thing: PlacedThing): boolean {
-  const { body, limits, x, y } = thing;
-  if (!limits?.walks) return false;
-  return water.onlyShipsAt(x, y) || (body !== null && circleMeets(thing, body, deepOf(water)));
+/** The ground, and what stands on it. */
+type Site = { room: Room; view: Pick<Land, "pathingAt"> };
+
+/**
+ * Whether the ground is barred to a thing where it stands. What the doodads there make of the pathing does not count, as they take up
+ * room themselves. The pathing may not be there yet (`MapView.setPathing`): then the core says it.
+ */
+export function isBarred({ room, view }: Site, thing: PlacedThing): boolean {
+  const bars = thing.limits?.bars ?? 0;
+  if (bars === 0) return false;
+  for (const at of cellsUnder(thing)) {
+    const [column, row] = at;
+    const cell = view.pathingAt((column + 0.5) * cellSize, (row + 0.5) * cellSize) ?? 0;
+    if ((bitsOf(cell) & bars) !== 0 && !room.hasDoodadOn(at)) return true;
+  }
+  return false;
 }
 
 /** What tints a thing that cannot stand where it would. */
 const refused = 0xff3030;
 
-/**
- * Things as they would stand on the map, those red that cannot stand there.
- * @param room The room there is; null where they may stand in others.
- * @param water Where the water is deep; null where it is about to be other water.
- */
+/** Things as they would stand on the map, those red that cannot stand there. */
 export const marked = (
   ghosts: readonly PlacedThing[],
-  room: Room | null,
-  water: Water | null,
-): PlacedThing[] =>
-  ghosts.map((ghost) =>
-    room?.has(ghost) === false || (water && isTooDeep(water, ghost))
-      ? { ...ghost, tint: refused }
-      : ghost,
-  );
+  stands: (ghost: PlacedThing) => boolean,
+): PlacedThing[] => ghosts.map((ghost) => (stands(ghost) ? ghost : { ...ghost, tint: refused }));

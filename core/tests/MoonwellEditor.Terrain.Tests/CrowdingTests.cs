@@ -99,12 +99,50 @@ public sealed class CrowdingTests : IDisposable
     }
 
     [InstallFact]
-    public void Items_and_start_locations_take_up_no_room()
+    public void Nothing_flies_over_rock_spires()
     {
+        Place(ThingKind.Doodad, "ORrs", 1024, 1024);
+
+        Assert.Empty(Place(ThingKind.Unit, "hgry", 1024, 1024));
+        Assert.Single(Place(ThingKind.Unit, "hgry", 1536, 1024));
+    }
+
+    // The circles of two units come nearer slantwise than those of a unit and a tree, whose cells count in the square around it.
+    [InstallFact]
+    public void A_unit_stands_as_far_from_the_corner_of_a_tree_as_from_its_side()
+    {
+        const float Corner = 1024 + 64;
         Place(ThingKind.Destructable, Tree, 1024, 1024);
 
-        Assert.Null(BodyOrNull(Assert.Single(Place(ThingKind.Item, "ratf", 1024, 1024))));
-        Assert.Null(BodyOrNull(Assert.Single(Place(ThingKind.Item, "ratf", 1024, 1024))));
+        Assert.Empty(Place(ThingKind.Unit, Footman, Corner + 26, Corner + 26));
+        Assert.Single(Place(ThingKind.Unit, Footman, Corner + 32, Corner + 26));
+        Assert.Single(Place(ThingKind.Unit, Footman, Corner + 32 + 45, Corner + 26 + 45));
+    }
+
+    [InstallFact]
+    public void An_item_takes_up_the_room_of_a_small_unit()
+    {
+        const string Item = "ratf";
+        Place(ThingKind.Destructable, Tree, 1024, 1024);
+        Assert.Equal(new Body(16), BodyOf(Assert.Single(Place(ThingKind.Item, Item, 2048, 1024))));
+
+        Assert.Empty(Place(ThingKind.Item, Item, 1024, 1024));
+        Assert.Empty(Place(ThingKind.Item, Item, 2048 + 25, 1024));
+        Assert.Single(Place(ThingKind.Item, Item, 2048 + 32, 1024));
+        Assert.Empty(Place(ThingKind.Unit, Footman, 2048, 1024));
+        Assert.Single(Place(ThingKind.Unit, "hgry", 2048, 1024));
+    }
+
+    [InstallFact]
+    public void A_start_location_takes_up_no_room()
+    {
+        _map.Put(new UnitData { TypeId = "sloc".FromRawcode(), Position = new Vector3(512, 1024, 0), Scale = Vector3.One });
+        Place(ThingKind.Destructable, Tree, 1024, 1024);
+        Assert.Single(Place(ThingKind.Item, "ratf", 512, 1024));
+
+        var start = Assert.Single(Place(ThingKind.StartLocation, "sloc", 1024, 1024));
+        Assert.Equal(1024, PlaceOf(start).X);
+        Assert.Null(BodyOrNull(start));
     }
 
     [InstallFact]

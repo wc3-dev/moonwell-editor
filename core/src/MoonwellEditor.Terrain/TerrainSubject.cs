@@ -32,7 +32,7 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
         Command.Of<ChangesArgs, TerrainChanges>("changes", args => ChangesSince(args.Since, args.Mode)),
         Command.Of<HourArgs, SceneLights>("lights", args => Terrain.Lights(args.Mode, args.Hour)),
         Command.Of<ViewArgs, Palette>("palette", args => Terrain.Palette(args.Mode)),
-        Command.Do<StrokeArgs>("stroke", args => Terrain.Strokes.Go(args)),
+        Command.Of<StrokeArgs, IReadOnlyList<int>>("stroke", args => Terrain.Strokes.Go(args)),
         Command.Of("players", () => Terrain.Players()),
         Command.Of<PlaceTypeArgs, PlaceType>("placeType", args => Terrain.PlaceType(args)),
         Command.Of<PlaceArgs, IReadOnlyList<int>>("place", args => 
@@ -58,7 +58,7 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
         Command.Do<CopyThingsArgs>("copy", args => _clip = TerrainClip.Of(Terrain.State, args)),
         Command.OfNullable<ViewArgs, ClipView>("clip", args => _clip is { } clip ? Terrain.Clip(clip, args.Mode) : null),
         Command.Do<ArrangeClipArgs>("arrangeClip", args => _clip = Copied.Arranged(args.How)),
-        Command.Of<PasteArgs, IReadOnlyList<int>>("paste", args => Terrain.Do(edit => Copied.Paste(edit, args))),
+        Command.Of<PasteArgs, IReadOnlyList<int>>("paste", args => Terrain.Paste(Copied, args)),
         Command.Of<ViewArgs, TilesetView>("tileset", args => Terrain.TilesetOf(args.Mode)),
         Command.Of<TilesetArgs, TilesetPlan>("convertedTileset", args => WholeGround.Converted(Terrain.State, args.Tileset)),
         Command.Do<TilesetPlan>("setTileset", args => Terrain.Do(edit => WholeGround.SetTileset(edit, args))),

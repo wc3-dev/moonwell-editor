@@ -369,7 +369,7 @@ public sealed class GroundToolsTests
     {
         var terrain = Grids.Flat(7, 7);
         var brush = new Brush(BrushShape.Square, 2, 0);
-        var start = new StrokeStart(-1, 0, 2, 0);
+        var start = new StrokeStart(-1, 0, 2, 0, Blight: new Blight(terrain, PathingTests.Of(terrain), -1));
         void On(GroundTool tool, StrokeStart with) => Use(terrain, tool, 3 * 128f, 3 * 128f, brush, with);
 
         On(GroundTool.Blight, start);
@@ -383,28 +383,6 @@ public sealed class GroundToolsTests
         On(GroundTool.Blight, start);
         On(GroundTool.BlightRemove, start);
         Assert.DoesNotContain(terrain.TerrainTiles, corner => corner.IsBlighted);
-    }
-
-    [Fact]
-    public void Blight_has_rough_dirt_under_it_and_here_and_there_two_corners_off()
-    {
-        var terrain = Grids.Flat(81, 81);
-        var brush = new Brush(BrushShape.WorldEditorCircle, 1, 1);
-        for (var at = 0; at < 100; at++)
-        {
-            Use(terrain, GroundTool.Blight, (4 + (at % 10 * 8)) * 128f, (4 + (at / 10 * 8)) * 128f, brush, Start with { BlightTile = 1 });
-        }
-
-        Assert.Equal((100, 100), (terrain.TerrainTiles.Count(corner => corner.IsBlighted), terrain.TerrainTiles.Count(corner => corner is { IsBlighted: true, Texture: 1 })));
-        for (var at = 0; at < terrain.TerrainTiles.Count; at++)
-        {
-            var (column, row) = ((at % 81) - 4, (at / 81) - 4);
-            var off = Math.Max(Math.Abs(column - (8 * (int)Math.Round(column / 8.0))), Math.Abs(row - (8 * (int)Math.Round(row / 8.0))));
-            Assert.True(terrain.TerrainTiles[at].Texture == 0 || off is 0 or 2, $"{column}, {row}");
-        }
-
-        // World Editor's had it on 18 of 64 around single corners, and on 33 of 64 that three to five corners reach.
-        Assert.InRange(terrain.TerrainTiles.Count(corner => corner is { IsBlighted: false, Texture: 1 }) / 1600.0, 0.15, 0.25);
     }
 
     [Fact]

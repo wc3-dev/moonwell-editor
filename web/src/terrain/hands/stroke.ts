@@ -2,8 +2,11 @@ import type { MapPoint } from "../../bridge/index.ts";
 import type { Drag, Point, Press } from "./hand.ts";
 import { Queue } from "./queue.ts";
 
-/** Sends some points of a stroke; gives nothing when the core refused them. */
-type Send = (points: MapPoint[]) => Promise<unknown>;
+/** Sends some points of a stroke, and whether nothing comes after them; gives nothing when the core refused them. */
+type Send = (points: MapPoint[], last: boolean) => Promise<unknown>;
+
+/** What comes after a stroke's last point. */
+const over = "over";
 
 /** How far apart its points are, in the map's units: near enough that it passes no corner of the ground by. */
 const apart = 32;
@@ -13,7 +16,7 @@ const apart = 32;
  * as they come. Held still it does no more, as World Editor's.
  */
 export class Stroke implements Drag {
-  readonly #points: Queue<MapPoint>;
+  readonly #points: Queue<MapPoint | typeof over>;
   readonly #edge: (from: Point, to: Press) => Point | null;
   /** The last point, and where the mouse was last on the map, which can be some way on. */
   #last: Point;
@@ -27,7 +30,10 @@ export class Stroke implements Drag {
     send: Send,
     edge: (from: Point, to: Press) => Point | null = () => null,
   ) {
-    this.#points = new Queue(send);
+    this.#points = new Queue((parts) => {
+      const points = parts.filter((each) => each !== over);
+      return send(points, points.length < parts.length);
+    });
     this.#edge = edge;
     this.#last = from;
     this.#at = from;
@@ -43,17 +49,23 @@ export class Stroke implements Drag {
     } else if (!this.#left) {
       const edge = this.#edge(this.#at, to);
       if (edge) this.#go(edge);
-      this.end();
+      this.#rest();
     }
     this.#left = !surface;
   }
 
-  /** What is left of the way since the last point is painted too: the outline is around it. */
-  readonly end = (): void => {
+  /** Ends it, which is done once the core has answered all of it. */
+  readonly end = (): Promise<void> => {
+    this.#rest();
+    this.#points.add(over);
+    return this.#points.done();
+  };
+
+  // What is left of the way since the last point is painted too: the outline is around it.
+  #rest(): void {
     const [x, y] = this.#at;
     if (x !== this.#last[0] || y !== this.#last[1]) this.#add(this.#at);
-  };
-  readonly drop = this.end;
+  }
 
   // The browser tells of a quick mouse at places far apart, and the stroke goes over the ground between them.
   #go(to: Point): void {

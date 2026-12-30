@@ -394,6 +394,9 @@ thing (`Kit` is what they share):
 - **A brush tool stands for its opposite too** (`groundTools.ts`), so Raise is Lower with Ctrl, or with the switch on the shelf for
   who does not hold it (mdlsvensson, 2026-12-27). With Shift any tool for the ground's height smooths. What a stroke does is settled
   as the button goes down; the core knows only the tools themselves.
+- **A stroke takes things off the map that its ground is barred to, when the button is let go.** Until then they are red: the core's
+  answer to each part of a stroke says which (`hands/brush.svelte.ts`). The last part says that it is the last, and can have no points.
+  It is not sent when the mouse leaves the map, as the stroke goes on where it comes back.
 - **There are two round brushes for the ground:** a true circle, and by a setting World Editor's (`Tools.brush`; mdlsvensson,
   2026-12-27). The core has each by its name (`BrushShape`) and says which corners it covers; `brushOutline` draws the same.
 - **Move, Rotate and Scale put a gizmo on the things chosen,** which takes a press before what is under it (`hands/gizmo.svelte.ts`).
@@ -419,9 +422,9 @@ thing (`Kit` is what they share):
   redo wait in the same line, and a save, a reload or a test of the map comes after all of it (`controls/inTurn.ts`). An edit
   that is made in its turn must not wait for another one: that one's turn never comes. A drag starts from where the last one
   leaves the things (`Kit.coming`).
-- **Things do not stand in each other** (`room.ts`, the core's rule once more). What is dragged stays where it last had room, and
+- **Things do not stand in each other, nor on ground that is barred to them** (`room.ts`, the core's rules once more). What is dragged stays where it last had room, and
   what is about to be placed or pasted is red where it has none. Things that are turned together can come to stand in each other
-  too. A switch on the shelf lets them (`Tools.overlap`), but no unit that walks into deep water (`isTooDeep`). A drag with a type in
+  too. A switch on the shelf lets them (`Tools.overlap`), but nothing onto barred ground, such as a unit onto a cliff (`isBarred`). A drag with a type in
   hand places another as soon as there is room (`hands/place.svelte.ts`), and sends each at once; the core makes one edit of them.
   A click with a type in hand never chooses what is there: where it cannot place, it does nothing (mdlsvensson, 2026-12-30).
 - **A region is dragged by what is painted of it** (`hands/marks.svelte.ts`): its border or a corner gives it another size, the rest

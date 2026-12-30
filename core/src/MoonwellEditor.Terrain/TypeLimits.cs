@@ -59,10 +59,9 @@ public sealed record ScaleLimits(float Least, float Most, float Own, float Class
 /// <param name="Scales">What the game makes of its scale; null for one that is as large as its file says.</param>
 /// <param name="Floats">Whether it stands on the water. One whose height the file fixes does not.</param>
 /// <param name="Footing">How it stands on a slope; null for one that stands upright on the ground at its middle.</param>
-/// <param name="Walks">
-/// Whether it is a unit that goes where one walks, as one that hovers does too, and so stands nowhere that only ships go
-/// (<see cref="DeepWater"/>).
+/// <param name="Bars">
+/// The bits of a pathing cell (<see cref="PathingRules"/>) that it does not stand on with any part of it (<see cref="BarredGround"/>).
 /// </param>
 public sealed record TypeLimits(
     int CellsX, int CellsY, Turning Turns, ScaleLimits? Scales, Floating Floats = Floating.Never, Footing? Footing = null,
-    bool Walks = false);
+    int Bars = 0);

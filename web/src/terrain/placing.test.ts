@@ -27,7 +27,7 @@ const rock = typeOf({});
 const levelAt = (height: number): Land => ({
   groundAt: () => height,
   waterAt: () => null,
-  onlyShipsAt: () => false,
+  pathingAt: () => null,
 });
 const standing: Standing = {
   facing: 90,

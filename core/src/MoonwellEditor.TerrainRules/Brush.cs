@@ -98,7 +98,7 @@ public sealed record Brush(BrushShape Shape, int Size, float Strength);
 /// </param>
 /// <param name="CliffType">The cliff type a cliff tool gives the corners: its number in the map's list.</param>
 /// <param name="KeepWater">Whether a cliff tool leaves the corners' water as it is; else it takes the water away.</param>
-/// <param name="BlightTile">The tile blight lays under and around itself: its number in the map's list; -1 for none.</param>
+/// <param name="Blight">What lays the blight of its tool; null for a stroke of another one.</param>
 /// <param name="Water">The height of the water the stroke began in, as its corner has it; null for one begun on land.</param>
 public sealed record StrokeStart(
-    int Texture, float Plateau, int Level, int CliffType, bool KeepWater = false, int BlightTile = -1, float? Water = null);
+    int Texture, float Plateau, int Level, int CliffType, bool KeepWater = false, Blight? Blight = null, float? Water = null);
