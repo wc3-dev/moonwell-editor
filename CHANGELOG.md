@@ -2,16 +2,16 @@
 
 What changed in each version of the Moonwell Editor. The newest is first, and what is not released yet is at the top.
 
-## Unreleased
+## 0.4.0 (2026-12-30)
 
-About 200 fixes since 0.3.1. The ones you are most likely to notice:
+About 200 fixes since 0.3.1, and these changes:
 
 ### Added
 
 - Imported files can have names in any language, such as `Färg.txt` or `英雄.mdx`, in a map saved as an archive. World Editor (3.0.1) stores such files so that neither it nor the game finds them again. The editor still finds them, and its next save puts them right.
-- Maps with damaged files, a damaged list of files or checksums can be opened. A save leaves a damaged file as it is, and the editor says which ones they are.
+- Maps with damaged files, a damaged list of files, odd names in that list or checksums can be opened. A save leaves a damaged file as it is, and the editor says which ones they are.
 - TGA textures in a map are drawn.
-- Lines typed in the Trigger Editor are understood in many more wordings, such as "unpause boss", "set wave to 5" or "boss is not dead".
+- Lines typed in the Trigger Editor are understood in many more wordings, such as "unpause boss", "set wave to 5" or "boss is not dead". Comparisons can be typed with their signs, and a line can begin with a value.
 - Tooltips show more of the numbers that they name: casting times, durations, what an upgrade gives, the second attack, and values of an ability that have no field of their own.
 
 ### Changed
@@ -30,7 +30,9 @@ About 200 fixes since 0.3.1. The ones you are most likely to notice:
 - With a type in hand to place, a click on something that is there does not choose it: the type still shows, red where it has no room.
 - A look through a camera leans with the camera's roll, as in World Editor.
 - Water is refused on ground that is too low to show it.
-- A save as an archive or a folder says what the map would lose by it.
+- A save as an archive or a folder says what the map would lose by it, such as files with one name for several languages.
+- A map saved under a name without an extension gets the one that fits its format, `.w3m` or `.w3x`. The editor says when another extension changes the data version.
+- "New Availability" of an upgrade's effect is chosen from a list, no longer typed as a number.
 
 ### Fixed
 
@@ -42,17 +44,46 @@ About 200 fixes since 0.3.1. The ones you are most likely to notice:
 - Your own JASS that the game would refuse, such as a call of a function that is nowhere, is left out of the map's script.
 - Where an object has two values for one field the last one counts, as in World Editor.
 - Playing a map deletes only the editor's own copies of played maps, and none that you have opened or saved.
+- Playing a map folder with a dot in its name keeps the whole name.
+- One damaged sound or light no longer takes the others with it, out of the editor or out of the script.
+- Sounds, lights and imports that another program held for a moment show once they can be read, and a save does not lose them.
+- Maps can be saved that list files with nothing in them, as protected maps do, that have files of no known name, or that have a custom script file with a damaged length.
+- A map that the editor is started with opens also when a dialog is open just then.
+- An edit made while the editor saves and closes is asked about too.
+- A save from another page no longer waits up to five seconds for the map to be drawn.
+- Dialogue sounds in a Lua map get the right minus sign in the script in every language of Windows.
+- `%%` in the custom script of a map is written as `%`, as in World Editor.
 
 #### Terrain Editor
 
-- What is pasted or turned together keeps its places, its cliffs and the water around it.
+- What is pasted or turned together keeps its places, its cliffs and the water around it. It shows where it will stand, also beside a building or a bridge.
+- What is pasted into another map no longer joins a World Editor group of that map.
+- `Ctrl` and the wheel turn a paste once for each notch, and the right way, also with a touchpad.
+- After a delete in the list of the map's contents the arrow keys go on from there. `Down` no longer chooses all things of the first type, which a second `Delete` then took off the map.
 - The ground under a doodad is blocked anew when its type gets another pathing texture.
+- Things with very large pathing textures of your own are not placed in each other.
+- Doodads and destructibles that are free to turn are placed with the facing you choose.
+- Blight is also laid under a doodad that blocks everything.
+- A tree outside the playable area gets World Editor's mark back once it no longer drops items.
+- The minimap is made anew when a placed type is reset.
+- `Ctrl` and a click on a doodad or tree with Place keeps the player for new units.
 - Shadows are drawn for all of a map and from high up, and regions, the grid and other marks show over water.
 - Foam follows a shore that was changed.
+- Custom models show textures that have accented, Cyrillic or Chinese letters in their names.
+- Flying low outside the camera bounds no longer cuts a hole in the ground.
 - Particles, fades and stepped animations of models play as their files have them.
 - Animations no longer jump back now and then where a model's parts go round at speeds of their own, as the Arcane Sanctum's rings do.
-- A click picks what is in front, also through see-through parts.
+- A click picks what is in front, also through see-through parts, and the upper one of two regions of the same size.
 - Regions and cameras stay on the map, and a slip of the mouse in a click moves nothing.
+- A camera made from the view has the right height also where the ground was just changed.
+- Going back to an older view of the map shows that view, and the cross on a trigger's point always shows.
+- A half-made item set or ability of a chosen unit can be given up without changing the others, and stays while another value is set.
+- Quick changes of item tables, random groups and lights all count.
+- Units and destructibles that are chosen together have a "Life %" each that says whose it is.
+- A light keeps its direction when its height goes to 90, and the sun no longer passes under the ground between two points.
+- Turning on a light of the map's own keeps the light as it was, also in a map without readable info.
+- A light from an `.mdx` file that is changed is saved as an `.mdl` file, and the file of a light that is undone goes too.
+- The color picker of the grid closes without an error.
 - Animations and waves stay smooth when the editor is open for days.
 
 #### Object Editor
@@ -61,28 +92,77 @@ About 200 fixes since 0.3.1. The ones you are most likely to notice:
 - A new object that has the id of a deleted one shows its own values.
 - Texts of the game that only name another text, such as attack types, are shown in full.
 - `<`, `>` and commas in a tooltip's text are no longer taken for a placeholder.
+- The tooltip of a custom ability shows the numbers of the original where its text names that one, as in the game.
+- What is typed at the start of a line in a colored tooltip keeps the color.
+- A model picked for a tree or doodad with variations is for all of them.
+- A damage or bounty range that is typed twice in a row is the last one typed.
+- A new unit gets an id with the first letter of its base, such as `o` for an Orc unit.
+- Fields that list several models take no file with a comma in its name, which would be read as two.
+- Texts are there at all levels that an object has in another data set.
+- Editing objects is fast in maps with tens of thousands of texts.
 
 #### Trigger Editor and Script Editor
 
-- What is typed in a line or a box stays through a save, and the cursor with it.
-- Quick clicks and renames count as they were made, also while the editor is still busy with the one before.
-- Your own function or comment that is gone no longer keeps the triggers out of the script.
+- What is typed in a line or a box stays through a save, and the cursor with it. A line that is taken during a save no longer brings its trigger back.
+- A click on another value opens it, and a click into the comment or the filter keeps the cursor there.
+- What is typed right after `Enter` or `Tab` goes into the box that opens next.
+- `Enter` takes what a line says now. On a line that you are changing it keeps the function, if nothing else is typed.
+- The keys go on working in the lines after an undo or a delete, and `Delete` goes on with the next line and not with the whole trigger.
+- Texts keep their own parentheses, and a text can be only spaces.
+- The arrow keys turn the dial of a direction as often as they are pressed, and the box for an order opens once.
+- Two quick clicks on the arrow of a category leave the open trigger where it is, and a held key switches a trigger once.
+- Quick clicks and renames count as they were made, also while the editor is still busy with the one before. A double click on New Variable makes two.
+- A variable can be changed whose name differs from another's only in capitals.
+- An action is pasted with the path that its imported file has now.
+- New triggers are made at once in maps that have many.
+- Your own function or comment that is gone no longer keeps the triggers out of the script. Nor does a function in a comment, a text over several lines, a JASS function called like a variable, or the operator `%`.
+- The note about a variable that your own Lua changes also comes where its name stands right behind `..`.
 - The triggers of a map open also when the file with their layout is damaged.
-- The Script Editor no longer shows the last script while the next one loads.
+- The Script Editor no longer shows the last script while the next one loads, keeps what is typed right after the map is saved as another one, and indents after a `constant function`.
+
+#### Lines typed in the Trigger Editor
+
+- The plain function comes before a longer one, and a whole title before all others: "hide boss" hides the boss, and "destroy quest" destroys a quest.
+- Numbers such as `.5`, `1.5s` and `10,000` and points with decimals are read as they are typed, and one that is too large no longer spoils the line.
+- Comments, custom scripts and messages keep all of their words.
+- `hero[1]` keeps its index, "this trigger" is the trigger, and the right unit gets the order, does the damage or sees the text.
+- A variable is known by its whole name, also when another one starts with the same word or is called like a word of the line.
+- What is typed on a condition changes its right side, such as "greater than 10".
 
 #### Sound Editor, Files and AI Editor
 
 - Older maps play the game's music, which they name by its former `.mp3` files.
 - An imported file that is moved is kept until a save has it in its new place.
+- Undoing an import never deletes a file that another program put in its place, and such a file is noticed also after Play.
+- Exporting several files goes on after one that cannot be read.
+- Of two files with one name in the same drop the second is left out, and the editor says so.
+- Icons, textures and models show anew when files come into the map's folder or leave it.
+- The Files page says only of what really loses its file that it does, counts files that kept triggers use, and stays where it is scrolled to.
+- A sound stays chosen when it is renamed and the filter hides its new name, and Rename works for the one that shows.
+- A sound of the game's whose replaced file is moved counts as the map's own.
 - Files that another program puts into a map's folder, or takes out of it, are kept apart from your own imports.
 - An AI keeps its targets with another race, and its attacks with a custom one.
+- A new attack group or condition of an AI no longer takes over waves or lines that named one that is gone.
+- Setting a value in a condition of an AI leaves the box open, and an undo leaves the line chosen.
+- Save a Copy, Export Script and Remove from Map work right after a new path was typed for an AI.
+- The arrow keys go on past a script in the list of the AI Editor.
+- Closing an AI and changing its race ask nothing when confirmations are off.
 
 #### Settings, themes and hotkeys
 
-- Two open editors, or another program that writes the settings, no longer undo each other's changes.
+- Two open editors, or another program that writes the settings, no longer undo each other's changes. A change made while another program holds the file is written once it lets go.
+- The game folder you chose counts also when the settings could not be read at the start, and Preferences no longer says that the defaults are in use then.
+- The default theme or the shell that runs can be picked in place of a value that is none.
+- A settings folder named with a backslash at its end is watched like any other.
 - A settings file that is a link stays one, and one in an old encoding is read right.
 - Text and buttons can be read in every theme that comes with the editor, and the terminal's cursor can be seen.
-- `Ctrl+Z` in a box takes back what was typed there first, and then goes on with the changes of the map.
+- Long lines in the terminal are copied as one on Windows 10.
+- `Ctrl+Z` in a box takes back what was typed there first, and then goes on with the changes of the map. In a dialog it changes nothing on the page behind.
+- A value that is set back right after a change is kept, and a number box that is emptied is not marked as wrong.
+- Back and forward pass over what was deleted, and go to the right page after a reload. `Alt` and the arrows work from a toolbar too.
+- The command palette runs the command that fits best, and takes a letter that is its own hotkey.
+- A key pressed in a question no longer becomes a hotkey.
+- `F11` brings back every panel that it hid.
 - Arrow keys and `Tab` stay in the toolbar, grid or dialog that they are used in.
 - The scroll bar of Preferences and other dialogs starts under the title bar and no longer runs beside it.
 

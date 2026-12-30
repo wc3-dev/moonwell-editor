@@ -1,7 +1,7 @@
 {
   "name": "moonwell-editor-web",
   "private": true,
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "The page of the Moonwell Editor.",
   "license": "MIT",
   "type": "module",

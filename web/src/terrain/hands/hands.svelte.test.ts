@@ -705,8 +705,7 @@ describe("the tools with a brush", () => {
     barred = [];
     release(200, 0);
     expect(red()).toEqual([2]);
-    await quiet();
-    expect(red()).toEqual([]);
+    await vi.waitFor(() => expect(red()).toEqual([]));
   });
 
   it("get a brush one size larger by a notch of the wheel that is told in parts", async () => {
