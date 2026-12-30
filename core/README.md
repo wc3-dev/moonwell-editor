@@ -1,15 +1,7 @@
-# moonwell-editor-core
+# The core
 
 The core of the Moonwell Editor, an editor for Warcraft III maps: everything that is done to a map. It opens map folders and
 archives, reads the game's data, edits objects, undoes, and saves.
-
-The editor is in three repositories, cloned side by side in one folder:
-
-| Repository | Holds |
-|---|---|
-| [moonwell-editor-app](https://github.com/wc3-dev/moonwell-editor-app) | The Windows program people install |
-| [moonwell-editor-web](https://github.com/wc3-dev/moonwell-editor-web) | The page it shows |
-| **moonwell-editor-core** | This one: the open map, and the bridge the page talks to it over |
 
 **It never holds** Windows code, or the page's texts.
 
@@ -21,7 +13,7 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). An installed 
 dotnet test
 ```
 
-To try the core with the page in a browser, start the development host here, then `npm run dev` in `moonwell-editor-web`:
+To try the core with the page in a browser, start the development host here, then `npm run dev` in [web](../web):
 
 ```powershell
 dotnet run --project tools/MoonwellEditor.DevHost -- --map C:\Maps\Arena
@@ -41,4 +33,4 @@ dotnet run --project tools/MoonwellEditor.Contract
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](../LICENSE)

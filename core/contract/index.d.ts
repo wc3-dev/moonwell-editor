@@ -1,4 +1,4 @@
-// Written by tools/MoonwellEditor.Contract of moonwell-editor-core from its C# types. Do not edit it.
+// Written by tools/MoonwellEditor.Contract from its C# types. Do not edit it.
 
 /** Each subject's messages. On the wire a message is named by both: `objects.tree`. */
 export type Bridge = {

@@ -17,7 +17,7 @@ What the page asks of the window itself, such as to be maximized, it asks the co
 
 ## The two addresses
 
-- `https://app.moonwelleditor.localhost/` is the built page: the files of `moonwell-editor-web/dist`, copied to `wwwroot` beside the
+- `https://app.moonwelleditor.localhost/` is the built page: the files of `web/dist`, copied to `wwwroot` beside the
   program. It ends in `localhost` as the browser would look for any other name on the network first, and show the page two seconds
   later.
 - `https://game.moonwelleditor/` is the core's files, such as icons. Each request is answered by the core; one it has no file
@@ -114,8 +114,8 @@ Comments that name a person and a date, such as "(mdlsvensson, 2026-10-27)", are
 Build the page first, then publish the program:
 
 ```powershell
-npm --prefix ../moonwell-editor-web install
-npm --prefix ../moonwell-editor-web run build
+npm --prefix ../web install
+npm --prefix ../web run build
 dotnet publish src/MoonwellEditor.App -c Release -r win-x64 --self-contained false
 ```
 
@@ -127,10 +127,10 @@ it. The computer it runs on needs the .NET 10 Desktop Runtime, which the SDK has
 
 1. Set the version in `Directory.Build.props` here and in the core, and in the page's `package.json`. Write the core's bridge package again
    (`dotnet run --project tools/MoonwellEditor.Contract`), which has the version too, and run `npm install` in the page.
-2. Put the same tag, such as `v0.3.0`, on all three repositories.
-3. Run the workflow "Release" in [moonwell-editor](https://github.com/wc3-dev/moonwell-editor) with that tag. It runs the tests, makes the
-   zip and drafts the release, called "Moonwell Editor Beta 0.3.0". Nobody sees a draft until it is published. GitHub's computers have no
-   game, so run the tests here too, on the same commits.
+2. Put a tag, such as `v0.4.0`, on the commit.
+3. Run the workflow "Release" on GitHub with that tag. It runs the tests, makes the
+   zip and drafts the release, called "Moonwell Editor Beta 0.4.0". Nobody sees a draft until it is published. GitHub's computers have no
+   game, so run the tests here too, on the same commit.
 
 `tools/pack.ps1` makes the zip, there and here: `artifacts/MoonwellEditor-<version>-win-x64.zip`, about 12 MB, with its SHA-256. The `.pdb` files
 are in a zip beside it, which the workflow keeps for 90 days.

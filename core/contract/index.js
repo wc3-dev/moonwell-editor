@@ -1,4 +1,4 @@
-// Written by tools/MoonwellEditor.Contract of moonwell-editor-core from its C# types. Do not edit it.
+// Written by tools/MoonwellEditor.Contract from its C# types. Do not edit it.
 
 export const settingsRules = Object.freeze({
   writable: "^(?:settings\\.json|hotkeys\\.json|themes/[A-Za-z0-9][A-Za-z0-9 ._-]*\\.json|schemas/[A-Za-z0-9][A-Za-z0-9 ._-]*\\.schema\\.json)(?![\\s\\S])",

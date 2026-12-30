@@ -12,8 +12,8 @@
     <Version>0.3.1</Version>
     <Authors>mdlsvensson</Authors>
     <!-- The core and the page, in the folders beside this one. -->
-    <Core>$(MSBuildThisFileDirectory)../moonwell-editor-core/</Core>
-    <Web>$(MSBuildThisFileDirectory)../moonwell-editor-web/</Web>
+    <Core>$(MSBuildThisFileDirectory)../core/</Core>
+    <Web>$(MSBuildThisFileDirectory)../web/</Web>
     <!-- Without this a Release build of the solution would take the core's Debug build, as the core is not in it. -->
     <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
   </PropertyGroup>

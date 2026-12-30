@@ -9,7 +9,7 @@ param([string] $To = (Join-Path $PSScriptRoot '../artifacts'))
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $app = Resolve-Path (Join-Path $PSScriptRoot '..')
-$web = Resolve-Path (Join-Path $app '../moonwell-editor-web')
+$web = Resolve-Path (Join-Path $app '../web')
 
 # Nothing of an older one may get into it.
 if (Test-Path $To) { Remove-Item $To -Recurse -Force }

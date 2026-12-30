@@ -16,7 +16,7 @@ namespace MoonwellEditor.Contract;
 public sealed class TypeScriptWriter(IReadOnlyList<Subject> subjects, DocComments docs)
 {
     private const string Header =
-        "// Written by tools/MoonwellEditor.Contract of moonwell-editor-core from its C# types. Do not edit it.\n";
+        "// Written by tools/MoonwellEditor.Contract from its C# types. Do not edit it.\n";
 
     private readonly Dictionary<string, Type> _names = new(StringComparer.Ordinal);
 

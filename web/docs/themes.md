@@ -213,4 +213,4 @@ The editor watches the themes folder. When you save a file:
 - A colour added later is worked out in older files, so they keep working.
 - A key the editor doesn't know is a warning, not an error, so a file written for a newer editor still loads in an older
   one.
-- The 64 themes the editor comes with are in this repository, in `src/settings/themes/shipped`, one file each.
+- The 64 themes the editor comes with are in `src/settings/themes/shipped`, one file each.

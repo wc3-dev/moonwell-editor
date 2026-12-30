@@ -25,7 +25,7 @@
 
   <!-- The licences have to go with every copy of the program. The page brings the ones of what it is made with. -->
   <ItemGroup>
-    <Content Include="../../LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../../LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
@@ -39,8 +39,8 @@
       <CoreBridge>$(Core)contract/bridge.id</CoreBridge>
       <PageBridge>$(Web)dist/bridge.id</PageBridge>
     </PropertyGroup>
-    <Error Condition="!Exists('$(PageBridge)')" Text="The page is not built yet: run npm run build in moonwell-editor-web." />
-    <Error Condition="'$([System.IO.File]::ReadAllText($(CoreBridge)))' != '$([System.IO.File]::ReadAllText($(PageBridge)))'" Text="The page was built for another bridge than the core's: run npm run build in moonwell-editor-web." />
+    <Error Condition="!Exists('$(PageBridge)')" Text="The page is not built yet: run npm run build in web." />
+    <Error Condition="'$([System.IO.File]::ReadAllText($(CoreBridge)))' != '$([System.IO.File]::ReadAllText($(PageBridge)))'" Text="The page was built for another bridge than the core's: run npm run build in web." />
   </Target>
 
 </Project>

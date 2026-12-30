@@ -225,7 +225,7 @@ stead, in a checkout of the commit that the editor was built from.
 something, such as the list of the map's files. `src/modules.test.ts` names both for each module. What a page needs done by another
 one it asks the shell for (`Shell.importer`).
 
-The types come from the core's bridge package, which `package.json` links to in the repository beside this one, so a new
+The types come from the core's bridge package, which `package.json` links to in `core/contract`, so a new
 message is there as soon as the core has written it. Only the `bridge` module imports the package.
 
 - **No queue.** The core runs what touches the map in the order it was sent.
@@ -516,7 +516,7 @@ written and its names looked up, and what a parameter can be set to, so the page
 
 - **What is selected in the tree has the whole stage** (mdlsvensson, 2026-12-28): a trigger its lines (`OpenTrigger.svelte`), a script,
   a comment or a variable what can be changed of it (`OpenItem.svelte`), and a category a list of what is in it
-  (`CategoryItems.svelte`). There was a grid of cards before, which is on the branch `trigger-canvas`. The core still keeps where
+  (`CategoryItems.svelte`). There was a grid of cards before, which is in the history at `550176a`. The core still keeps where
   the cards stood, in `war3map.triggerlayout.json`, and the page asks for none of it.
 - **`zone` says where the user is,** in the tree or on the stage: the selection shows strong in the tree only while they are there,
   and a name is typed where they are.
