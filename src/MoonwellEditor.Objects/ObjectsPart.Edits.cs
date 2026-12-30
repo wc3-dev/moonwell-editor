@@ -178,8 +178,8 @@ public sealed partial class ObjectsPart
     {
         // The value shown is the field's own file's, else the other file's.
         var (field, skin) = (target.Field, target.Field.Skin);
-        var shown = target.Found?.Entry(skin)?.Find(field.Id, target.Level)
-            ?? target.Found?.Entry(!skin)?.Find(field.Id, target.Level);
+        var shown = target.Found?.Entry(skin)?.Last(field.Id, target.Level)
+            ?? target.Found?.Entry(!skin)?.Last(field.Id, target.Level);
         if (value is not FieldValue.Text text
             || shown?.Value is not FieldValue.Text reference
             || WtsFile.TriggerString(reference.Value) is not { } number
@@ -250,7 +250,7 @@ public sealed partial class ObjectsPart
     private void WriteOwnMod(Edit edit, FieldTarget target, FieldValue value)
     {
         var skin = target.Field.Skin;
-        if (target.Found?.Entry(skin)?.Find(target.Field.Id, target.Level) is { } existing)
+        if (target.Found?.Entry(skin)?.Last(target.Field.Id, target.Level) is { } existing)
         {
             var before = existing.Value;
             if (before != value)
@@ -276,10 +276,10 @@ public sealed partial class ObjectsPart
         RemoveMod(edit, target, skin: true);
     }
 
-    // Removes it from one file (the first one, should the file hold two).
+    // Removes it from one file, all of them should the file hold several: the one before would count again.
     private void RemoveMod(Edit edit, FieldTarget target, bool skin)
     {
-        if (target.Found?.Entry(skin) is { } entry && entry.Find(target.Field.Id, target.Level) is { } mod)
+        while (target.Found?.Entry(skin) is { } entry && entry.Last(target.Field.Id, target.Level) is { } mod)
         {
             RemoveMod(edit, target.Kind, skin, entry, mod);
         }
