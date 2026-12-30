@@ -31,6 +31,29 @@ public sealed class PlacedScriptTests
             string.Join(" ", Regex.Matches(written, @"(?m)^function (\w+)\(").Select(match => match.Groups[1].Value)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Regions_and_cameras_whose_names_share_one_script_name_declare_it_once(bool lua)
+    {
+        var regions = SmallMap.Regions(list =>
+        {
+            list.Add(SmallMap.NewRegion("Spawn 1"));
+            list.Add(SmallMap.NewRegion("Spawn_1"));
+        });
+        var cameras = SmallMap.Cameras(localAngles: true, "Cam 1", "Cam_1");
+        var info = SmallMap.Info(map => map.ScriptLanguage = lua ? ScriptLanguage.Lua : ScriptLanguage.Jass);
+        var script = lua
+            ? SmallMap.Script
+            : OldScript("", "", "", "");
+
+        var withRegions = SmallMap.Save(script, MapRegions.FileName, SmallMap.File(MapRegions.FileName), regions, info: info).Text!;
+        var withBoth = SmallMap.Save(withRegions, MapCameras.FileName, SmallMap.File(MapCameras.FileName), cameras, info: info).Text!;
+
+        Assert.Single(Regex.Matches(withBoth, lua ? @"(?m)^gg_rct_Spawn_1 = nil\r?$" : @"(?m)^\s*rect\s+gg_rct_Spawn_1\s*="));
+        Assert.Single(Regex.Matches(withBoth, lua ? @"(?m)^gg_cam_Cam_1 = nil\r?$" : @"(?m)^\s*camerasetup\s+gg_cam_Cam_1\s*="));
+    }
+
     // Seen in the scripts of the game's campaigns.
     [Fact]
     public void Units_with_rules_of_their_own_are_made_as_World_Editor_makes_them()
