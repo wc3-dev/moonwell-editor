@@ -42,6 +42,10 @@ internal sealed record Ground(MapEnvironment Terrain, byte[]? Cells, byte[]? Sha
             : null;
     }
 
+    /// <summary>Whether ships float at a point and nothing walks; nowhere without cells.</summary>
+    public bool OnlyShipsAt(float x, float y) =>
+        Cells != null && CellAt(x, y) is { } cell && TerrainRules.Pathing.IsOnlyForShips(Cells[cell]);
+
     /// <summary>The column and row of the tile a point is in, which may be off the map.</summary>
     public (int Column, int Row) TileAt(float x, float y) => (
         (int)MathF.Floor((x - Terrain.Left) / GroundRules.TileSize), (int)MathF.Floor((y - Terrain.Bottom) / GroundRules.TileSize));

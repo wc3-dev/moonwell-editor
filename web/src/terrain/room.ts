@@ -1,9 +1,10 @@
 /**
  * Where there is room on the map: which things take some, and which of them another would stand in, as the core has it
- * (Crowding.cs), so that what is dragged or placed shows it before the core is asked.
+ * (Crowding.cs), and where the water is too deep for a thing (DeepWater.cs), so that what is dragged or placed shows it before the
+ * core is asked.
  */
 import { type Body, type PlacedThing, pathingRules } from "../bridge/index.ts";
-import { quartersOf } from "./limits.ts";
+import { type Land, quartersOf } from "./limits.ts";
 
 const { cellSize } = pathingRules;
 
@@ -188,12 +189,40 @@ function circleMeets({ x, y }: Standing, { air, radius }: Body, lie: Lie): boole
   return false;
 }
 
-/** What tints a thing that has no room where it would stand. */
-const noRoom = 0xff3030;
+/** What says where only ships go. */
+type Water = Pick<Land, "onlyShipsAt">;
+
+/** All of the map's cells, those that nothing walks on where only ships go. */
+const deepOf = (water: Water): Lie => ({
+  left: -Infinity,
+  bottom: -Infinity,
+  right: Infinity,
+  top: Infinity,
+  cellAt: (x, y) => (water.onlyShipsAt((x + 0.5) * cellSize, (y + 0.5) * cellSize) ? "2" : "0"),
+});
+
+/** Whether a thing walks and has deep water where it stands. That may not be known yet (`MapView.setPathing`): then the core says it. */
+export function isTooDeep(water: Water, thing: PlacedThing): boolean {
+  const { body, limits, x, y } = thing;
+  if (!limits?.walks) return false;
+  return water.onlyShipsAt(x, y) || (body !== null && circleMeets(thing, body, deepOf(water)));
+}
+
+/** What tints a thing that cannot stand where it would. */
+const refused = 0xff3030;
 
 /**
- * Things as they would stand on the map, those red that have no room there.
+ * Things as they would stand on the map, those red that cannot stand there.
  * @param room The room there is; null where they may stand in others.
+ * @param water Where the water is deep; null where it is about to be other water.
  */
-export const marked = (room: Room | null, ghosts: readonly PlacedThing[]): PlacedThing[] =>
-  ghosts.map((ghost) => (!room || room.has(ghost) ? ghost : { ...ghost, tint: noRoom }));
+export const marked = (
+  ghosts: readonly PlacedThing[],
+  room: Room | null,
+  water: Water | null,
+): PlacedThing[] =>
+  ghosts.map((ghost) =>
+    room?.has(ghost) === false || (water && isTooDeep(water, ghost))
+      ? { ...ghost, tint: refused }
+      : ghost,
+  );

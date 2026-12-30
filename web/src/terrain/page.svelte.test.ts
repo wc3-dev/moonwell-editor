@@ -47,21 +47,19 @@ describe("the toolbar's tools", () => {
     shelf().getByRole("button", { name: "Paste" });
   });
 
-  it("have one button for Select and Move, which shows the one in hand", async () => {
-    const editor = await open();
-    expect(screen.queryByRole("button", { name: "Move" })).toBeNull();
-    expect(button("Select").title).toContain("Again: Move");
+  it("have a button each for Select and Move, which name the key that they share", async () => {
+    desk = await openTerrain();
+    vi.spyOn(desk.shell, "keyOf").mockImplementation((id) => (id === "selectThings" ? "Q" : ""));
+    showAreas(desk);
+    const { editor } = desk;
+    const pressed = () => [button("Select").ariaPressed, button("Move").ariaPressed];
+    expect([button("Select").title, button("Move").title]).toEqual(["Select (Q)", "Move (Q)"]);
     await fireEvent.click(button("Select"));
-    expect([editor.tools.group, button("Move").ariaPressed]).toEqual(["move", "true"]);
-    expect(screen.queryByRole("button", { name: "Select" })).toBeNull();
+    expect([editor.tools.group, ...pressed()]).toEqual(["select", "true", "false"]);
     await fireEvent.click(button("Move"));
-    expect([editor.tools.group, button("Select").ariaPressed]).toEqual(["select", "true"]);
-    // From another tool it is Select first, whichever of the two was in hand last.
-    editor.use("move");
-    await fireEvent.click(button("Rotate"));
-    expect(button("Select").ariaPressed).toBe("false");
-    await fireEvent.click(button("Select"));
-    expect(editor.tools.group).toBe("select");
+    expect([editor.tools.group, ...pressed()]).toEqual(["move", "false", "true"]);
+    await fireEvent.click(button("Move"));
+    expect([editor.tools.group, ...pressed()]).toEqual(["select", "true", "false"]);
   });
 });
 

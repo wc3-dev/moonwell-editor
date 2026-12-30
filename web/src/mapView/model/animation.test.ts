@@ -3,7 +3,7 @@ import {
   framesOf,
   isStill,
   type Loop,
-  loopLength,
+  loopOver,
   momentIn,
   type Sampled,
   sampleAnimation,
@@ -148,6 +148,20 @@ describe("sampleAnimation", () => {
   });
 });
 
+it("a global sequence is back where it began as a loop ends, and never goes back before", () => {
+  const Keys = [0, 1700].map((Frame) => ({ Frame, Vector: [Frame, 0, 0] }));
+  const nodes: ModelNode[] = [{ ObjectId: 0, Translation: { LineType: 1, GlobalSeqId: 0, Keys } }];
+  const whole = loopOver(1000, [1700], new Set([0]));
+  const way = { ...loop(0, 1000), globals: [1700], ...whole };
+  const { frames, poses, poseFrames, stride } = sampleAnimation({ ...model(way), nodes });
+  expect([way.length, frames, stride]).toEqual([5000, 120, 2]);
+  const x = Array.from({ length: poseFrames }, (_, row) => poses[row * 2 * 12 + 3] ?? 0);
+  expect([x[0], x.at(-1)]).toEqual([0, expect.closeTo(1700, 3)]);
+  // It goes on within each frame, and starts anew three times in all.
+  expect(x.every((at, row) => row % 2 === 0 || at > (x[row - 1] ?? 0))).toBe(true);
+  expect(x.filter((at, row) => row % 2 === 0 && at < 1)).toHaveLength(3);
+});
+
 describe("momentIn", () => {
   it("goes round in its sequence while its global sequences run on", () => {
     expect(momentIn({ ...loop(100, 300), length: 600 }, 450)).toMatchObject({ at: 150, time: 450 });
@@ -160,27 +174,57 @@ describe("momentIn", () => {
   });
 });
 
-describe("loopLength", () => {
-  it("is the sequence's own, without global sequences", () => {
-    expect(loopLength(1000, true, [])).toBe(1000);
+describe("loopOver", () => {
+  const over = (length: number | null, ...globals: number[]) =>
+    loopOver(length, globals, new Set(globals.keys()));
+
+  it("is as long as the sequence, without global sequences", () => {
+    expect(over(1000)).toMatchObject({ length: 1000, paces: [] });
+    // One that nothing goes by does not count.
+    expect(loopOver(1000, [1500], new Set()).length).toBe(1000);
   });
 
   it("goes on until the global sequences have come round too", () => {
-    expect(loopLength(1000, true, [1500])).toBe(3000);
-    expect(loopLength(1000, true, [500, 250])).toBe(1000);
-    expect(loopLength(1000, true, [2990])).toBe(3000);
+    expect(over(1000, 1500)).toMatchObject({ length: 3000, paces: [1] });
+    expect(over(1000, 500, 250)).toMatchObject({ length: 1000, paces: [1, 1] });
   });
 
-  it("covers the longest one where they never do, eight rounds at most", () => {
-    expect(loopLength(1000, true, [2371, 1713])).toBe(3000);
-    expect(loopLength(1000, true, [60111])).toBe(8000);
-    // Nor more of them than half a minute has.
-    expect(loopLength(7000, true, [60111])).toBe(28000);
-    expect(loopLength(50000, true, [60111])).toBe(50000);
+  it("has them go a little faster or slower to come round just as it ends", () => {
+    expect(over(1000, 2990)).toMatchObject({ length: 3000, paces: [2990 / 3000] });
+    for (const [own, ...globals] of [
+      [1000, 2371, 1713],
+      [null, 2300, 400, 1370],
+      // The Arcane Sanctum's rings and balls.
+      [null, 11667, 13967, 10800, 12067, 12933, 14133, 833, 13000, 16000, 15167, 12267, 2667],
+    ] as const) {
+      const { length, paces } = over(own, ...globals);
+      globals.forEach((global, index) => {
+        const pace = paces[index] ?? 0;
+        const rounds = (length * pace) / global;
+        expect(rounds).toBeCloseTo(Math.round(rounds), 9);
+        expect(Math.abs(pace - 1)).toBeLessThan(0.1);
+      });
+      expect(length % (own ?? 1)).toBe(0);
+      expect(length).toBeLessThanOrEqual(100_000);
+    }
+  });
+
+  it("has one round of a global sequence that is longer than a loop can be", () => {
+    const { length, paces } = over(2500, 235333);
+    expect(length).toBeGreaterThan(90_000);
+    expect(paces).toEqual([235333 / length]);
+    expect(over(150_000, 400).length).toBe(150_000);
   });
 
   it("is the longest global one's where the sequence keeps still", () => {
-    expect(loopLength(1000, false, [2300, 400])).toBe(2300);
-    expect(loopLength(0, false, [400])).toBe(400);
+    expect(over(null, 2400, 400)).toMatchObject({ length: 2400, paces: [1, 1] });
+    expect(over(null, 400)).toMatchObject({ length: 400, paces: [1] });
+  });
+
+  it("is sampled more often where something goes round quickly in it", () => {
+    const framesIn = (quickest: number) => framesOf({ ...over(5000, quickest), length: 20_000 });
+    expect([1000, 500, 100].map((quickest) => framesIn(quickest).rate)).toEqual([10, 16, 30]);
+    // For no longer than it can be then.
+    expect(over(5000, 100, 40_000).length).toBeLessThanOrEqual(33_334);
   });
 });

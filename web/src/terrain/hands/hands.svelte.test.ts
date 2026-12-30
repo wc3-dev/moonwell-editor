@@ -611,6 +611,18 @@ describe("the gizmo", () => {
     expect(editor.gizmo.shape?.middle).toEqual([expect.closeTo(x), expect.closeTo(y)]);
   });
 
+  it("does not turn a building alone, which faces one way, but has it go round with others", async () => {
+    const building = footman({ limits: limitsOf({ turns: "never" }) });
+    const things = [building, footman({ number: 2, x: 200 })];
+    const { editor } = await choose(things, [1], "rotate");
+    expect(editor.gizmo.isThere).toBe(false);
+    editor.chosen.choose([1, 2]);
+    expect(editor.gizmo.isThere).toBe(true);
+    editor.chosen.choose([1]);
+    editor.use("move");
+    expect(editor.gizmo.isThere).toBe(true);
+  });
+
   it("is there only with a tool that has one, and something chosen", async () => {
     const { editor, move } = await choose([footman()], [1]);
     const isThere = () => editor.gizmo.shape !== null;
@@ -917,17 +929,61 @@ describe("the Place tools", () => {
     expect(shown.mock.calls.at(-1)?.[0]).toMatchObject([{ x: 100, tint: 0xffffff }]);
   });
 
-  it("choose a thing that is there already, but not with a brush of several", async () => {
-    const { editor, press, release, under } = await place("doodad", { answers: onGrid });
+  it("show on a thing what has no room there, also while a click fails, which does not choose it", async () => {
+    const things = [footman({ body })];
+    const { editor, move, press, release, under } = await place("unit", { answers: roomy, things });
+    const shown = ghosts();
+    const last = () => shown.mock.calls.at(-1)?.[0];
     under.number = 1;
-    press(0, 0);
-    release(0, 0);
-    expect([editor.chosen.numbers, desk.sent]).toEqual([[1], []]);
-    editor.tools.spread = { shape: "square", size: 2 };
-    press(0, 0);
-    release(0, 0);
+    const red = [{ x: 20, tint: 0xff3030 }];
+    move(20, 0);
+    await vi.waitFor(() => expect(editor.mouse.over).toMatchObject({ what: "thing", number: 1 }));
+    expect(last()).toMatchObject(red);
+    press(20, 0);
+    flushSync();
+    expect(last()).toMatchObject(red);
+    release(20, 0);
+    await quiet();
+    expect(last()).toMatchObject(red);
+    expect([editor.chosen.numbers, desk.sent]).toEqual([[], []]);
+  });
+
+  it("put nothing that walks in deep water, nor beside it with its circle", async () => {
+    const wades = { body, limits: limitsOf({ walks: true }) };
+    const { editor, move, press, release } = await place("unit", {
+      answers: {
+        ...roomy,
+        "terrain.placeType": () =>
+          answered({ ...type, samples: [footman({ number: 0, ...wades })] }),
+      },
+    });
+    vi.spyOn(editor.view, "onlyShipsAt").mockImplementation((x) => x >= 128);
+    // It may stand in others, but not there.
+    editor.tools.overlap = true;
+    const shown = ghosts();
+    const tints = [90, 100, 200].map((x) => {
+      move(x, 0);
+      return shown.mock.calls.at(-1)?.[0].map(({ tint }) => tint);
+    });
+    expect(tints).toEqual([[0xffffff], [0xff3030], [0xff3030]]);
+    press(200, 0);
+    release(200, 0);
+    await quiet();
+    expect(desk.sent).toEqual([]);
+    press(90, 0);
+    release(90, 0);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(1));
-    expect(args<{ spots: unknown[] }>()[0]?.spots).toHaveLength(9);
+  });
+
+  it("do not turn a type that faces one way, for which the wheel moves the view", async () => {
+    const { editor, wheel } = await place("unit", {
+      answers: {
+        ...answers,
+        "terrain.placeType": () => answered({ ...type, fixedFacing: 270 }),
+      },
+    });
+    const { facing } = editor.tools.standing;
+    expect([wheel(1, { ctrlKey: true }), editor.tools.standing.facing]).toEqual([false, facing]);
   });
 
   it("take the type of the thing under the mouse with Ctrl", async () => {
@@ -1685,5 +1741,23 @@ describe("the pathing", () => {
     editor.chosen.choose([2]);
     flushSync();
     await vi.waitFor(() => expect(reads()).toContain("/terrain/pathing"));
+  });
+
+  it("is asked for as soon as something is chosen that walks, which stays out of deep water", async () => {
+    const things = [footman({ limits: limitsOf({ walks: true }) })];
+    const { core, editor, move, press, release, under } = await open({ things });
+    const reads = () => vi.mocked(core.read).mock.calls.map(([address]) => address);
+    editor.chosen.choose([1]);
+    flushSync();
+    await vi.waitFor(() => expect(reads()).toContain("/terrain/pathing"));
+    vi.spyOn(editor.view, "onlyShipsAt").mockImplementation((x) => x >= 128);
+    under.number = 1;
+    press(0, 0);
+    move(100, 0);
+    move(200, 0);
+    release(200, 0);
+    await vi.waitFor(() => expect(desk.sent).toHaveLength(1));
+    // Where it last could stand.
+    expect(desk.sent).toMatchObject([["move", { things: [{ number: 1, x: 100, y: 0 }] }]]);
   });
 });

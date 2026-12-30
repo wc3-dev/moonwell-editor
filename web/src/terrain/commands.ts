@@ -263,7 +263,7 @@ function toolCommands(editor: TerrainEditor): Command[] {
       name: t("command.selectThings"),
       keys: ["Q"],
       once: true,
-      run: () => editor.toggle("select"),
+      run: () => use(tools.group === "select" ? "move" : "select"),
     },
     takes("moveThings", t("command.moveThings"), null, () => "move"),
     takes("rotateThings", t("command.rotateThings"), "E", () => "rotate"),

@@ -19,7 +19,8 @@ internal sealed class ThingTypes(TypeLooks looks)
 {
     private static readonly TypeLimits Free = new(0, 0, Turning.Freely, null);
 
-    // By the type and the skin; for a doodad or destructable whether it has the state's first flag too, for others what they are.
+    // By the type and the skin; for a doodad or destructable whether it has the state's first flag too, for others what they are, and of a
+    // unit whether it is uprooted.
     private readonly Dictionary<(int Type, int Skin, bool Marked, ThingKind? Kind), Keeping> _kept = [];
 
     /// <summary>Which values of its units and items count in the game.</summary>
@@ -227,22 +228,24 @@ internal sealed class ThingTypes(TypeLooks looks)
     {
         var doodad = thing as DoodadData;
         var key = doodad == null
-            ? (thing.TypeId, thing.SkinId, false, KindOf(thing))
+            ? (thing.TypeId, thing.SkinId, IsUprooted(thing), KindOf(thing))
             : (thing.TypeId, doodad.SkinId, doodad.State.HasFlag(DoodadState.NonSolidVisible), (ThingKind?)null);
         if (_kept.TryGetValue(key, out var keeping))
         {
             return keeping;
         }
 
-        // The game makes an item without a facing, and of a start location only its place counts.
+        // The game makes an item without a facing, and of a start location only its place counts. World Editor does not turn a building
+        // (mdlsvensson, 2026-12-30).
         var kind = KindOf(thing);
         var footprint = FootprintOf(kind, thing.TypeId.ToRawcode());
         var facing = doodad == null ? null : looks.FixedFacingOf(doodad);
-        var turns = facing != null || kind is ThingKind.Item or ThingKind.StartLocation ? Turning.Never
+        var turns = facing != null || kind is ThingKind.Item or ThingKind.StartLocation || IsRootedBuilding(thing) ? Turning.Never
             : doodad != null && footprint is { Even: false } ? Turning.Quarters
             : Turning.Freely;
         var limits = new TypeLimits(
-            footprint?.Width ?? 0, footprint?.Height ?? 0, turns, doodad == null ? null : ScalesOf(doodad), FloatingOf(thing), FootingOf(thing));
+            footprint?.Width ?? 0, footprint?.Height ?? 0, turns, doodad == null ? null : ScalesOf(doodad), FloatingOf(thing), FootingOf(thing),
+            WalksOf(thing));
         return _kept[key] = new Keeping(limits, facing, Counting(thing, kind, turns).ToHashSet());
     }
 
@@ -291,6 +294,27 @@ internal sealed class ThingTypes(TypeLooks looks)
         ThingKind.Doodad when SkinOf(thing, ObjectKind.Doodad)?.Number("dflt", 0f) == 1f => Floating.Always,
         _ => Floating.Never,
     };
+
+    // Of the 16,199 in the 466 maps of the install that are not uprooted all but three face the way that World Editor gives a new unit, and
+    // the uprooted ones any way (3.0.1, counted 2026-12-30).
+    private bool IsRootedBuilding(WidgetData thing)
+    {
+        var id = thing.TypeId.ToRawcode();
+        return KindOf(thing) == ThingKind.Unit && !IsUprooted(thing)
+            && (looks.Find(ObjectKind.Unit, id)?.Text("ubdg") == "1" || id == ThingRules.RandomBuilding);
+    }
+
+    private static bool IsUprooted(WidgetData thing) => thing is UnitData unit && UnitOwner.IsUprooted(unit);
+
+    // World Editor puts what hovers where one walks too, and a unit picked by chance (counted, see DeepWater). Buildings stand in deep water
+    // in some of those maps, and of what does not move at all there are too few to tell.
+    private bool WalksOf(WidgetData thing)
+    {
+        var id = thing.TypeId.ToRawcode();
+        return KindOf(thing) == ThingKind.Unit && (looks.Find(ObjectKind.Unit, id) is { } look
+            ? look.Text("ubdg") != "1" && look.Text("umvt") is "foot" or "horse" or "hover"
+            : id == ThingRules.RandomUnit);
+    }
 
     // A unit leans with the ground around it, but no further than its type does (seen in 3.0.1). One that samples the ground at four points,
     // as buildings do, stands on the highest of them (measured in 3.0.1).

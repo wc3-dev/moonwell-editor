@@ -43,7 +43,7 @@ export class ThingsHand implements Hand {
     const pull = gizmo.press(at);
     if (pull) return pull;
     const thing = view.under(at)?.thing;
-    if (thing) return this.pressThing(thing, at);
+    if (thing) return this.#pressThing(thing, at);
     const mark = this.#markAt(at);
     if (mark && !at.shiftKey && !at.ctrlKey && chosen.has(mark)) {
       return this.#marks.carry(at, () => {
@@ -53,7 +53,7 @@ export class ThingsHand implements Hand {
     return new Boxing(view, at, (box) => this.#choose(at, box));
   }
 
-  pressThing(thing: PlacedThing, at: Press): Drag | null {
+  #pressThing(thing: PlacedThing, at: Press): Drag | null {
     const { chosen } = this.#kit;
     const toggle = () => chosen.choose(toggled(chosen.numbers, [thing.number]));
     const was = chosen.numbers.includes(thing.number);

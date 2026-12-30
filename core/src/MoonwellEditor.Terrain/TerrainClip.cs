@@ -164,10 +164,11 @@ internal sealed class TerrainClip
 
     /// <summary>
     /// Puts it down with its middle at a point, and gives the new things' numbers. What would be outside the map is left out, and so
-    /// is a thing that would stand in one that is there, unless it may; those of the copy may stand in each other, as they did.
+    /// is a thing that would stand in one that is there, unless it may, or in water that is too deep for it; those of the copy may stand
+    /// in each other, as they did.
     /// </summary>
     /// <exception cref="RefusedException">
-    /// <see cref="TerrainError.Taken"/>: that leaves nothing to put down, and nothing of the ground was asked for or copied.
+    /// <see cref="TerrainError.Taken"/> or <see cref="TerrainError.TooDeep"/>: that leaves nothing to put down, and nothing of the ground was asked for or copied.
     /// </exception>
     public IReadOnlyList<int> Paste(TerrainEdit edit, PasteArgs args)
     {
@@ -188,9 +189,11 @@ internal sealed class TerrainClip
             return [];
         }
 
-        var (numbers, taken) = PutThings(edit, middle, args.Overlap);
-        var onlyThings = _corners.Length == 0 || args.Parts is { Tiles: false, Heights: false, Cliffs: false, Water: false };
-        return taken && numbers.Count == 0 && onlyThings ? throw ThingEdits.Taken() : numbers;
+        // Where the ground comes along, the water does too, and its pathing is only known once the edit ends.
+        var sameWater = _corners.Length == 0 || args.Parts is { Heights: false, Cliffs: false, Water: false };
+        var (numbers, refusal) = PutThings(edit, middle, args.Overlap, sameWater ? new DeepWater(edit.State) : null);
+        var onlyThings = sameWater && (_corners.Length == 0 || !args.Parts.Tiles);
+        return refusal != null && numbers.Count == 0 && onlyThings ? throw refusal : numbers;
     }
 
     private void PutCorners(TerrainEdit edit, int left, int bottom, PasteParts parts)
@@ -258,8 +261,9 @@ internal sealed class TerrainClip
             select (row * ground.Columns) + column;
     }
 
-    // Gives the numbers of the new things, and whether one was left out as something else stands there.
-    private (IReadOnlyList<int> Numbers, bool Taken) PutThings(TerrainEdit edit, Vector2 middle, bool overlap)
+    // Gives the numbers of the new things, and why one was left out, as something else stands there or the water is too deep.
+    private (IReadOnlyList<int> Numbers, RefusedException? Refusal) PutThings(
+        TerrainEdit edit, Vector2 middle, bool overlap, DeepWater? water)
     {
         var ground = edit.State.NeedGround();
         var types = edit.State.Placing;
@@ -267,7 +271,7 @@ internal sealed class TerrainClip
         middle += _corners.Length > 0 ? Vector2.Zero : ToGrid(edit.State, middle);
         var numbers = new List<int>();
         var there = overlap ? null : new Crowding(edit.State, [.. _things.Select(each => middle + ThingEdits.PlaceOf(each.Thing))]);
-        var taken = false;
+        RefusedException? refusal = null;
         foreach (var each in _things)
         {
             var thing = each.In(edit.State, types);
@@ -278,9 +282,15 @@ internal sealed class TerrainClip
             }
 
             thing.Position = new Vector3(at, edit.GroundAt(at.X, at.Y) + (thing.IsFixed() ? thing.Position.Z : 0));
+            if (water?.Has(thing) == true)
+            {
+                refusal ??= DeepWater.Refused();
+                continue;
+            }
+
             if (there?.Under(thing).Any() == true)
             {
-                taken = true;
+                refusal ??= ThingEdits.Taken();
                 continue;
             }
 
@@ -304,7 +314,7 @@ internal sealed class TerrainClip
             numbers.Add(edit.Add(thing));
         }
 
-        return (numbers, taken);
+        return (numbers, refusal);
     }
 
     // How far a copy without ground goes from a point for its things to stand on the grid: all as far as the first of those that keep to it,

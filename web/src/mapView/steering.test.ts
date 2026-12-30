@@ -212,7 +212,7 @@ describe("the right button", () => {
     expect(camera).toBe(start);
   });
 
-  it("flies with W, A, S, D, Q and E, wherever those letters are on the keyboard", () => {
+  it("flies with W, A, S, D, Space and C, wherever those letters are on the keyboard", () => {
     down();
     press("z", { code: "KeyW" });
     frame(100);
@@ -225,13 +225,21 @@ describe("the right button", () => {
     );
     press("z", { code: "KeyW" }, "keyup");
     camera = start;
-    press("e", { code: "KeyE" });
+    press(" ", { code: "Space" });
     frame(200);
     expect(eye(camera)[2]).toBeGreaterThan(z);
     expect([camera.x, camera.y]).toEqual([0, 0]);
-    press("e", { code: "KeyE" }, "keyup");
-    const after = camera;
+    press(" ", { code: "Space" }, "keyup");
+    camera = start;
+    press("j", { code: "KeyC" });
     frame(300);
+    expect(eye(camera)[2]).toBeLessThan(z);
+    press("j", { code: "KeyC" }, "keyup");
+    const after = camera;
+    // The tools' keys do not fly it.
+    press("q", { code: "KeyQ" });
+    press("e", { code: "KeyE" });
+    frame(400);
     expect(camera).toBe(after);
   });
 
@@ -248,7 +256,7 @@ describe("the right button", () => {
     };
     expect(far(["KeyD"], true)).toBeCloseTo(300, 1);
     camera = { ...start, pitch: 0 };
-    expect(far(["KeyD", "KeyE"])).toBeCloseTo(100, 1);
+    expect(far(["KeyD", "Space"])).toBeCloseTo(100, 1);
     expect(far(["KeyD", "KeyA"])).toBe(0);
   });
 
@@ -258,7 +266,7 @@ describe("the right button", () => {
     expect(drag({ button: 0, altKey: true })).toBe(start);
     down();
     move(140, 80);
-    press("e", { code: "KeyE" });
+    press(" ", { code: "Space" });
     frame(100);
     expect(camera).toEqual(start);
     press("w", { code: "KeyW" });
@@ -268,17 +276,61 @@ describe("the right button", () => {
     expect(how).not.toContain("fly");
   });
 
-  it("has every key, so none is a command's, until it is let go", () => {
+  it("has its own keys until it is let go, and leaves the others to the commands", () => {
     const got: string[] = [];
     const hears = ({ key }: KeyboardEvent) => got.push(key);
     window.addEventListener("keydown", hears);
     down();
-    expect(press("w", { code: "KeyW" })).toBe(true);
-    expect(press("s", { code: "KeyS", ctrlKey: true })).toBe(true);
+    for (const code of ["KeyW", "KeyA", "KeyS", "KeyD", "Space", "KeyC"]) {
+      expect(press(code, { code })).toBe(true);
+      press(code, { code }, "keyup");
+    }
+    press("Shift", { shiftKey: true });
     expect(got).toEqual([]);
+    press("q", { code: "KeyQ" });
+    press("Delete");
+    // With Ctrl one of its own is a command's too, but not while it flies.
+    press("s", { code: "KeyS", ctrlKey: true });
+    press("w", { code: "KeyW" });
+    press("w", { code: "KeyW", ctrlKey: true, repeat: true });
+    expect(got).toEqual(["q", "Delete", "s"]);
+    press("w", { code: "KeyW" }, "keyup");
     mouse("pointerup", {});
     press("w", { code: "KeyW" });
-    expect(got).toEqual(["w"]);
+    expect(got).toEqual(["q", "Delete", "s", "w"]);
+    window.removeEventListener("keydown", hears);
+  });
+
+  it("goes on while a command runs", () => {
+    down();
+    press("w", { code: "KeyW" });
+    frame(100);
+    const { y } = camera;
+    press("q", { code: "KeyQ" });
+    frame(200);
+    expect(camera.y).toBeGreaterThan(y);
+    mouse("pointerup", {});
+  });
+
+  it("gives a key without Shift, by which it flies faster, when no command has it with that", () => {
+    const got: string[] = [];
+    const hears = (event: KeyboardEvent) => {
+      got.push(`${event.shiftKey ? "Shift+" : ""}${event.code}`);
+      if (event.code === "KeyH") event.preventDefault();
+    };
+    window.addEventListener("keydown", hears);
+    down();
+    press("W", { code: "KeyW", shiftKey: true });
+    press("H", { code: "KeyH", shiftKey: true });
+    press("!", { code: "Digit1", shiftKey: true });
+    expect(got).toEqual(["Shift+KeyH", "Shift+Digit1", "Digit1"]);
+    const [x = 0, y = 0, z = 0] = eye(start);
+    frame(100);
+    const [toX = 0, toY = 0, toZ = 0] = eye(camera);
+    expect(Math.hypot(toX - x, toY - y, toZ - z)).toBeCloseTo(300, 1);
+    mouse("pointerup", {});
+    press("!", { code: "Digit1", shiftKey: true });
+    expect(got.slice(3)).toEqual(["Shift+Digit1"]);
     window.removeEventListener("keydown", hears);
   });
 
@@ -288,20 +340,20 @@ describe("the right button", () => {
     window.addEventListener("keydown", hears);
     down();
     press("w", { code: "KeyW" });
-    press("Delete");
+    press("c", { code: "KeyC" });
     mouse("pointerup", {});
     // The keyboard goes on repeating a key that is held.
     expect(press("w", { code: "KeyW", repeat: true })).toBe(true);
-    expect(press("Delete", { repeat: true })).toBe(true);
+    expect(press("c", { code: "KeyC", repeat: true })).toBe(true);
     const { y } = camera;
     expect([got, y]).toEqual([[], start.y]);
     press("w", { code: "KeyW" }, "keyup");
     press("w", { code: "KeyW" });
     // The window was not told that it was let go.
-    press("Delete");
-    press("Delete", { repeat: true });
+    press("c", { code: "KeyC" });
+    press("c", { code: "KeyC", repeat: true });
     window.removeEventListener("keydown", hears);
-    expect(got).toEqual(["w", "Delete", "Delete"]);
+    expect(got).toEqual(["w", "c", "c"]);
   });
 
   it("has the wheel set how fast it flies", () => {
@@ -313,9 +365,15 @@ describe("the right button", () => {
     expect(flySpeed).toBe(50);
   });
 
-  it("ends when the window loses the focus, with Esc, or when only another button is down", () => {
+  it("ends when the focus goes elsewhere, with Esc, or when only another button is down", () => {
+    const box = document.createElement("input");
+    document.body.append(box);
     const ends = [
       () => window.dispatchEvent(new Event("blur")),
+      // What a command opened.
+      () => box.focus(),
+      // The canvas may be out of the page.
+      () => window.dispatchEvent(new Event("pointerup")),
       () => press("Escape"),
       () => move(100, 100, 1),
     ];
@@ -327,6 +385,7 @@ describe("the right button", () => {
       expect(camera).toBe(start);
       mouse("pointerup", {});
     }
+    box.remove();
   });
 });
 

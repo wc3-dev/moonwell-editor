@@ -150,8 +150,9 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | On the map                              | What it does                                                                       |
 | --------------------------------------- | ---------------------------------------------------------------------------------- |
 | Right button held                       | Looks around from where the camera is                                              |
-| Right button held, with `W` `A` `S` `D` | Flies ahead, left, back and right; with `E` up, with `Q` down, with `Shift` faster |
+| Right button held, with `W` `A` `S` `D` | Flies ahead, left, back and right; with `Space` up, `C` down, `Shift` faster       |
 | Right button held, with the wheel       | Sets how fast it flies                                                             |
+| Right button held, with any other key   | Does what the key does elsewhere                                                   |
 | `Ctrl` and a right click                | Opens the menu                                                                     |
 | Middle button dragged                   | Pans                                                                               |
 | `Alt` and the left button dragged       | Turns the view round what is chosen, else round what it looks at                   |

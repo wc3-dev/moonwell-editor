@@ -170,7 +170,7 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
         var across = (grid.Columns - 1) * Pathing.CellsAcross;
         var at = (row * across) + column;
         return column >= 0 && column < across && at >= 0 && at < cells.Length
-            && (cells[at] & (PathingRules.NotWalkable | PathingRules.NotFloatable)) == PathingRules.NotWalkable;
+            && Pathing.IsOnlyForShips(cells[at]);
     }
 
     // How high the ground is that a unit stands on. Null without a ground.

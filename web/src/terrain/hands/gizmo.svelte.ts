@@ -31,6 +31,7 @@ import {
   wayOf,
 } from "../gizmo.ts";
 import type { Kit } from "../kit.ts";
+import { staysUnturned } from "../limits.ts";
 import { type Drag, isDragged, onView, type Point, type Press } from "./hand.ts";
 import { type MarksHand, middleOfMarks } from "./marks.svelte.ts";
 
@@ -61,6 +62,9 @@ export class Gizmo {
     const { chosen } = this.#kit;
     const mode = this.#tool();
     if (mode === "move" && chosen.marks.length > 0) return mode;
+    // A building alone has nothing to turn. With others it goes round their middle.
+    const [only, ...more] = chosen.things;
+    if (mode === "rotate" && only && more.length === 0 && staysUnturned(only)) return null;
     const has = mode === "scale" ? chosen.doodads.length > 0 : chosen.things.length > 0;
     return has ? mode : null;
   });

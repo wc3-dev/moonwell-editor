@@ -33,6 +33,8 @@ const { kind } = $derived(placing);
 const objects = $derived(objectKindOf(kind));
 const isDoodad = $derived(kind === "doodad" || kind === "destructable");
 const variations = $derived(offers.placeType?.samples.length ?? 0);
+/** Whether there is a way to face to set: a building has the one that World Editor gives it. */
+const turns = $derived(kind !== "startLocation" && (offers.placeType?.fixedFacing ?? -1) < 0);
 
 let filter = $state("");
 const allTypes = $derived(
@@ -96,7 +98,7 @@ function useKind(kind: ThingKind): void {
               onpick={(owner) => (tools.placing = { ...placing, owner })}
             />
           {/if}
-          {#if kind !== "startLocation"}
+          {#if turns}
             <NumberRow
               label={t("terrain.facing")}
               value={standing.facing}

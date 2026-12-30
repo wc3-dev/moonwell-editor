@@ -1,7 +1,7 @@
 /**
  * How the mouse and the keys move the camera, as in the editors of today's engines (mdlsvensson, 2026-12-27). While the right
- * button is held the user looks around with the mouse and flies with WASD, up with E and down with Q, faster with Shift, and
- * the wheel sets how fast. A drag with the middle button pans, one with the left button and Alt turns the view round what is
+ * button is held the user looks around with the mouse and flies with WASD, up with Space and down with C, faster with Shift, and
+ * the wheel sets how fast; every other key does what it does elsewhere. A drag with the middle button pans, one with the left button and Alt turns the view round what is
  * chosen, and the wheel zooms. On a touchpad, which has no wheel, two fingers pan and spread to zoom. The arrows pan, and the number
  * pad's keys are Blender's (`numpadView`).
  */
@@ -56,14 +56,17 @@ function keyed(event: KeyboardEvent, { camera }: Steered): View | null {
   return numpadView(camera, event.code, event.ctrlKey);
 }
 
-/** The keys that fly the camera, by where they are on the keyboard: they are together on one of any language. */
+/**
+ * The keys that fly the camera, by where they are on the keyboard: they are together on one of any language. None of them is a
+ * tool's (mdlsvensson, 2026-12-30).
+ */
 const flights: Record<string, Partial<Way>> = {
   KeyW: { ahead: 1 },
   KeyS: { ahead: -1 },
   KeyD: { right: 1 },
   KeyA: { right: -1 },
-  KeyE: { up: 1 },
-  KeyQ: { up: -1 },
+  Space: { up: 1 },
+  KeyC: { up: -1 },
 };
 
 /** How many times as fast the camera flies with Shift. */
@@ -81,7 +84,7 @@ class Flight {
   readonly #steered: Steered;
   readonly #ended: () => void;
   readonly #held = new Set<string>();
-  /** Every key that is down, by its place. */
+  /** Every key of the flight's that is down, by its place. */
   readonly #down = new Set<string>();
   readonly #stop = new AbortController();
   #hurries = false;
@@ -100,11 +103,14 @@ class Flight {
     this.#steered = steered;
     this.#ended = ended;
     this.#at = { x: clientX, y: clientY };
-    // Every key is the flight's, wherever the focus is.
     const { signal } = this.#stop;
     window.addEventListener("keydown", this.#key, { capture: true, signal });
     window.addEventListener("keyup", this.#key, { capture: true, signal });
+    window.addEventListener("keydown", this.#rest, { signal });
     window.addEventListener("blur", this.end, { signal });
+    // A command can open what is typed in, or take the canvas out of the page, which then hears nothing of the button.
+    window.addEventListener("focusin", ({ target }) => target !== canvas && this.end(), { signal });
+    window.addEventListener("pointerup", this.end, { capture: true, signal });
     document.addEventListener(
       "pointerlockchange",
       () => {
@@ -144,10 +150,17 @@ class Flight {
     this.#steered.flySpeed = Math.min(Math.max(speed, slowest), fastest);
   }
 
+  /** Whether a key is the flight's, wherever the focus is. With Ctrl or Alt it is a command's, unless it flies already. */
+  #isOwn({ altKey, code, ctrlKey, key }: KeyboardEvent): boolean {
+    if (key === "Shift" || key === "Escape" || this.#held.has(code)) return true;
+    return flights[code] !== undefined && !ctrlKey && !altKey;
+  }
+
   readonly #key = (event: KeyboardEvent): void => {
+    this.#hurries = event.shiftKey;
+    if (!this.#isOwn(event)) return;
     event.preventDefault();
     event.stopPropagation();
-    this.#hurries = event.shiftKey;
     if (event.type === "keyup") this.#down.delete(event.code);
     else this.#down.add(event.code);
     if (event.key === "Escape") this.end();
@@ -157,6 +170,20 @@ class Flight {
     if (this.#held.size === 0 || this.#frame) return;
     this.#last = performance.now();
     this.#frame = requestAnimationFrame(this.#go);
+  };
+
+  /**
+   * A key that no command took. The browser has no use for it either, such as Tab. Shift is there for the flight, so with it the key
+   * can be meant alone.
+   */
+  readonly #rest = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    const { altKey, code, ctrlKey, key, repeat, shiftKey, target } = event;
+    if (!shiftKey || ctrlKey || altKey) return;
+    const alone = { key, code, repeat, bubbles: true, cancelable: true };
+    target?.dispatchEvent(new KeyboardEvent("keydown", alone));
+    this.#hurries = true;
   };
 
   readonly #go = (now: number): void => {

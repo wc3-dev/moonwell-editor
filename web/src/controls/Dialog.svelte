@@ -59,6 +59,8 @@ let {
 }: Props = $props();
 
 let box: HTMLDivElement | null = $state(null);
+/** What scrolls in it. */
+let body: HTMLDivElement | null = $state(null);
 let open = $state(true);
 const leaves = $derived(leave ?? (actions && t("dialog.cancel")));
 const bottom = $derived(leaves !== undefined || status !== undefined);
@@ -76,11 +78,12 @@ function onInteractOutside(event: PointerEvent): void {
   if (target instanceof Element && target.closest("[data-window-buttons]")) event.preventDefault();
 }
 
-// The first input (its text selected), else the primary button, else the one that leaves it, else the first; or the dialog itself.
+// The first input (its text selected), else the primary button, else the one that leaves it, else the first; or what scrolls in it,
+// so that the arrow keys and Page Down scroll it.
 function focusFirst(event: Event): void {
   event.preventDefault();
   if (!focus) {
-    box?.focus();
+    body?.focus();
     return;
   }
   const first =
@@ -102,13 +105,13 @@ function focusFirst(event: Event): void {
       tabindex={-1}
       onOpenAutoFocus={focusFirst}
       {onInteractOutside}
-      class="fixed left-1/2 z-30 -translate-x-1/2 scroll-py-10 overflow-auto {large
+      class="fixed left-1/2 z-30 flex -translate-x-1/2 flex-col overflow-hidden {large
         ? 'top-[60px] max-h-[calc(100%-90px)] w-[760px]'
         : wide
           ? 'top-[60px] max-h-[calc(100%-90px)] w-[620px]'
-          : 'top-[120px] max-h-[calc(100%-150px)] w-[460px]'} max-w-[calc(100%-32px)] rounded-ui border border-line bg-panel px-2.5 outline-none"
+          : 'top-[120px] max-h-[calc(100%-150px)] w-[460px]'} max-w-[calc(100%-32px)] rounded-ui border border-line bg-panel outline-none"
     >
-      <div class="sticky top-0 z-10 -mx-2.5 mb-2 flex bg-raised">
+      <div class="flex shrink-0 bg-raised">
         <Dialog.Title
           class="m-0 flex min-w-0 flex-1 gap-2 px-2 py-[3px] font-semibold text-normal {Icon ? 'items-center' : 'items-baseline'}"
         >
@@ -128,9 +131,15 @@ function focusFirst(event: Event): void {
           <icons.x size={15} />
         </button>
       </div>
-      <div class="text-soft {bottom ? '' : 'pb-2.5'}">{@render children()}</div>
+      <div
+        bind:this={body}
+        tabindex="-1"
+        class="min-h-0 overflow-auto px-2.5 pt-2 text-soft outline-none {bottom ? 'pb-1' : 'pb-2.5'}"
+      >
+        {@render children()}
+      </div>
       {#if bottom}
-        <div class="sticky bottom-0 z-10 -mx-2.5 flex justify-end gap-1.5 bg-panel p-2.5">
+        <div class="flex shrink-0 justify-end gap-1.5 px-2.5 pt-1.5 pb-2.5">
           {@render status?.()}
           {@render actions?.()}
           {#if leaves !== undefined}

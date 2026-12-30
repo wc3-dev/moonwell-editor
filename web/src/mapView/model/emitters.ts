@@ -8,7 +8,7 @@ import { rowOf } from "../matrix.ts";
 import { type Animation, type Loop, momentIn } from "./animation.ts";
 import { blends, type LayerTexture, type ParsedTexture, textureAt } from "./layers.ts";
 import { type ModelNode, type Nodes, type Pose, posesAt } from "./nodes.ts";
-import { changes, globalOf, isTrack, type Moment, numberAt } from "./tracks.ts";
+import { changes, globalOf, isTrack, type Moment, mostOf, numberAt } from "./tracks.ts";
 
 /** What only an emitter has that stands for an effect of Reforged and Definitive Edition (effects.ts). */
 export type EffectLook = {
@@ -128,6 +128,17 @@ function isEven({ EmissionRate, Visibility, Squirt }: ParsedEmitter, start: Mome
 }
 
 /**
+ * How long a loop can be, in milliseconds, for emitters to have as many particles in it as they are to give: those that do not always
+ * give as many have all of a loop's in one round.
+ */
+export function longestFor(emitters: readonly ParsedEmitter[], start: Moment): number {
+  const rates = emitters
+    .filter((emitter) => !isEven(emitter, start))
+    .map(({ EmissionRate }) => mostOf(EmissionRate, start, 0) * given);
+  return (mostBirths * 1000) / Math.max(...rates, 0);
+}
+
+/**
  * When an emitter gives off its particles, in seconds, and how long it takes until it does so again: evenly for one that
  * always gives as many, else as its rate has it over the loop, or in bursts at its rate's keys. `period` is how long the view
  * takes to play the loop.
@@ -205,7 +216,9 @@ function flow(emitter: ParsedEmitter, loop: Loop, period: number): number[] {
 // sequence that they are in.
 function bursts(emitter: ParsedEmitter, loop: Loop, period: number): number[] {
   const { EmissionRate, Visibility } = emitter;
-  const global = loop.globals[globalOf(EmissionRate) ?? -1];
+  const by = globalOf(EmissionRate) ?? -1;
+  const global = loop.globals[by];
+  const pace = loop.paces?.[by] ?? 1;
   const [from, length] = global === undefined ? [loop.from, loop.to - loop.from] : [0, global];
   // One without keys gives as many as each round starts.
   const keys = isTrack(EmissionRate)
@@ -214,10 +227,10 @@ function bursts(emitter: ParsedEmitter, loop: Loop, period: number): number[] {
   const inRound = keys.filter(
     ({ at }, index) => (at === 0 || (at > 0 && at < length)) && keys[index + 1]?.at !== at,
   );
-  const rounds = length > 0 ? Math.max(Math.ceil(loop.length / length), 1) : 1;
+  const rounds = length > 0 ? Math.max(Math.ceil((loop.length * pace) / length - 1e-6), 1) : 1;
   return Array.from({ length: rounds }, (_, round) => round * length).flatMap((start) =>
     inRound.flatMap(({ at, count }) => {
-      const time = start + at;
+      const time = (start + at) / pace;
       if (time > 0 && time >= loop.length) return [];
       if (numberAt(Visibility, momentIn(loop, time), 1) <= 0) return [];
       const many = Math.min(Math.max(Math.round(count), 0), mostBirths);

@@ -17,6 +17,12 @@ About 200 fixes since 0.3.1. The ones you are most likely to notice:
 ### Changed
 
 - Turning the view to the side with `Alt` and a drag, or with `4` and `6` on the number pad, goes the other way round, as in Blender.
+- With the right button held the camera flies up with `Space` and down with `C`, no longer with `E` and `Q`.
+- Hotkeys work while the right button is held, such as those of the tools. Only the keys that fly the camera are the flight's.
+- Select and Move have a button each in the Terrain Editor's toolbar again. `Q` still goes from one to the other.
+- Units that walk or hover are not placed in deep water or moved there, as in World Editor. Ships, trees and the like still are.
+- Buildings have no facing to set and are not turned, as in World Editor. Only an ancient that was placed uprooted is.
+- With a type in hand to place, a click on something that is there does not choose it: the type still shows, red where it has no room.
 - A look through a camera leans with the camera's roll, as in World Editor.
 - Water is refused on ground that is too low to show it.
 - A save as an archive or a folder says what the map would lose by it.
@@ -39,6 +45,7 @@ About 200 fixes since 0.3.1. The ones you are most likely to notice:
 - Shadows are drawn for all of a map and from high up, and regions, the grid and other marks show over water.
 - Foam follows a shore that was changed.
 - Particles, fades and stepped animations of models play as their files have them.
+- Animations no longer jump back now and then where a model's parts go round at speeds of their own, as the Arcane Sanctum's rings do.
 - A click picks what is in front, also through see-through parts.
 - Regions and cameras stay on the map, and a slip of the mouse in a click moves nothing.
 - Animations and waves stay smooth when the editor is open for days.
@@ -72,6 +79,7 @@ About 200 fixes since 0.3.1. The ones you are most likely to notice:
 - Text and buttons can be read in every theme that comes with the editor, and the terminal's cursor can be seen.
 - `Ctrl+Z` in a box takes back what was typed there first, and then goes on with the changes of the map.
 - Arrow keys and `Tab` stay in the toolbar, grid or dialog that they are used in.
+- The scroll bar of Preferences and other dialogs starts under the title bar and no longer runs beside it.
 
 ## 0.3.1 (2026-12-29)
 

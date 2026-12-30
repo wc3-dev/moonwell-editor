@@ -68,6 +68,10 @@ export const isOn = (
   { x, y }: { x: number; y: number },
 ): boolean => x >= left && x <= right && y >= bottom && y <= top;
 
+/** Whether a thing stands one way whatever turns it there: a building, an item or a start location. */
+export const staysUnturned = (thing: PlacedThing): boolean =>
+  thing.limits?.turns === "never" && !isDoodad(thing);
+
 /** Which way a thing faces that is asked to face a way, in radians. */
 export function faced({ facing, limits }: PlacedThing, asked: number): number {
   if (limits?.turns === "never") return facing;

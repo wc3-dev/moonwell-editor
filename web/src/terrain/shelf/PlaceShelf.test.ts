@@ -2,6 +2,7 @@
 import { cleanup, fireEvent } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
+import { answered } from "../../bridge/testing.ts";
 import { entryOf } from "../../lists/testing.ts";
 import { footman } from "../../mapView/testing.ts";
 import { areas, type Desk, openTerrain, showAreas } from "../desk.svelte.testing.ts";
@@ -59,4 +60,28 @@ it("shows the type to place more of, whatever the types are filtered by", async 
   flushSync();
   expect(units).toHaveProperty("value", "kni");
   expect(areas.shelf().queryByRole("option", { name: "Footman" })).toBeNull();
+});
+
+it("has no facing to set for a type that faces one way, as a building does", async () => {
+  let fixedFacing = 270;
+  desk = await openTerrain({
+    answers: {
+      "terrain.placeType": () =>
+        answered({
+          ...{ name: "Farm", leastScale: 1, mostScale: 1, cellsX: 4, cellsY: 4, fixedFacing },
+          samples: [footman({ number: 0 })],
+        }),
+    },
+  });
+  showAreas(desk);
+  desk.editor.use("place");
+  const pick = async (typeId: string) => {
+    desk.editor.tools.placing = { kind: "unit", typeId, owner: 0 };
+    await vi.waitFor(() => expect(desk.editor.offers.placeType).not.toBeNull());
+    flushSync();
+    return areas.shelf().queryByRole("textbox", { name: "Facing" }) !== null;
+  };
+  expect(await pick("hhou")).toBe(false);
+  fixedFacing = -1;
+  expect(await pick("hfoo")).toBe(true);
 });
