@@ -90,22 +90,46 @@ public sealed class ErrorLogTests : IDisposable
     }
 
     [Fact]
-    public async Task It_waits_for_another_that_has_the_file_and_gives_up_without_a_word()
+    public void It_waits_for_another_that_has_the_file_and_gives_up_without_a_word()
     {
-        _log.Write("page", "First");
-        var path = Path.Combine(_folder, ErrorLog.FileName);
-        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        FileStream? held = null;
+        var waits = 0;
+        var letsGo = false;
+        var log = new ErrorLog(_folder, "Moonwell Editor")
         {
-            _log.Write("page", "Lost");
-        }
+            Wait = () =>
+            {
+                waits++;
+                if (letsGo)
+                {
+                    held?.Dispose();
+                }
+            },
+        };
+        log.Write("page", "First");
+        Assert.Equal(0, waits);
 
-        var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
-        var second = Task.Run(() => _log.Write("page", "Second"));
-        await Task.Delay(30);
-        await held.DisposeAsync();
-        await second;
+        held = new FileStream(Path.Combine(_folder, ErrorLog.FileName), FileMode.Open, FileAccess.Read, FileShare.None);
+        log.Write("page", "Lost");
+        Assert.Equal(ErrorLog.Tries, waits);
+
+        letsGo = true;
+        log.Write("page", "Second");
+        Assert.Equal(ErrorLog.Tries + 1, waits);
         Assert.DoesNotContain("Lost", Written);
         Assert.Contains("Second", Written);
+    }
+
+    [Fact]
+    public void It_waits_a_while_between_its_tries()
+    {
+        _log.Write("page", "First");
+        using var held = new FileStream(Path.Combine(_folder, ErrorLog.FileName), FileMode.Open, FileAccess.Read, FileShare.None);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        _log.Write("page", "Lost");
+
+        // Each wait can take longer on a busy computer, and never less.
+        Assert.True(clock.ElapsedMilliseconds > 50, $"{clock.ElapsedMilliseconds} ms");
     }
 
     [Fact]
