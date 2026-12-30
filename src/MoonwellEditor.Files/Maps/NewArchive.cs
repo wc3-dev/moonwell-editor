@@ -88,7 +88,7 @@ internal sealed class NewArchive(string path, ArchiveChanges changes)
             }
         }
 
-        foreach (var name in changes.Removed.Where(MissingFiles.HasHash))
+        foreach (var name in changes.Removed.Where(MissingFiles.CanArchiveHold))
         {
             builder.RemoveFile(name);
         }

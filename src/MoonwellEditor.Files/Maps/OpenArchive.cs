@@ -46,13 +46,14 @@ internal sealed class OpenArchive : IDisposable
     /// <exception cref="InvalidDataException">War3Net cannot read the file; the message names it.</exception>
     public static byte[]? ReadFile(MpqArchive archive, Stream stored, string name)
     {
-        if (!MissingFiles.HasHash(name))
+        if (!MissingFiles.CanArchiveHold(name))
         {
             return null;
         }
 
         try
         {
+            archive.MoveMisplacedFiles([name]);
             var entry = archive.GetMpqEntries(name, MpqLocale.Neutral, orderByBlockIndex: false).LastOrDefault()
                 ?? archive.GetMpqEntries(name).FirstOrDefault();
             if (entry == null)
@@ -121,7 +122,7 @@ internal sealed class OpenArchive : IDisposable
     /// </summary>
     public MpqFileFlags? FlagsOf(string name)
     {
-        var slot = MissingFiles.HasHash(name) ? SlotOf(name, MpqLocale.Neutral) : -1;
+        var slot = MissingFiles.CanArchiveHold(name) ? SlotOf(name, MpqLocale.Neutral) : -1;
         return slot < 0 ? null : FlagsOf(Mpq[(int)Mpq.GetHashTable()[slot].BlockIndex]);
     }
 
@@ -266,14 +267,18 @@ internal sealed class OpenArchive : IDisposable
 
     // Tells War3Net the names of the files: those that the archive's (listfile) has, the ones every map can have, and the map's list of
     // imports. War3Net can read the (listfile) itself, but opens no archive then in which that is damaged or has a name with no hash.
-    // World Editor writes some names in it with forward slashes, and a name's hash is that with backslashes.
+    // World Editor writes some names in it with forward slashes, and a name's hash is that with backslashes. It writes a file whose name is
+    // not ASCII under another hash than the one that it looks for, so it does not find that again. Such a file is put right as the archive
+    // is read, and with the next save.
     private void AddNames()
     {
         using var list = new StreamReader(new MemoryStream(TryRead("(listfile)") ?? []), Encoding.UTF8);
-        var listed = list.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Where(MissingFiles.HasHash).ToList();
+        var listed = list.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Where(MissingFiles.CanArchiveHold).ToList();
+        List<string> imported = [.. ImportList.Paths(TryRead(ImportList.FileName)).Where(MissingFiles.CanArchiveHold)];
+        Mpq.MoveMisplacedFiles(listed.Concat(imported));
         Mpq.AddFileNames(listed);
         Mpq.AddFileNames(MapArchive.KnownNames);
-        Mpq.AddFileNames(ImportList.Paths(TryRead(ImportList.FileName)).Where(MissingFiles.HasHash));
+        Mpq.AddFileNames(imported);
         Mpq.AddFileNames(listed.SelectMany(line => line.Split(';')).Where(name => name.Contains('/')).Select(name => name.Replace('/', '\\')));
     }
 

@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace MoonwellEditor.Files.Tests;
 
 /// <summary>
@@ -19,21 +21,26 @@ internal static class StormHashTable
 
     /// <summary>
     /// The MPQ format's hash of a file name or key: type 0 gives the name's home slot, 0x100 and 0x200 the two hashes
-    /// a slot keeps of the name, 0x300 a table's key. Letter case is ignored, as War3Net ignores it.
+    /// a slot keeps of the name, 0x300 a table's key. It goes by the bytes in UTF-8, with small ASCII letters as capitals and no others.
     /// </summary>
-    public static uint Hash(string text, uint type)
+    public static uint Hash(string text, uint type) => Hash(Encoding.UTF8.GetBytes(text).Select(each => (int)Capital(each)), type);
+
+    /// <summary>The hash that World Editor (3.0.1) writes for a name, and does not find again when that is not ASCII: it takes the bytes as signed.</summary>
+    public static uint HashOfWorldEditor(string text, uint type) => Hash(Encoding.UTF8.GetBytes(text).Select(each => (int)(sbyte)Capital(each)), type);
+
+    /// <summary>The hash of War3Net 6.0.3: of the letters, all of them capitals.</summary>
+    public static uint HashOfLetters(string text, uint type) => Hash(text.ToUpperInvariant().Select(letter => (int)letter), type);
+
+    private static byte Capital(byte letter) => letter is >= (byte)'a' and <= (byte)'z' ? (byte)(letter - 0x20) : letter;
+
+    private static uint Hash(IEnumerable<int> values, uint type)
     {
         uint seed1 = 0x7FED7FED;
         uint seed2 = 0xEEEEEEEE;
-        foreach (var letter in text.ToUpperInvariant())
+        foreach (var value in values)
         {
-            if (letter >= 0x200)
-            {
-                throw new ArgumentException($"\"{text}\" has a letter an MPQ file name cannot hash.", nameof(text));
-            }
-
-            seed1 = CryptTable[type + letter] ^ (seed1 + seed2);
-            seed2 = letter + seed1 + seed2 + (seed2 << 5) + 3;
+            seed1 = CryptTable[type + value] ^ (seed1 + seed2);
+            seed2 = (uint)value + seed1 + seed2 + (seed2 << 5) + 3;
         }
 
         return seed1;

@@ -191,9 +191,14 @@ open, so a page reads its part again when the version is another one than it has
 **A map that is saved as another one** (`map.saveAs`) is copied with what a save would write (`MapCopy.Write`), as an archive or a
 folder, whichever it was. The copy is then opened in its place, so its undo history begins anew. The files of the map it was stay as
 they were. An archive with files of no known name, or with one file for several languages, can only be another archive: a folder has
-nothing to call them. A folder that becomes an archive goes without the files that the game would not find there, and the note says which:
-it hashes a name's bytes and War3Net the letters, so only names in ASCII are the same for both (`MissingFiles.CanArchiveHold`). All others
-are in its list of imports then (`SaveFiles.Packs`).
+nothing to call them. A folder that becomes an archive goes without a file whose name has half a letter in it, as Windows allows, and the
+note says which (`MissingFiles.CanArchiveHold`). All others are in its list of imports then (`SaveFiles.Packs`).
+
+**A name in an archive is a hash of its bytes in UTF-8,** with the small ASCII letters as capitals and no others: so World Editor looks files
+up. But it writes them under another hash, which differs for a name that is not ASCII, and then has lost the file at its next save
+(3.0.1, 2026-12-30). War3Net did the same until 6.0.3-moonwell.4, by a third one. An archive with such files is read as if they were in their
+places, and the next save puts them there (`OpenArchive.AddNames`).
+
 A map from before World Editor 1.32 does not say its data version: an archive has it by its extension. So a copy of a Reign of Chaos map gets
 `.w3m` where the user names no extension, as does the copy that is played (`MapOptions.ExtensionOf`), and the note says when it has another version.
 

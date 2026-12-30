@@ -699,7 +699,7 @@ public sealed class MapArchiveTests : IDisposable
     [Fact]
     public void A_name_that_no_file_of_an_archive_can_have_is_of_a_file_it_has_not()
     {
-        const string hero = @"war3mapImported\英雄.mdx";
+        const string hero = "war3mapImported\\\ud800.mdx"; // Half a letter.
         var map = MapArchive.Open(Copy(Sample, "Sample.w3x"));
 
         Assert.Null(map.Read(hero));
@@ -710,15 +710,38 @@ public sealed class MapArchiveTests : IDisposable
         Assert.Equal([1], map.Read("a.txt"));
     }
 
-    // World Editor or a file manager can put any name into a folder. War3Net packs some that the game then does not find.
     [Theory]
     [InlineData("F\u00e4rg.blp")]
     [InlineData("F\u00c4RG.blp")]
     [InlineData("F\u0151rg.blp")]
     [InlineData("10\u00b5s.wav")]
-    [InlineData("\u0180.txt")]
-    public void A_folder_is_packed_without_the_files_that_the_game_would_not_find(string name)
+    [InlineData("\u82f1\u96c4.mdx")]
+    [InlineData("\U0001f600.txt")]
+    public void A_folder_is_packed_with_files_by_any_name_where_the_game_looks_for_them(string name)
     {
+        var folder = Path.Combine(_folder, "Folder");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "war3map.w3i"), [1]);
+        File.WriteAllBytes(Path.Combine(folder, name), [3]);
+        var copy = Path.Combine(_folder, "Copy.w3x");
+
+        Assert.Equal("", MapCopy.Write(MapFolder.Open(folder), [], new MapPlace(copy, Folder: false)));
+
+        var map = MapArchive.Open(copy);
+        Assert.Equal(new HashSet<string> { name, "war3map.w3i" }, map.Names.Except(Specials).ToHashSet());
+        Assert.Equal([3], map.Read(name));
+        Assert.True(GameFinds(copy, name));
+        map.Write([(name, [4])]);
+        Assert.Equal([4], MapArchive.Open(copy).Read(name));
+        Assert.True(GameFinds(copy, name));
+    }
+
+    // World Editor or a file manager can put any name into a folder, also one with half a letter.
+    [Fact]
+    public void A_folder_is_packed_without_the_files_that_the_game_would_not_find()
+    {
+        const string name = "\ud800.txt";
+
         var folder = Path.Combine(_folder, "Folder");
         Directory.CreateDirectory(folder);
         File.WriteAllBytes(Path.Combine(folder, "war3map.w3i"), [1]);
@@ -735,24 +758,45 @@ public sealed class MapArchiveTests : IDisposable
         Assert.Equal(0, map.Unnamed);
     }
 
-    // Such as one that an earlier version packed.
-    [Fact]
-    public void A_file_that_the_game_does_not_find_can_still_be_read()
+    // World Editor writes a name that is not ASCII so that nothing finds the file again, and so did an earlier version of the editor.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_file_that_was_packed_where_the_game_does_not_look_is_read_and_put_right(bool byWorldEditor)
     {
         const string name = "F\u00e4rg.blp";
-        var map = MapArchive.Open(Made("Map.w3x", new MpqArchiveCreateOptions(), MpqFile.New(new MemoryStream([1, 2]), name)));
+        var path = Made("Map.w3x", new MpqArchiveCreateOptions(), MpqFile.New(new MemoryStream([1, 2]), name), MpqFile.New(new MemoryStream([5]), "a.txt"));
+        ChangeHashTable(path, table =>
+        {
+            Func<string, uint, uint> hash = byWorldEditor ? StormHashTable.HashOfWorldEditor : StormHashTable.HashOfLetters;
+            var slot = Array.FindIndex(table, each => each.Name1 == StormHashTable.Hash(name, 0x100) && each.Name2 == StormHashTable.Hash(name, 0x200));
+            var other = Array.FindIndex(table, each => each.IsEmpty);
+            (table[other], table[slot]) = (table[slot] with { Name1 = hash(name, 0x100), Name2 = hash(name, 0x200) }, table[other]);
+        });
+        Assert.False(GameFinds(path, name));
+
+        var map = MapArchive.Open(path);
+
+        Assert.Equal(0, map.Unnamed);
+        Assert.True(map.Has(name));
         Assert.Equal([1, 2], map.Read(name));
-
+        Assert.Equal([1, 2], map.ReadImport(name));
         MapCopy.Write(map, [], new MapPlace(Path.Combine(_folder, "Folder"), Folder: true));
-
         Assert.Equal([1, 2], File.ReadAllBytes(Path.Combine(_folder, "Folder", name)));
+
+        map.Write([("a.txt", [6])]);
+
+        Assert.True(GameFinds(path, name));
+        Assert.Equal([1, 2], MapArchive.Open(path).Read(name));
+        Assert.Equal(["F\u00e4rg.blp", "a.txt"], MapArchive.Open(path).Names.Except(Specials).Order(StringComparer.Ordinal));
     }
 
     [Theory]
     [InlineData("Sound\\10\u00b5s.wav")]
     [InlineData("\u0180.txt")]
     [InlineData("\u019a.txt")]
-    public void A_name_that_War3Net_has_no_hash_for_keeps_no_archive_from_opening(string name)
+    [InlineData("\ud800.txt")]
+    public void A_listed_name_that_no_file_has_keeps_no_archive_from_opening(string name)
     {
         var list = MpqFile.New(new MemoryStream(System.Text.Encoding.UTF8.GetBytes($"war3map.w3i\r\n{name}\r\nmine.txt\r\n")), "(listfile)");
         var path = Made(

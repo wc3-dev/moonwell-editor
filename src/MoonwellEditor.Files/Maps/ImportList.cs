@@ -40,7 +40,10 @@ public static class ImportList
     /// <summary>The list without some files and with others; null when that is what it is or it cannot be written.</summary>
     /// <param name="list">The map's list; null when it has none.</param>
     /// <param name="without">The paths of the files that go.</param>
-    /// <param name="with">The paths of the files that are in it then. One that is there already keeps its place.</param>
+    /// <param name="with">
+    /// The paths of the files that are in it then. One that is there already keeps its place, and one that no archive can have is left out,
+    /// as the list cannot be written with it.
+    /// </param>
     public static byte[]? Changed(byte[]? list, IReadOnlyCollection<string> without, IReadOnlyCollection<string> with) =>
         Changed(list, without, with, Imported);
 
@@ -56,7 +59,7 @@ public static class ImportList
         var gone = without.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var changed = files.Files.RemoveAll(file => gone.Contains(PathOf(file))) > 0;
         var there = files.Files.Select(PathOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var path in with.Where(there.Add))
+        foreach (var path in with.Where(MissingFiles.CanArchiveHold).Where(there.Add))
         {
             files.Files.Add(new ImportedFile { Flags = flags, FullPath = path });
             changed = true;

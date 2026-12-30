@@ -227,12 +227,15 @@ public sealed class PlaySubjectTests : IDisposable
     [Fact]
     public async Task A_folder_is_played_without_the_files_that_no_archive_can_have()
     {
-        const string note = "Заметки.txt";
         using var files = TempMap.Of("we-3.0");
-        File.WriteAllText(Path.Combine(files.Folder, note), "x");
+        File.WriteAllText(Path.Combine(files.Folder, "Half\ud800.txt"), "x");
+        File.WriteAllText(Path.Combine(files.Folder, "Заметки.txt"), "x");
         _maps.Open(files.Map, false);
 
-        Assert.Contains(note, (await Start()).GetProperty("note").GetString());
+        var note = (await Start()).GetProperty("note").GetString();
+
+        Assert.Contains("Half", note);
+        Assert.DoesNotContain("Заметки", note);
         Assert.Single(_warcraft.Started);
     }
 
