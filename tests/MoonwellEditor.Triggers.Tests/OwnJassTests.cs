@@ -50,6 +50,26 @@ public sealed class OwnJassTests
         Assert.Contains("    call InitTrig_Untitled_Trigger_001(  )", Code().Functions);
     }
 
+    // World Editor writes the map's own script as a format, and the custom scripts as they are (seen in 3.0.1).
+    [Theory]
+    [InlineData(ScriptLanguage.Jass)]
+    [InlineData(ScriptLanguage.Lua)]
+    public void Two_percent_signs_in_the_maps_own_script_give_one(ScriptLanguage language)
+    {
+        const string text = "// 100%% done, 50% left";
+        _document.Edit(edits =>
+        {
+            edits.SetHeader(null, text);
+            edits.SetCode(edits.Add(TriggerItemKind.Script, 0), text);
+        });
+
+        var code = Code(language);
+
+        Assert.Equal("// 100% done, 50% left", code.Header[0]);
+        Assert.Equal(text, code.Scripts.Single().Lines[0]);
+        Assert.Equal(text, _document.HeaderCode);
+    }
+
     // World Editor's Lua has an empty one for every trigger that is text.
     [Fact]
     public void In_lua_every_trigger_is_started()

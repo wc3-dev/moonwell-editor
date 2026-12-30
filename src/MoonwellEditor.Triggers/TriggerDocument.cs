@@ -247,11 +247,13 @@ public sealed class TriggerDocument
         return kept with { Code = code.Hash(), Functions = functions };
     }
 
-    // What the user wrote of some states, also in what is switched off.
+    // What the user wrote of some states, also in what is switched off. The map's own script is there as typed too, as some
+    // scripts have it like that.
     private static KnownCode Own(IReadOnlyList<TriggerState> states) => new(
         [
             .. from state in states
-               from text in state.WithCode.Select(trigger => state.CodeOf(trigger.Id)).Prepend(ScriptText.Shown(state.HeaderCode))
+               from text in state.WithCode.Select(trigger => state.CodeOf(trigger.Id))
+                   .Prepend(ScriptText.Shown(state.HeaderCode)).Prepend(ScriptText.Written(ScriptText.Shown(state.HeaderCode)))
                    .Concat(state.Live.OfType<TriggerDefinition>().SelectMany(trigger => Functions.AllCode(trigger.Functions)))
                where text.Length > 0
                select text,
