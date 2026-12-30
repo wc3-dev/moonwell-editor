@@ -1,0 +1,143 @@
+<script lang="ts">
+/** The toolbar of the files' page: what brings files in, and which of them show. */
+import type { ImportKind, ImportMode } from "../bridge/index.ts";
+import {
+  FilterBox,
+  IconButton,
+  icons,
+  nameWithKey,
+  type Option,
+  Select,
+  type Shell,
+  ToolbarButton,
+  t,
+} from "../controls/index.ts";
+import type { FilesEditor } from "./editor.svelte.ts";
+import { kindNames, languageName, modeNames } from "./table.ts";
+
+let { editor, shell }: { editor: FilesEditor; shell: Pick<Shell, "keyOf"> } = $props();
+
+/** The choice that leaves none out. */
+const every = "*";
+
+const actions = $derived([
+  {
+    id: "importFiles",
+    name: t("imports.importFiles"),
+    icon: icons.fileInput,
+    off: editor.table.problem !== "",
+    run: editor.importing.files,
+  },
+  {
+    id: "importFolder",
+    name: t("imports.importFolder"),
+    icon: icons.folderInput,
+    off: editor.table.problem !== "",
+    run: editor.importing.folder,
+  },
+]);
+
+/**
+ * The choices of a filter: only what the map's files have, and what is chosen. None when that is all the same. `none` is what a file
+ * has that is for all: it comes before the others, under a name that tells it from the choice of every file.
+ */
+function choices<Value extends string>(
+  all: string,
+  has: Iterable<Value>,
+  chosen: Value | null,
+  name: (value: Value) => string,
+  none?: Option,
+): Option[] {
+  const values = new Set(has);
+  if (chosen !== null) values.add(chosen);
+  if (values.size < 2 && chosen === null) return [];
+  const others = [...values].filter((value) => value !== none?.value);
+  return [
+    { value: every, label: all },
+    ...(none && others.length < values.size ? [none] : []),
+    ...others
+      .map((value) => ({ value, label: name(value) }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+  ];
+}
+
+const files = $derived(editor.table.files ?? []);
+const kinds = $derived(
+  choices(
+    t("imports.everyKind"),
+    files.map(({ kind }) => kind),
+    editor.table.kind,
+    (kind) => kindNames[kind],
+  ),
+);
+const shownModes = $derived(
+  choices(
+    t("imports.everyMode"),
+    files.map(({ mode }) => mode),
+    editor.table.mode,
+    (mode) => modeNames[mode],
+    { value: "any", label: t("imports.mode.none") },
+  ),
+);
+const locales = $derived(
+  choices(
+    t("imports.everyLocale"),
+    files.map(({ locale }) => locale),
+    editor.table.locale,
+    languageName,
+    { value: "", label: t("imports.locale.none") },
+  ),
+);
+</script>
+
+<div class="flex shrink-0 gap-0.5" role="group" aria-label={t("imports.actions")}>
+  {#each actions as { id, name, icon, off, run } (id)}
+    <ToolbarButton
+      {name}
+      {icon}
+      named="@[480px]:inline"
+      title={nameWithKey(shell, name, id)}
+      disabled={off}
+      onclick={run}
+    />
+  {/each}
+</div>
+<div class="ml-auto flex min-w-0 max-w-[620px] flex-1 items-center gap-1">
+  <FilterBox
+    class="min-w-16 flex-1 px-2"
+    label={t("imports.filterPlaceholder")}
+    name={t("imports.filter")}
+    bind:box={editor.table.filterBox}
+    bind:text={editor.table.filter}
+  />
+  {#if kinds.length > 0}
+    <Select
+      label={t("imports.column.kind")}
+      options={kinds}
+      value={editor.table.kind ?? every}
+      snug
+      onpick={(kind) => (editor.table.kind = kind === every ? null : (kind as ImportKind))}
+    />
+  {/if}
+  {#if shownModes.length > 0}
+    <Select
+      label={t("imports.column.mode")}
+      options={shownModes}
+      value={editor.table.mode ?? every}
+      snug
+      onpick={(mode) => (editor.table.mode = mode === every ? null : (mode as ImportMode))}
+    />
+  {/if}
+  {#if locales.length > 0}
+    <Select
+      label={t("imports.column.locale")}
+      options={locales}
+      value={editor.table.locale ?? every}
+      snug
+      onpick={(locale) => (editor.table.locale = locale === every ? null : locale)}
+    />
+  {/if}
+  {#if editor.table.narrowed}
+    <IconButton name={t("fields.clearFilters")} icon={icons.x} onclick={editor.table.clearFilters} />
+  {/if}
+</div>

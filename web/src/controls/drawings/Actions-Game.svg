@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true" color="var(--kind-destructable)" fill="none" stroke="currentColor" stroke-width="1.333" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="currentColor" stroke="none" fill-rule="evenodd" d="M3 5c.2-2.3 2.3-4 5-4s4.8 1.7 5 4l2.6-1.2L14 8.5l-1 .7c0 3.8-2 5.8-5 5.8s-5-2-5-5.8l-1-.7L.4 3.8zM4.7 6v1.6L7 8.4V7zM11.3 6L9 7v1.4l2.3-.8zM5 9.5v2.7h6V9.5h-1v1.7H6V9.5z"/>
+</svg>

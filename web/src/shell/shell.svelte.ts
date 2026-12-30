@@ -1,0 +1,419 @@
+import { untrack } from "svelte";
+import { errorText, onLost } from "../bridge/index.ts";
+import type {
+  AreaName,
+  Command,
+  Console,
+  Fact,
+  MenuItem,
+  MenuName,
+  Notice,
+  Page,
+  Place,
+  Shell,
+  Subject,
+} from "../controls/index.ts";
+import { nameWithKey, sendTyped, t } from "../controls/index.ts";
+import { hotkeyIds, settings } from "../settings/index.ts";
+import { Areas } from "./areas.svelte.ts";
+import { foldCommands, folds, ownCommands } from "./commands.ts";
+import { Frame } from "./frame.svelte.ts";
+import { GameData } from "./gameData.svelte.ts";
+import { History } from "./history.svelte.ts";
+import { keysOf } from "./hotkeys.ts";
+import { keysOfPress, shownKey } from "./keys.ts";
+import { mapFacts } from "./mapFacts.ts";
+import { placeOf } from "./names.ts";
+import { isSamePath, Recent } from "./recent.svelte.ts";
+import { Session } from "./session.svelte.ts";
+
+/** The shell's own dialogs. */
+export type Shown = "settings" | "hotkeys" | "about" | "alpha" | "palette" | "newMap";
+
+/**
+ * Everything around the subjects' pages: the window, the open map, the game's data, the commands and their keys, and the
+ * messages in the status bar. The subjects plug into it (`Subject`), and it knows none of them by name.
+ */
+export class EditorShell implements Shell {
+  readonly game = new GameData((folder, error) =>
+    this.say(t("notice.gameFailed", { folder, error }), { warn: true }),
+  );
+  readonly history = new History();
+  readonly session: Session;
+  readonly frame: Frame;
+  readonly subjects: Subject[];
+  readonly console: Console | null;
+  readonly recent = new Recent();
+  readonly areas = new Areas(() => this.page?.id ?? "");
+  /** The subject whose page shows. */
+  current = $state.raw<Subject | undefined>();
+  /** The dialog that is open; the notice the editor opens with, until the settings turn it off. */
+  dialog = $state.raw<Shown | null>(settings.alphaNotice ? "alpha" : null);
+  notice = $state.raw<({ text: string } & Notice) | null>(null);
+  /** Why the page cannot talk to the core; "" when it can. */
+  problem = $state("");
+  /** The commands that count on every page. */
+  readonly commands: Command[];
+  readonly #ofPages: ReadonlySet<Command>;
+  // The map the program was started with comes before any the user picks.
+  #started = $state(false);
+  #timer: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * @param subjects Makes the subjects, which are handed the shell.
+   * @param console Makes the console.
+   */
+  constructor(subjects: (shell: Shell) => Subject[], console?: (shell: Shell) => Console) {
+    this.session = new Session(
+      this.say,
+      (another) => {
+        if (another) {
+          this.history.clear();
+          if (this.current) this.#arrive(this.current);
+        }
+        this.recent.opened(this.map?.info);
+      },
+      this.beforeSave,
+    );
+    this.frame = new Frame(this.session.mayClose);
+    this.subjects = subjects(this);
+    this.current = this.subjects[0];
+    this.console = console?.(this) ?? null;
+    this.#ofPages = new Set(
+      this.subjects.flatMap(({ commands, everywhere = [] }) => [...commands, ...everywhere]),
+    );
+    this.commands = [
+      ...ownCommands(this),
+      ...this.subjects.flatMap(({ everywhere }) => everywhere ?? []),
+      ...this.subjects.map(this.#showing),
+      ...foldCommands(this),
+      ...(this.console?.commands ?? []),
+    ];
+    onLost(() => {
+      this.problem = t("error.lost");
+    });
+    // What a page shows can be there only once the core has answered.
+    $effect.root(() => {
+      $effect(() => {
+        const place = this.history.isBare ? this.page?.place?.() : null;
+        if (place) untrack(() => this.history.settle(place));
+      });
+    });
+  }
+
+  #showing = (subject: Subject): Command => ({
+    id: subject.page.id,
+    name: t("command.showPage", { page: subject.page.name }),
+    keys: subject.page.keys ?? [],
+    menu: "view.1",
+    ready: () => this.page !== null && this.current !== subject,
+    run: () => this.#go(subject),
+  });
+
+  /**
+   * Shows a subject's page, to which back goes from the next one.
+   * @param passing Whether the user is on the way to something on it, which will be the place.
+   */
+  #go(subject: Subject | undefined, passing = false): void {
+    if (!subject || subject === this.current) return;
+    sendTyped();
+    this.#arrive(subject, passing);
+    this.current = subject;
+  }
+
+  /** What a page shows is a place that the user is at now; the page itself where that is nothing in particular. */
+  #arrive(subject: Subject, passing = false): void {
+    if (!this.map) return;
+    const { page } = subject;
+    const shown = page.place?.();
+    const place = shown ?? {
+      key: page.id,
+      name: () => page.name,
+      note: "",
+      show: () => {},
+    };
+    const standing = passing ? "passing" : shown ? undefined : "bare";
+    this.history.visit({ place, subject, ...(standing && { standing }) });
+  }
+
+  get map() {
+    return this.session.map;
+  }
+
+  get opening(): boolean {
+    return this.session.opening;
+  }
+
+  /** The page that shows; null while no map is open, or the game's data is not there to show it with. */
+  get page(): Page | null {
+    const hasGame = this.game.view !== "missing" && this.game.view !== "failed";
+    return (this.map && hasGame && this.current?.page) || null;
+  }
+
+  get problems(): readonly string[] {
+    return this.map?.info.problems ?? [];
+  }
+
+  get warnings(): readonly string[] {
+    return this.session.warnings;
+  }
+
+  /** What of the open map is changed and not saved, as the subjects call it; "" for nothing. */
+  get changed(): string {
+    const { map } = this;
+    const all = this.subjects.map(({ changed }) => (map && changed?.(map.state)) || "");
+    return all.filter(Boolean).join(", ");
+  }
+
+  get facts(): readonly Fact[] {
+    const { map } = this;
+    if (!map) return [];
+    return [...mapFacts(map.info), ...this.subjects.flatMap(({ facts }) => facts?.() ?? [])];
+  }
+
+  /** Whether the user can open a map now. */
+  get canOpen(): boolean {
+    return this.#started && this.game.view === "ready" && !this.session.busy;
+  }
+
+  /** Asks the core where things stand, and opens the map the program was started with. */
+  async start(): Promise<void> {
+    try {
+      await Promise.all([this.frame.start(), this.game.start()]);
+      await this.session.start();
+      if (this.current) this.#arrive(this.current);
+      await this.game.ready;
+      if (!this.map) await this.session.openFirst();
+      this.#started = true;
+    } catch (error) {
+      this.problem = errorText(error);
+    }
+  }
+
+  readonly beforeSave = (): Promise<unknown> =>
+    Promise.all(this.subjects.map(({ beforeSave }) => beforeSave?.()));
+
+  say = (text: string, options: Notice = {}): void => {
+    clearTimeout(this.#timer);
+    this.notice = { text, ...options };
+    this.#timer = setTimeout(() => (this.notice = null), (options.warn ? 10 : 6) * 1000);
+  };
+
+  visit = (place: Place): void => {
+    this.history.visit({ place, subject: this.current });
+  };
+
+  show = (page: string): void => {
+    this.#go(this.subjects.find((subject) => subject.page.id === page) ?? this.current);
+  };
+
+  shows = (page: string): boolean => this.current?.page.id === page;
+
+  /** Shows the page after the one that shows, or the one before for -1. */
+  showNext(by: 1 | -1): void {
+    const all = this.subjects;
+    const at = this.current ? all.indexOf(this.current) : -1;
+    this.#go(all[(at + by + all.length) % all.length] ?? this.current);
+  }
+
+  /** Leaves only the stage of the page that shows and its toolbar, or brings back what was beside it. */
+  readonly showStageOnly = (): void => {
+    const { page } = this;
+    if (!page) return;
+    const areas = Object.values(folds).filter((area) => page[area] !== undefined);
+    // The console is over the shelf.
+    if (this.console?.open) {
+      this.console.close();
+      if (areas.every((area) => this.areas.isFolded(area))) return;
+    }
+    this.areas.foldAll(areas);
+  };
+
+  /** Folds an area away, or brings it back. The shelf comes in the place of the console that is over it. */
+  readonly toggle = (area: AreaName): void => {
+    if (area === "shelf" && this.console?.open) this.unfold(area);
+    else this.areas.toggle(area);
+  };
+
+  readonly unfold = (area: AreaName): void => {
+    if (area === "shelf") this.console?.close();
+    this.areas.unfold(area);
+  };
+
+  get mapBeside(): Shell["mapBeside"] {
+    return this.subjects.find((subject) => subject.mapBeside)?.mapBeside ?? null;
+  }
+
+  get showObject(): Shell["showObject"] {
+    const shows = this.subjects.find((subject) => subject.showObject);
+    if (!shows) return null;
+    return (kind, id) => {
+      this.#go(shows, true);
+      shows.showObject?.(kind, id);
+    };
+  }
+
+  get showSound(): Shell["showSound"] {
+    const shows = this.subjects.find((subject) => subject.showSound);
+    if (!shows) return null;
+    return (number) => {
+      this.#go(shows, true);
+      shows.showSound?.(number);
+    };
+  }
+
+  get usedBy(): Shell["usedBy"] {
+    const has = this.subjects.find((subject) => subject.usedBy);
+    const { usedBy } = has ?? {};
+    if (!usedBy) return null;
+    return {
+      find: usedBy.find,
+      show: (trigger) => {
+        this.#go(has, true);
+        usedBy.show(trigger);
+      },
+    };
+  }
+
+  get importer(): Shell["importer"] {
+    return this.subjects.find((subject) => subject.importer)?.importer ?? null;
+  }
+
+  /** Goes a number of steps forward through the places the user has been to, or back when it is below 0. */
+  walk = (by: number): void => {
+    const visit = this.history.move(by);
+    if (!visit) return;
+    // Its boxes go with the page that shows.
+    if (visit.subject !== this.current) sendTyped();
+    this.current = visit.subject;
+    void visit.place.show();
+  };
+
+  /** A command that counts on every page, by its id. */
+  command(id: string): Command {
+    const found = this.commands.find((command) => command.id === id);
+    if (!found) throw new Error(`The shell has no command ${id}.`);
+    return found;
+  }
+
+  /** The first of a command's keys, as the page shows it; "" for none. */
+  keyOf(id: string): string {
+    const command = this.everyCommand.find((command) => command.id === id);
+    return shownKey((command && keysOf(command)[0]) ?? "");
+  }
+
+  /** The name of a command that counts on every page, with its key. */
+  nameWithKey(id: string): string {
+    return nameWithKey(this, this.command(id).name, id);
+  }
+
+  /** The commands that count on the page that shows: those of its subject, then the shell's. */
+  get #here(): Command[] {
+    const { page } = this;
+    const counts = ({ id }: Command) => {
+      const area = folds[id];
+      return area === undefined || page?.[area] !== undefined;
+    };
+    return [...(page ? (this.current?.commands ?? []) : []), ...this.commands.filter(counts)];
+  }
+
+  /** What a menu has on the page that shows, by its groups. */
+  menuOf(menu: MenuName): MenuItem[] {
+    const groups = new Map<number, MenuItem[]>();
+    for (const command of this.#here) {
+      const { id, menu: place, name, run } = command;
+      const [of, group] = place?.split(".") ?? [];
+      if (of !== menu) continue;
+      const items = groups.get(Number(group)) ?? [];
+      items.push({ name, note: this.keyOf(id), off: !this.canRun(command), run });
+      groups.set(Number(group), items);
+    }
+    if (menu === "file") groups.set(3, this.#recentMaps());
+    return [...groups]
+      .filter(([, items]) => items.length > 0)
+      .sort(([one], [other]) => one - other)
+      .flatMap(([, items], at) => (at === 0 ? items : ["line" as const, ...items]));
+  }
+
+  /** The maps opened last, but for the one that is open and those that are gone. */
+  #recentMaps(): MenuItem[] {
+    const open = this.map?.info.path ?? "";
+    return (this.recent.maps ?? [])
+      .filter(({ found, path }) => found && !isSamePath(path, open))
+      .slice(0, 6)
+      .map(({ path }) => {
+        const { name, folder } = placeOf(path);
+        return { name, under: folder, off: !this.canOpen, run: () => this.session.open(path) };
+      });
+  }
+
+  /** The command a key stands for. Of two that have it, it is the one that comes first in the schema of `hotkeys.json`. */
+  commandOf(key: string): Command | undefined {
+    return inOrder(this.#here).find((command) => keysOf(command).includes(key));
+  }
+
+  hasKey(press: KeyboardEvent): boolean {
+    return keysOfPress(press).some((key) => {
+      const command = this.commandOf(key);
+      return command !== undefined && this.canRun(command);
+    });
+  }
+
+  /** Whether a command has something to do now. Those of the pages have nothing while another map opens. */
+  canRun(command: Command): boolean {
+    if (this.opening && this.#ofPages.has(command)) return false;
+    return command.ready?.() ?? true;
+  }
+
+  /** What the command palette offers: everything that can run now. */
+  offers(): Command[] {
+    return inOrder(this.#here).filter(
+      (command) => command.id !== "commandPalette" && this.canRun(command),
+    );
+  }
+
+  /** Every command of the editor by where it counts: on every page, on more than one, or on one. */
+  get commandGroups(): { name: string; commands: Command[] }[] {
+    const pages = (command: Command) =>
+      this.subjects.filter(({ commands }) => commands.some(({ id }) => id === command.id));
+    const all = this.everyCommand.map((command) => ({ command, on: pages(command) }));
+    const group = (name: string, has: (on: Subject[]) => boolean) => ({
+      name,
+      commands: all.filter(({ on }) => has(on)).map(({ command }) => command),
+    });
+    return [
+      group(t("hotkeys.everywhere"), (on) => on.length === 0),
+      group(t("hotkeys.severalPages"), (on) => on.length > 1),
+      ...this.subjects.map((subject) =>
+        group(subject.page.name, (on) => on.length === 1 && on[0] === subject),
+      ),
+    ].filter(({ commands }) => commands.length > 0);
+  }
+
+  /** Every command of the editor. */
+  get everyCommand(): Command[] {
+    return inOrder([this.commands, ...this.subjects.map(({ commands }) => commands)].flat());
+  }
+
+  /**
+   * Another command that a key of this one stands for too, where only one of them can run. The pages do not get in each
+   * other's way, as one shows at a time.
+   */
+  rivalOf(command: Command): Command | undefined {
+    const keys = keysOf(command);
+    const has = (commands: Command[]) => commands.some(({ id }) => id === command.id);
+    const pages = this.subjects.map(({ commands }) => commands);
+    const near = has(this.commands) ? pages : pages.filter(has);
+    return [this.commands, ...near]
+      .flat()
+      .find((other) => other.id !== command.id && keysOf(other).some((key) => keys.includes(key)));
+  }
+}
+
+/** Commands in the order of the schema of `hotkeys.json`, each id once. */
+function inOrder(commands: Command[]): Command[] {
+  const first = commands.filter(
+    ({ id }, at) => commands.findIndex((other) => other.id === id) === at,
+  );
+  return first.sort((a, b) => hotkeyIds.indexOf(a.id) - hotkeyIds.indexOf(b.id));
+}

@@ -1,0 +1,1301 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Moonwell Editor hotkeys",
+  "description": "Only the commands whose keys differ from the defaults, by the command's id. Each takes a list of keys, written as the modifiers and the key (Ctrl+Shift+N, F2, Alt+ArrowLeft); an empty list takes the command's default key away.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Where this schema is, for suggestions in the editor you write the file in."
+    },
+    "save": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+S"],
+      "description": "Save Map"
+    },
+    "saveAs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+S"],
+      "description": "Save Map As"
+    },
+    "undo": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Z"],
+      "description": "Undo"
+    },
+    "redo": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Y", "Ctrl+Shift+Z"],
+      "description": "Redo"
+    },
+    "newObject": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+N"],
+      "description": "New object based on the standard one"
+    },
+    "copyObject": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+D"],
+      "description": "Duplicate this custom object"
+    },
+    "copy": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+C"],
+      "description": "Copy what is selected"
+    },
+    "duplicateThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+D"],
+      "description": "Duplicate what is chosen on the map"
+    },
+    "paste": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+V"],
+      "description": "Paste"
+    },
+    "rename": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F2"],
+      "description": "Rename what is selected"
+    },
+    "deleteObject": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Delete"],
+      "description": "Delete what is selected"
+    },
+    "turnThing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. rotateThings turns what is chosen."
+    },
+    "turnThingBack": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. rotateThings turns what is chosen."
+    },
+    "quarterLeft": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Turn what is chosen or pasted a quarter left, about its middle"
+    },
+    "quarterRight": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Turn what is chosen or pasted a quarter right, about its middle"
+    },
+    "mirrorLeftRight": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Mirror what is chosen or pasted left and right"
+    },
+    "mirrorUpDown": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Mirror what is chosen or pasted up and down"
+    },
+    "overlap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["O"],
+      "description": "Let things stand in each other on the map, or not"
+    },
+    "dropToGround": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["End"],
+      "description": "Put the doodads and destructibles chosen on the ground"
+    },
+    "hideThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["H"],
+      "description": "Hide what is chosen on the map"
+    },
+    "hideOthers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Alt+H"],
+      "description": "Hide all but what is chosen on the map"
+    },
+    "showHiddenThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+H"],
+      "description": "Show what was hidden on the map"
+    },
+    "selectThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Q"],
+      "description": "The Terrain Editor's Select tool, and its Move tool when pressed again"
+    },
+    "moveThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Move what is chosen on the map (the Terrain Editor's Move tool)"
+    },
+    "rotateThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["E"],
+      "description": "Turn what is chosen on the map (the Terrain Editor's Rotate tool)"
+    },
+    "scaleThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["R"],
+      "description": "Size the doodads chosen on the map (the Terrain Editor's Scale tool)"
+    },
+    "selectArea": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["T"],
+      "description": "Choose an area of the map with all in it (the Terrain Editor's Select Area tool)"
+    },
+    "terrainTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["B"],
+      "description": "The tools for the ground, the cliffs or the water, whichever were used last"
+    },
+    "groundTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["1"],
+      "description": "The tools for the ground"
+    },
+    "cliffTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["2"],
+      "description": "The tools for cliffs"
+    },
+    "waterTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["3"],
+      "description": "The tools for water"
+    },
+    "placeThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["4"],
+      "description": "Place things on the map"
+    },
+    "placeDoodads": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. placeThings takes the tool, and the Shelf has the kinds."
+    },
+    "placeUnits": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. placeThings takes the tool, and the Shelf has the kinds."
+    },
+    "regionTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["5"],
+      "description": "The tools for regions"
+    },
+    "cameraTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["6"],
+      "description": "The tools for cameras"
+    },
+    "lightTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["7"],
+      "description": "The tool for the map's light"
+    },
+    "selectAll": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+A"],
+      "description": "Choose everything"
+    },
+    "placeMore": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Place more of what is chosen on the map"
+    },
+    "showThingObject": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F12"],
+      "description": "Show what is chosen on the map in the Object Editor"
+    },
+    "cutThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+X"],
+      "description": "Cut the things chosen on the map"
+    },
+    "thingProperties": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. The Inspector always has the values."
+    },
+    "raiseThing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. moveThings has an arrow for the height."
+    },
+    "lowerThing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. moveThings has an arrow for the height."
+    },
+    "growThing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. scaleThings sizes what is chosen."
+    },
+    "shrinkThing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. scaleThings sizes what is chosen."
+    },
+    "brushSize1": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. The brush has brushSmaller and brushLarger."
+    },
+    "brushSize2": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. The brush has brushSmaller and brushLarger."
+    },
+    "brushSize3": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. The brush has brushSmaller and brushLarger."
+    },
+    "brushSize5": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. The brush has brushSmaller and brushLarger."
+    },
+    "brushSize8": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. The brush has brushSmaller and brushLarger."
+    },
+    "roundBrush": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. The Shelf has the shapes of the brush."
+    },
+    "squareBrush": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. The Shelf has the shapes of the brush."
+    },
+    "brushSmaller": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["["],
+      "description": "Make the brush a size smaller"
+    },
+    "brushLarger": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["]"],
+      "description": "Make the brush a size larger"
+    },
+    "brushWeaker": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+["],
+      "description": "Make the brush weaker"
+    },
+    "brushStronger": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+]"],
+      "description": "Make the brush stronger"
+    },
+    "nextGrid": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["G"],
+      "description": "Show or hide the map's grid, as it showed last"
+    },
+    "nextPathing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["P"],
+      "description": "Show or hide the map's pathing, of the ground or of ships as it showed last"
+    },
+    "navalPathing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. The View menu has it, and nextPathing shows it again."
+    },
+    "nextTerrain": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. The View menu has the wireframe and the terrain."
+    },
+    "doodadLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show or hide the doodads and destructibles"
+    },
+    "unitLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show or hide the units, items and start locations"
+    },
+    "regionLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show or hide the regions"
+    },
+    "cameraLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show or hide the cameras"
+    },
+    "waterLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show or hide the water"
+    },
+    "shadowLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show or hide the shadows"
+    },
+    "lightLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show or hide the lighting"
+    },
+    "fogLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show or hide the fog"
+    },
+    "boundsLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show or hide the playable area and camera bounds"
+    },
+    "mapBounds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Map Size"
+    },
+    "mapTileset": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Modify Tileset"
+    },
+    "findReplace": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Find and Replace"
+    },
+    "mapHeights": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Cliff levels and heights"
+    },
+    "itemTables": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's item tables"
+    },
+    "randomGroups": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's random groups"
+    },
+    "makeMinimap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Update Minimap"
+    },
+    "play": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F5"],
+      "description": "Play the map as it is now in Warcraft III"
+    },
+    "stopGame": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+F5"],
+      "description": "Close the game that Play started"
+    },
+    "frameChosen": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F"],
+      "description": "Look at what is chosen on the map, else at what is under the mouse"
+    },
+    "frameMap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Home"],
+      "description": "See the whole map"
+    },
+    "gizmo": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. The tools to move, turn and size have it."
+    },
+    "nextChosen": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. frameChosen looks at what is chosen."
+    },
+    "previousChosen": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. frameChosen looks at what is chosen."
+    },
+    "snapCamera": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["0", "Numpad0"],
+      "description": "Look as the game's camera does, or through the map's camera that is chosen"
+    },
+    "lockCamera": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Keep the view at the game camera's distance and angles, or not"
+    },
+    "limitCamera": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Keep the view in the map's camera bounds, or not"
+    },
+    "letterbox": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show or hide the bars of the game's cinematics over the map"
+    },
+    "contentsPanel": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+B"],
+      "description": "Show or hide Contents"
+    },
+    "shelfPanel": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+J"],
+      "description": "Show or hide the Shelf"
+    },
+    "inspectorPanel": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Alt+B"],
+      "description": "Show or hide the Inspector"
+    },
+    "stageOnly": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F11"],
+      "description": "Leave only the stage and its toolbar, or bring back what was beside it"
+    },
+    "newItem": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+N"],
+      "description": "Open the menu of new triggers, categories, comments, scripts and variables"
+    },
+    "newTrigger": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "New trigger"
+    },
+    "newCategory": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "New category"
+    },
+    "newComment": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "New comment"
+    },
+    "newScript": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "New custom script"
+    },
+    "newVariable": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "New variable"
+    },
+    "addFunction": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+A"],
+      "description": "Find a new event, condition or action for the trigger selected"
+    },
+    "newEvent": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "New event of the trigger selected"
+    },
+    "newCondition": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "New condition of the trigger selected"
+    },
+    "newAction": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "New action of the trigger selected"
+    },
+    "enableTrigger": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Enable or disable the trigger selected"
+    },
+    "initiallyOn": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Have the trigger selected be on when the game starts, or not"
+    },
+    "triggersMap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+M"],
+      "description": "Show or hide the map beside the triggers"
+    },
+    "useAsSound": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Make a sound of the file selected"
+    },
+    "useAsMusic": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Make music of the file selected"
+    },
+    "playSound": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Space"],
+      "description": "Play the sound selected, or stop it"
+    },
+    "openAi": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Open an AI file"
+    },
+    "closeAi": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Close the AI file"
+    },
+    "addAi": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Add the AI to the map"
+    },
+    "removeAi": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Remove the AI from the map"
+    },
+    "copyAi": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Save a copy of the AI"
+    },
+    "exportAi": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Export the AI's script"
+    },
+    "filterContents": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+F"],
+      "description": "Filter Contents (Terrain, Triggers, Sounds)"
+    },
+    "duplicateLine": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+D"],
+      "description": "Duplicate the lines selected"
+    },
+    "lineUp": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Alt+ArrowUp"],
+      "description": "Move the lines selected up"
+    },
+    "lineDown": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Alt+ArrowDown"],
+      "description": "Move the lines selected down"
+    },
+    "filterFields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+F"],
+      "description": "Filter the fields"
+    },
+    "fieldIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show field ids"
+    },
+    "resetField": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Put the field selected back to the standard"
+    },
+    "importFiles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+I"],
+      "description": "Import files"
+    },
+    "importFolder": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+I"],
+      "description": "Import a folder"
+    },
+    "replaceFile": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Replace the file"
+    },
+    "exportFiles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+E"],
+      "description": "Export the files chosen"
+    },
+    "filterFiles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+F"],
+      "description": "Filter the files"
+    },
+    "back": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Alt+ArrowLeft"],
+      "description": "Back"
+    },
+    "forward": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Alt+ArrowRight"],
+      "description": "Forward"
+    },
+    "settings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+,"],
+      "description": "Preferences"
+    },
+    "commandPalette": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+P"],
+      "description": "Open the command palette"
+    },
+    "showHotkeys": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F1"],
+      "description": "See every hotkey, and what the mouse does (Preferences)"
+    },
+    "terminal": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+`", "Ctrl+Ö"],
+      "description": "Show or hide the terminal"
+    },
+    "console": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show or hide the Console"
+    },
+    "newMap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+N"],
+      "description": "New Map"
+    },
+    "openArchive": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+O"],
+      "description": "Open Map"
+    },
+    "openFolder": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+O"],
+      "description": "Open Folder"
+    },
+    "reload": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Reload Map from Disk"
+    },
+    "openErrorLog": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Open error log folder"
+    },
+    "about": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "About Moonwell Editor"
+    },
+    "showTerrain": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+1"],
+      "description": "Show the Terrain Editor"
+    },
+    "showTriggers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+2"],
+      "description": "Show the Trigger Editor"
+    },
+    "showObjects": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+3"],
+      "description": "Show the Object Editor"
+    },
+    "showSounds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+4"],
+      "description": "Show the Sound Editor"
+    },
+    "showScripts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+5"],
+      "description": "Show the Script Editor"
+    },
+    "showFiles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+6"],
+      "description": "Show the Files"
+    },
+    "showAi": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+7"],
+      "description": "Show the AI Editor"
+    },
+    "nextPage": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Tab"],
+      "description": "Show the next page"
+    },
+    "previousPage": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+Tab"],
+      "description": "Show the page before"
+    },
+    "showDetails": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. There is one view of an object."
+    },
+    "showTable": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "No command has it any more. There is no table view."
+    },
+    "kindUnit": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show units"
+    },
+    "kindItem": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show items"
+    },
+    "kindDestructable": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show destructibles"
+    },
+    "kindDoodad": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show doodads"
+    },
+    "kindAbility": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show abilities"
+    },
+    "kindBuff": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show buffs/effects"
+    },
+    "kindUpgrade": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show upgrades"
+    },
+    "changedOnly": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show changed fields only"
+    },
+    "clearFilters": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Clear the filters"
+    },
+    "collapseAll": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Collapse all categories"
+    },
+    "expandAll": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Expand all categories"
+    }
+  }
+}
