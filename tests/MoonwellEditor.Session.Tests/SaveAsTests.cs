@@ -35,7 +35,7 @@ public sealed class SaveAsTests : IDisposable
 
         var saved = SaveAs()!.Value;
 
-        Assert.Equal(new MapPlace(_files.Map, Folder: true), _dialogs.Offered);
+        Assert.Equal((new MapPlace(_files.Map, Folder: true), ".w3x"), (_dialogs.Offered, _dialogs.Extension));
         Assert.Equal((copy, !folder), (saved.GetProperty("map").GetProperty("path").GetString(), saved.GetProperty("map").GetProperty("archive").GetBoolean()));
         Assert.Equal([_files.Map, copy], _opened);
         Assert.False(_subject.Need().Dirty());
@@ -85,6 +85,8 @@ public sealed class SaveAsTests : IDisposable
 
         var saved = SaveAs()!.Value;
 
+        // Windows puts one behind the name itself.
+        Assert.Equal(".w3m", _dialogs.Extension);
         var map = saved.GetProperty("map");
         Assert.Equal((At(name), version), (map.GetProperty("path").GetString(), map.GetProperty("options").GetProperty("dataVersion").GetString()));
         var note = saved.GetProperty("note").GetString()!;
@@ -199,13 +201,16 @@ public sealed class SaveAsTests : IDisposable
 
         public MapPlace? Offered { get; private set; }
 
+        public string? Extension { get; private set; }
+
         public string? AskFolder(string text) => null;
 
         public string? AskArchive(string text) => null;
 
-        public MapPlace? AskNewMap(string text, MapPlace? like = null)
+        public MapPlace? AskNewMap(string text, MapPlace? like = null, string extension = ".w3x")
         {
             Offered = like;
+            Extension = extension;
             return Answer;
         }
 

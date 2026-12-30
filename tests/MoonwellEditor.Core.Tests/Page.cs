@@ -105,7 +105,7 @@ internal sealed class Answers(string? folder, MapPlace? newMap = null) : IDialog
 
     public string? AskArchive(string text) => null;
 
-    public MapPlace? AskNewMap(string text, MapPlace? like = null) => newMap;
+    public MapPlace? AskNewMap(string text, MapPlace? like = null, string extension = ".w3x") => newMap;
 
     public string? AskFile(string text, IReadOnlyList<string> extensions) => null;
 

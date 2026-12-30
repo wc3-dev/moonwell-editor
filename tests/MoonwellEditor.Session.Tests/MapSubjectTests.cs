@@ -345,7 +345,7 @@ public sealed class MapSubjectTests
 
         public string? AskArchive(string text) => "archive";
 
-        public MapPlace? AskNewMap(string text, MapPlace? like = null) => null;
+        public MapPlace? AskNewMap(string text, MapPlace? like = null, string extension = ".w3x") => null;
 
         public string? AskFile(string text, IReadOnlyList<string> extensions) => null;
 
