@@ -341,6 +341,35 @@ public sealed class ReopenedTests
         Assert.DoesNotContain("Gone", map.Script);
     }
 
+    // It is written only for what the script keeps.
+    [Theory]
+    [InlineData("{\"version\": 1, \"cards\": {\"5\": {\"x\": 1, \"y\"", true)]
+    [InlineData("{\"version\": 1, \"cards\": {\"5\": {\"x\": \"left\"}}}", true)]
+    [InlineData("{\"version\": 1, \"kept\": 5}", true)]
+    [InlineData("[]", true)]
+    [InlineData("", false)]
+    [InlineData("{\"version\": 1, \"cards\": {\"5\": {\"x\": 1, \"y\": 2, \"folded\": true}}}", false)]
+    public void A_damaged_file_of_the_cards_places_is_not_written_over_without_a_word(string file, bool isDamaged)
+    {
+        using var map = WithTrigger(out var trigger);
+        map.Map.Store.Write([(Layout, Encoding.UTF8.GetBytes(file))]);
+        map.Reopen();
+
+        map.Triggers.Edit(edits => edits.Rename(trigger, "New"));
+        Assert.Equal("", map.Save());
+        Assert.Equal(file, LayoutOf(map));
+
+        KillUnit(map, trigger, "gg_unit_hfoo_0000");
+        var lost = Texts.Get("trigger.layoutLost", ("name", Layout));
+        var note = map.Save();
+        Assert.Contains(NoUnit, note);
+        Assert.Equal(isDamaged, note.Contains(lost, StringComparison.Ordinal));
+        Assert.Contains(Kept, LayoutOf(map));
+
+        map.Reopen();
+        Assert.Equal(NoUnit, map.Save());
+    }
+
     // The small map with a trigger "Old" in its files and in its script, opened anew.
     private static EditedMap WithTrigger(out int trigger)
     {

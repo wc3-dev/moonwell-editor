@@ -18,6 +18,9 @@ public sealed class TriggerDocument
     public static IReadOnlyList<string> SourceFiles { get; } =
         [MapTriggers.FileName, MapCustomTextTriggers.FileName, CardLayout.FileName];
 
+    /// <summary>The one of them with the cards' places and what the script has kept. All else can be read without it.</summary>
+    public static string LayoutFile => CardLayout.FileName;
+
     private readonly TriggerCatalog _catalog;
     private readonly TriggerFiles _files;
     private readonly TriggerState _opened;
@@ -325,6 +328,9 @@ public sealed class TriggerDocument
             yield return (ImportedFiles.MapFileName, imports);
         }
     }
+
+    /// <summary>Whether what the file with the cards' places has can be read (<see cref="LayoutFor"/>); so can one with nothing in it.</summary>
+    public static bool IsLayoutWhole(byte[] file) => CardLayout.IsWhole(file);
 
     /// <summary>
     /// The texts in the triggers: those typed in as values, what variables start with, and the user's own code. A file's path can be

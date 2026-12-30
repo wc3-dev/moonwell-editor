@@ -750,6 +750,9 @@ beside `version` and `cards`:
 - `functions`: the names of the user's own functions that those put in it, so one that the user renamed or deleted since does not pass for
   somebody else's. Only there when there are some; without it, or when it is no list of names, none are known.
 
+The triggers are shown and edited without that file when it is damaged, and it stays as it is until there is something to write in it. The
+save's note says then that what it had is lost.
+
 The form of that file is public, as other versions of the editor read it: keys are added, never renamed or taken away.
 
 `TriggerCatalog` is the game's `UI\TriggerData.txt`, which says what each function takes and how it reads. War3Net needs it to
