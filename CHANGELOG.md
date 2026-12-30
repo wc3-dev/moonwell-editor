@@ -17,6 +17,9 @@ About 200 fixes since 0.3.1. The ones you are most likely to notice:
 ### Changed
 
 - Turning the view to the side with `Alt` and a drag, or with `4` and `6` on the number pad, goes the other way round, as in Blender.
+- With the right button held the camera flies up with `Space` and down with `C`, no longer with `E` and `Q`.
+- Hotkeys work while the right button is held, such as those of the tools. Only the keys that fly the camera are the flight's.
+- Select and Move have a button each in the Terrain Editor's toolbar again. `Q` still goes from one to the other.
 - A look through a camera leans with the camera's roll, as in World Editor.
 - Water is refused on ground that is too low to show it.
 - A save as an archive or a folder says what the map would lose by it.

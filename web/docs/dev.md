@@ -394,8 +394,8 @@ thing (`Kit` is what they share):
   2026-12-27). The core has each by its name (`BrushShape`) and says which corners it covers; `brushOutline` draws the same.
 - **Move, Rotate and Scale put a gizmo on the things chosen,** which takes a press before what is under it (`hands/gizmo.svelte.ts`).
   Each has its own parts, and Select has none (mdlsvensson, 2026-12-27); else the four are the same tool.
-  Select and Move have one key and one button, and each press takes the other of the two. `W` is no command's: the camera flies with
-  it, and it is often down before the right button is (mdlsvensson, 2026-12-28).
+  Select and Move have a button each and one key, and each press of it takes the other of the two (mdlsvensson, 2026-12-30). `W` is
+  no command's: the camera flies with it, and it is often down before the right button is (mdlsvensson, 2026-12-28).
   It is at the middle of a thing's body by its mass (`MapView.middleOf`), so a spear or a banner hardly moves it, or between
   several things, and looks as Godot's does. The arrow up is there while nothing but doodads and destructables is chosen. It
   goes up from the middle as the others do (mdlsvensson, 2026-12-27), so from the game's camera it lies over the arrow to the north. It
@@ -462,8 +462,10 @@ thing (`Kit` is what they share):
   view goes to what the other page is about, and is back where it was when the map's own page shows again, or where a place of that
   was which the user goes back to.
 - **The camera is the view's own** (`mapView/steering.ts`), and moves as in the editors of today's engines (mdlsvensson,
-  2026-12-27). While the right button is held it looks around and flies, and has every key; so the menu of a right click takes Ctrl
-  on the map, and nowhere else. The keys of the flight go by their place on the keyboard.
+  2026-12-27). While the right button is held it looks around and flies; so the menu of a right click takes Ctrl on the map, and
+  nowhere else. The keys of the flight go by their place on the keyboard. The commands have all others meanwhile (mdlsvensson,
+  2026-12-30), and those of the flight with Ctrl or Alt. A key that no command has with Shift counts without it, as Shift is there to
+  fly faster. The flight ends when a command takes the focus elsewhere.
 - **The camera looks at a point of the ground,** by which it pans, zooms and turns. What moves it goes through `MapView.move`: it
   looks no further than a bit outside the map's camera bounds, unless the user lets it (`MapView.limited`). A flight goes through
   `MapView.fly`, which keeps the eye over the ground and finds the point anew from where the eye is. Where the middle of the view has
