@@ -1,7 +1,8 @@
 # Moonwell Editor
 
 An editor for Warcraft III maps, for Windows. This repository is for its
-[releases](https://github.com/wc3-dev/moonwell-editor/releases). The code is in three others:
+[releases](https://github.com/wc3-dev/moonwell-editor/releases), and [CHANGELOG.md](CHANGELOG.md) says what changed in each.
+The code is in three others:
 
 | Repository | Holds |
 |---|---|
