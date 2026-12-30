@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { Loop } from "./animation.ts";
-import { birthsOf, emittedReach, emittersOf, type ParsedEmitter } from "./emitters.ts";
+import { type Loop, momentIn } from "./animation.ts";
+import {
+  birthsOf,
+  emittedReach,
+  emittersOf,
+  given,
+  longestFor,
+  type ParsedEmitter,
+} from "./emitters.ts";
 import { blends } from "./layers.ts";
 import type { Moment, Track } from "./tracks.ts";
 
@@ -116,6 +123,17 @@ describe("birthsOf", () => {
     const lasting = { EmissionRate: keyed([1000, 0], [2000, 1e9]), LifeSpan: 1e6 };
     expect(birthsOf(emitter(lasting), loop, 2).births).toHaveLength(1024);
     expect(birthsOf(emitter({ ...lasting, Squirt: true }), loop, 2).births).toHaveLength(1024);
+  });
+});
+
+describe("longestFor", () => {
+  it("is as long as one can go on in one round that does not always give as many", () => {
+    const start = momentIn(loop, 0);
+    const even = emitter({ EmissionRate: 1000 });
+    expect(longestFor([even], start)).toBe(Number.POSITIVE_INFINITY);
+    const rising = (most: number) => emitter({ EmissionRate: keyed([1000, 0], [2000, most]) });
+    const longest = longestFor([rising(10), even, rising(100)], start);
+    expect(longest).toBeCloseTo(1_024_000 / (100 * given), 6);
   });
 });
 

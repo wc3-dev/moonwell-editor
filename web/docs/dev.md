@@ -282,6 +282,10 @@ with `modelStore.ts` for what is on the card, `dressed.ts` for the textures of i
 where each one is. A shader never gets the clock itself, but how far into its round something is: the numbers there have so few digits
 that all would go in steps once the page is open for days.
 
+A model is sampled over a loop, and its parts can go round by themselves in times that have nothing to do with each other: the Arcane
+Sanctum's in 14 of them. So that none is cut off where the loop ends, each goes a little faster or slower than in the game (`loopOver`),
+by at most 5 % where the loop can be long enough for that.
+
 The light is that of an hour, which the page says (`MapView.light`), noon until then. Another one is only other numbers and, in
 Reforged and Definitive Edition, another environment map, so no model or ground is loaded again (`gl/lights.ts`). Before dawn and
 dusk the day's map and the night's go over into each other, as in the game: `MixedSky` draws one between the two. A picture of the

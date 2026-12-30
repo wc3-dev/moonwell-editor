@@ -42,6 +42,7 @@ About 200 fixes since 0.3.1. The ones you are most likely to notice:
 - Shadows are drawn for all of a map and from high up, and regions, the grid and other marks show over water.
 - Foam follows a shore that was changed.
 - Particles, fades and stepped animations of models play as their files have them.
+- Animations no longer jump back now and then where a model's parts go round at speeds of their own, as the Arcane Sanctum's rings do.
 - A click picks what is in front, also through see-through parts.
 - Regions and cameras stay on the map, and a slip of the mouse in a click moves nothing.
 - Animations and waves stay smooth when the editor is open for days.

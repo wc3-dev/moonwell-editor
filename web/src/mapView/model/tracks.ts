@@ -24,8 +24,9 @@ export type Moment = {
   at: number;
   /** Whether it stays there. */
   held: boolean;
-  /** The lengths of its global sequences, and how long they have run. */
+  /** The lengths of its global sequences, how fast each goes (see `Loop`), and how long they have run. */
   globals: readonly number[];
+  paces?: readonly number[];
   time: number;
   /** How much later than `time` it is, when nothing has come round since: what would have is at its end. */
   step?: number;
@@ -52,14 +53,17 @@ type Place = { at: number; before: number; from: number; to: number };
  * whatever its frame (seen in 3.0.1).
  */
 function placeOf(track: Track, moment: Moment): Place {
-  const { at, from, to, held, globals, time, step } = moment;
-  const length = typeof track.GlobalSeqId === "number" ? globals[track.GlobalSeqId] : undefined;
+  const { at, from, to, held, globals, paces, time, step = 0 } = moment;
+  const global = globalOf(track) ?? -1;
+  const length = globals[global];
   if (length === undefined) {
     const before = held || !step || to <= from ? at : from + roundIn(to - from, time);
     return { at, before, from, to };
   }
+  const pace = paces?.[global] ?? 1;
+  const [run, more] = [time * pace, step * pace];
   return length > 0
-    ? { at: roundIn(length, time, step), before: roundIn(length, time), from: 0, to: length }
+    ? { at: roundIn(length, run, more), before: roundIn(length, run), from: 0, to: length }
     : { at: 0, before: 0, from: 0, to: Number.POSITIVE_INFINITY };
 }
 
@@ -75,9 +79,14 @@ function keyAfter({ Keys }: Track, frame: number): number {
   return after;
 }
 
-/** How far into its round of `length` something is a `step` after a time: at most at its end. */
-export const roundIn = (length: number, time: number, step = 0): number =>
-  Math.min((time % length) + step, length);
+/**
+ * How far into its round of `length` something is a `step` after a time: at most at its end. One that has come to its end at that time,
+ * but for how exactly a number is kept, starts the next.
+ */
+export function roundIn(length: number, time: number, step = 0): number {
+  const over = time % length;
+  return Math.min((length - over < 1e-6 ? 0 : over) + step, length);
+}
 
 /**
  * A track's value at a moment: a number, a vector or a turn as its keys have it; null when none of them are in its range. One whose

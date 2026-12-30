@@ -10,7 +10,7 @@ import {
   type Animation,
   framesOf,
   type Loop,
-  loopLength,
+  loopOver,
   momentIn,
   sampleAnimation,
 } from "./animation.ts";
@@ -21,6 +21,7 @@ import {
   emitterTexels,
   givesIn,
   keyedOf,
+  longestFor,
   type MapEmitter,
   type ParsedEmitter,
 } from "./emitters.ts";
@@ -248,9 +249,8 @@ export function mapModel(file: ParsedModel, pose: Pose = [], mode: GraphicsMode 
   const flips = found.flatMap(({ layers }) => layers.map((layer) => layer.source.TextureID));
   const keyed = [...looks.values, ...giving.flatMap(keyedOf), ...flips];
   const stand = giving.map(({ ObjectId }) => ObjectId);
-  const bursting = giving.filter(({ Squirt }) => Squirt).map(({ EmissionRate }) => EmissionRate);
   const moved = withParents(model.Nodes, [...sets.list.flat(), ...stand]);
-  loop.length = lengthOf(model, loop, moved, keyed, bursting);
+  Object.assign(loop, wholeOf(model, loop, moved, keyed, giving));
   const poses = [...moved].flatMap((id) => {
     const { Translation, Rotation, Scaling } = model.Nodes[id] ?? {};
     return [Translation, Rotation, Scaling];
@@ -324,22 +324,23 @@ function geosetsOf(model: ParsedModel, start: Moment, sets: BoneSets, looks: Loo
   });
 }
 
-// How long a loop is until all that moves in it is as it was: the nodes with these numbers, `keyed`, what else its file may key,
-// and `bursting`, the rates of emitters that give all at once each time their sequence comes round, whether they change or not.
-function lengthOf(
+// How long a loop is until all that moves in it is as it was, and how: the nodes with these numbers, `keyed`, what else its file may
+// key, and the emitters, of which those that give all at once do so each time their sequence comes round, whether they change or not.
+function wholeOf(
   model: ParsedModel,
   loop: Loop,
   nodes: ReturnType<typeof withParents>,
   keyed: unknown[],
-  bursting: unknown[],
-): number {
+  giving: readonly ParsedEmitter[],
+): ReturnType<typeof loopOver> {
   const start = momentIn(loop, 0);
-  const motion = motionOf(model.Nodes, nodes, start);
+  const { own, globals } = motionOf(model.Nodes, nodes, start);
+  const bursting = giving.filter(({ Squirt }) => Squirt).map(({ EmissionRate }) => EmissionRate);
   const moving = [...keyed.filter((value) => changes(value, start)), ...bursting].map(globalOf);
-  for (const global of moving) if (global !== null) motion.globals.add(global);
-  const plays = motion.own || moving.includes(null);
-  const rounds = [...motion.globals].map((global) => loop.globals[global] ?? 0);
-  return loopLength(loop.hold === null ? loop.to - loop.from : 0, plays, rounds);
+  for (const global of moving) if (global !== null) globals.add(global);
+  const plays = own || moving.includes(null) || globals.size === 0;
+  const length = loop.hold === null ? loop.to - loop.from : 0;
+  return loopOver(plays ? length : null, loop.globals, globals, longestFor(giving, start));
 }
 
 // The geosets that an animation ever shows, with the layers it does.

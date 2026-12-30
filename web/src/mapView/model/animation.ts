@@ -2,7 +2,7 @@
  * A model's animation, sampled for the graphics card: the pose of each bone, and the colour, alpha and texture movement
  * of each geoset and layer, at a fixed rate over a loop, so the view can play it on every copy of the model at once, each
  * copy at its own point (the game starts each unit's Stand at its own time). At `sampleRate` the steps do not show; a loop
- * too long for `usualFrames` at that rate is sampled less often, down to `leastRate`, and then the card goes evenly through each
+ * too long for `usualFrames` at that rate is sampled less often, down to its `leastRate`, and then the card goes evenly through each
  * frame, from how it starts to how it ends: not to the start of the next one where something comes round in between, or it would be
  * seen going back, nor where something is to jump to another value.
  */
@@ -14,10 +14,11 @@ export const sampleRate = 30;
 /** The most frames kept of one animation (four seconds at `sampleRate`), unless they would come too seldom. */
 const usualFrames = 120;
 /**
- * The fewest frames a second: between two that are half a turn apart a part would shrink to nothing. And the most frames there are for
- * that, which are a hundred seconds.
+ * The fewest frames a second, and in a round of what goes round the quickest: between two that are half a turn apart a part would
+ * shrink to nothing. And the most frames there are for that, which are a hundred seconds.
  */
 const leastRate = 10;
+const framesARound = 8;
 const mostFrames = 1000;
 
 /** An animation as the shaders read it: the poses and the looks each in rows, or in one row where they never change. */
@@ -54,44 +55,64 @@ export type Loop = {
   to: number;
   /** The frame it stays at, as a thing that lies dead does at its Death's last; null for one that goes round. */
   hold: number | null;
-  /** The model's global sequences' lengths. */
+  /** The model's global sequences' lengths, and how fast each goes: 1 as its file has it, the same where there is none. */
   globals: readonly number[];
+  paces?: readonly number[];
   /** How long it is: the sequence's length, or more where global sequences go round beside it. */
   length: number;
+  /** The fewest frames a second it is to be sampled in; `leastRate` where there is none. */
+  leastRate?: number;
 };
 
 /** The moment a loop is at, `time` milliseconds after its start, and a `step` after that in which nothing comes round. */
-export function momentIn({ from, to, hold, globals }: Loop, time: number, step = 0): Moment {
+export function momentIn({ from, to, hold, globals, paces }: Loop, time: number, step = 0): Moment {
   const length = to - from;
   const at = hold ?? from + (length > 0 ? roundIn(length, time, step) : 0);
-  return { from, to, at, held: hold !== null, globals, time, step };
+  return { from, to, at, held: hold !== null, globals, paces, time, step };
 }
 
-/** How far a loop may be from a whole number of rounds of a global sequence, in milliseconds. */
-const near = 40;
-/** The most rounds of its sequence a loop has, and how long, in milliseconds, no more are added to it. */
-const mostRounds = 8;
-const longEnough = 30_000;
+/** How much faster or slower a global sequence may go than its file says without anyone seeing it. */
+const unseen = 0.05;
+/** How much longer each loop is than the last that is tried of a model that only goes by global sequences, in milliseconds. */
+const further = 100;
+
+/** How fast a global sequence goes to come round just as a loop does: as often as it would about have by then, or once. */
+const paceIn = (length: number, global: number): number =>
+  (Math.max(Math.round(length / global), 1) * global) / length;
 
 /**
- * How long to sample a sequence of `length` beside the global sequences `globals` that a model goes by: once round, or as
- * many times as it takes for every one of them to come round as well. One that keeps still itself (`moves` false) takes the
- * longest global one.
+ * How long to sample a sequence of `length` beside the global sequences that a model goes by, and how. In the game each goes round
+ * by itself and they may never all be as they were, but a loop has an end: there one that is on its way would be seen going back.
+ * So each goes a little faster or slower, to come round just then, and the loop is the shortest in which none does by more than
+ * can be seen, or the one no longer than it can be in which they do the least.
+ * @param length The sequence's, which has whole rounds in the loop; null where nothing goes by it.
+ * @param globals The lengths of all of the model's global sequences.
+ * @param used Which of them something goes by.
+ * @param longest How long the loop can be for what else goes by it.
  */
-export function loopLength(length: number, moves: boolean, globals: readonly number[]): number {
-  const longest = Math.max(0, ...globals);
-  if (longest === 0) return length;
-  if (!moves || length === 0) return longest;
-  const comesRound = (rounds: number) =>
-    globals.every((global) => {
-      const over = (length * rounds) % global;
-      return Math.min(over, global - over) <= near;
-    });
-  const most = Math.min(Math.max(Math.floor(longEnough / length), 1), mostRounds);
-  for (let rounds = 1; rounds <= most; rounds++) {
-    if (comesRound(rounds)) return length * rounds;
+export function loopOver(
+  length: number | null,
+  globals: readonly number[],
+  used: ReadonlySet<number>,
+  longest = Number.POSITIVE_INFINITY,
+): Required<Pick<Loop, "length" | "paces" | "leastRate">> {
+  const rounds = [...used].map((global) => globals[global] ?? 0).filter((round) => round > 0);
+  const quickest = Math.min(...rounds, length || Number.POSITIVE_INFINITY);
+  const least = Math.min(Math.max((framesARound * 1000) / quickest, leastRate), sampleRate);
+  if (rounds.length === 0) return { length: length ?? 0, paces: [], leastRate: least };
+
+  const most = Math.min((mostFrames * 1000) / least, longest);
+  const whole = Math.min(Math.max(...rounds), most);
+  const offIn = (tried: number) =>
+    Math.max(...rounds.map((round) => Math.abs(paceIn(tried, Math.min(round, whole)) - 1)));
+  const [first, step] = length ? [length, length] : [whole, further];
+  let [best, off] = [first, offIn(first)];
+  for (let tried = first + step; tried <= most && off > unseen; tried += step) {
+    const other = offIn(tried);
+    if (other < off) [best, off] = [tried, other];
   }
-  return length * Math.min(Math.ceil(longest / length), most);
+  const paces = globals.map((global) => (global > 0 ? paceIn(best, global) : 1));
+  return { length: best, paces, leastRate: least };
 }
 
 /** What sampling needs of a model: its loop, its nodes, the sets of them that move its vertices, and what else changes. */
@@ -136,10 +157,14 @@ function alignTurns(poses: Float32Array, size: number): void {
 }
 
 /** How many frames a loop is sampled in, and how many of them play a second. */
-export function framesOf({ length }: Pick<Loop, "length">): { frames: number; rate: number } {
+export function framesOf(loop: Pick<Loop, "length" | "leastRate">): {
+  frames: number;
+  rate: number;
+} {
+  const { length } = loop;
   const wanted = Math.max(Math.ceil((length * sampleRate) / 1000), 1);
   if (wanted <= usualFrames) return { frames: wanted, rate: sampleRate };
-  const least = Math.ceil((length * leastRate) / 1000);
+  const least = Math.ceil((length * (loop.leastRate ?? leastRate)) / 1000);
   const frames = Math.min(Math.max(usualFrames, least), mostFrames);
   return { frames, rate: (frames * 1000) / length };
 }
@@ -220,10 +245,10 @@ function steps(
 }
 
 // Whether anything that goes round is at its end as a step ends, but for how exactly a number is kept.
-function comesRound({ from, to, globals, time, step }: Moment): boolean {
-  return [to - from, ...globals].some(
-    (length) => length > 0 && roundIn(length, time, step) > length - 1e-6,
-  );
+function comesRound({ from, to, globals, paces, time, step = 0 }: Moment): boolean {
+  const ends = (length: number, pace = 1) =>
+    length > 0 && roundIn(length, time * pace, step * pace) > length - 1e-6;
+  return ends(to - from) || globals.some((length, global) => ends(length, paces?.[global]));
 }
 
 const isSame = (one: Row, other: Row): boolean =>
