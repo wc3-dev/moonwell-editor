@@ -26,7 +26,7 @@ public sealed class ShorthandTests
     }
 
     // A number is never read as another one.
-    [Theory]
+    [InstallTheory]
     [InlineData("wait 1.5s", "wait", "1.5s")]
     [InlineData("every 0.03sec", "every", "0.03sec")]
     [InlineData("wait 2s", "wait", "2s")]
@@ -40,7 +40,7 @@ public sealed class ShorthandTests
         Assert.Equal(words.Select(word => word.TrimEnd('%')), Words.In(line));
     }
 
-    [Theory]
+    [InstallTheory]
     [InlineData("wave >= 5", "wave", ">=", "5")]
     [InlineData("wave!=5", "wave", "!=", "5")]
     [InlineData("set wave = wave * 2 / 3", "set", "wave", "=", "wave", "*", "2", "/", "3")]
@@ -51,7 +51,7 @@ public sealed class ShorthandTests
     public void A_sign_is_a_word_too(string line, params string[] words) =>
         Assert.Equal(words, Words.Typed(line).Select(word => word.Text));
 
-    [Theory]
+    [InstallTheory]
     [InlineData("10,000", "10000")]
     [InlineData("1,000,000", "1000000")]
     [InlineData("1,000.5", "1000.5")]
@@ -71,7 +71,7 @@ public sealed class ShorthandTests
         Assert.Equal((typed, digits), (word.Text, word.Digits));
     }
 
-    [Fact]
+    [InstallFact]
     public void Three_numbers_with_commas_are_no_large_one() =>
         Assert.Equal([null, "50"], Words.Typed("50,50,50").Select(word => word.Digits));
 
