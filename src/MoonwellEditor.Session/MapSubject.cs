@@ -184,7 +184,7 @@ public sealed class MapSubject(
         MapPlace place;
         if (typed == null)
         {
-            asked = Window.AskNewMap(Texts.Get("choose.saveAs"), new MapPlace(store.Path, !store.IsArchive));
+            asked = Window.AskNewMap(Texts.Get("choose.saveAs"), new MapPlace(store.Path, !store.IsArchive), extension);
             if (asked == null)
             {
                 return null;

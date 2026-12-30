@@ -29,6 +29,9 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     // The file whose names say whether a map's triggers have a name at all.
     private static readonly string[] InTriggers = [War3Net.Build.Script.MapTriggers.FileName];
 
+    // The files that can name things on the map.
+    private static readonly string[] WithThings = [.. TriggerDocument.SourceFiles.Except([TriggerDocument.LayoutFile])];
+
     // The files with the map's sounds and lights.
     private static readonly string[] OfOthers = [MapSounds.FileName, "war3map.w3l"];
 
@@ -54,7 +57,9 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
             {
                 IEnumerable<string> written = [.. TriggerDocument.SourceFiles, .. ScriptFile.Names];
                 _document = TriggerDocument.Read(
-                    map.Read, functions.Need(), written.Select(map.Store.WriteProblem).FirstOrDefault(problem => problem != null));
+                    name => name != TriggerDocument.LayoutFile ? map.Read(name) : map.TryRead(name, out var layout) ? layout : null,
+                    functions.Need(),
+                    written.Select(map.Store.WriteProblem).FirstOrDefault(problem => problem != null));
                 _saved = _document.State;
             }
 
@@ -120,7 +125,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
 
     /// <summary>Which triggers use things that are on the map, and in which it would be missed.</summary>
     /// <param name="names">The names in the script.</param>
-    internal TriggerUses Uses(IReadOnlySet<string> names) => DocumentIf(() => IsNamed(names, TriggerDocument.SourceFiles)) is { } document
+    internal TriggerUses Uses(IReadOnlySet<string> names) => DocumentIf(() => IsNamed(names, WithThings)) is { } document
         // Triggers that are read only stay as they are.
         ? new TriggerUses(document.Users(names), document.Problem != null ? [] : document.Emptied(edits => edits.Forget(names)))
         : new TriggerUses([], []);
@@ -185,6 +190,13 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
             // The map works without this file, so its list of imports can stay without it, also a damaged one.
             if (name != ImportedFiles.MapFileName || (map.Store.WriteProblem(name) == null && !save.IsDamaged(name)))
             {
+                // It is written all the same: without what the script has kept, nobody could tell later whose its triggers are.
+                if (name == TriggerDocument.LayoutFile
+                    && (save.IsDamaged(name) || (save.Before(name) is { } before && !TriggerDocument.IsLayoutWhole(before))))
+                {
+                    save.Note(Texts.Get("trigger.layoutLost", ("name", name)));
+                }
+
                 save.Put(name, bytes);
             }
         }
@@ -240,7 +252,9 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     {
         try
         {
-            return _document ?? TriggerDocument.Read(map.Store.Read, functions.Need());
+            return _document ?? TriggerDocument.Read(
+                name => name == TriggerDocument.LayoutFile ? MissingFiles.OrNull(() => map.Store.Read(name)) : map.Store.Read(name),
+                functions.Need());
         }
         catch (Exception exception) when (exception is RefusedException or IOException or UnauthorizedAccessException or MapArchiveException)
         {

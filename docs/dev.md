@@ -710,14 +710,16 @@ everything goes by the ids.
   count against it (`FunctionWords`), so "hide boss" does not hide the hero glow. A line that is the whole title of a function, or the
   whole sentence that a new one has, means that function before all others, also with its category in front as the editor shows it
   ("Quest - Destroy Quest"). A title of one word that several have, as "Create", does not count. A line that begins with a title and goes on
-  with values is likelier that function too. Of two values that could each be the other, the first
-  is the one that the sentence has first, and of a comparison that is there, what is typed is the right side. A number can have commas
+  with values is likelier that function too. "Set" stands for the "Change" of a title, and `OftenUsed.AlsoTitled` has what else people say in place
+  of one: World Editor has nothing that creates a timer, so that starts one, and to end the game is a victory or a defeat. Of two values that
+  could each be the other, the first is the one that the sentence has first, and of a comparison that is there, what is typed is the right side. A number can have commas
   (`10,000`, `0,5`), and is a point too where one is wanted. A line can begin with a value too, so a function
   is also found by the words behind the first ("player 1 leaves the game"), and each comparison is tried. A text is what stands between the
   words that say something else, small words too, and a custom script all behind its name, as it is typed. Set Variable is tried for each type
   of the variables that a word can name, and without "set" only where the line begins with a variable's whole name. An array has its index
-  right behind it, as in the sentences (`hero[1]`, `hero[index]`); one that is no whole number and no value is told. A reading whose values do
-  not go together is left out, and the others stay. What it cannot read is told and never left out in silence: the sign of a sum, as there are none yet. It makes no edit: the page shows what it means,
+  right behind it, as in the sentences (`hero[1]`, `hero[index]`); one that is no whole number and no value is told. What a function waits for
+  is read as a condition of its own ("wait until boss is dead"), and a line that is a call of JASS (`call DoIt()`) is a custom script. A
+  reading whose values do not go together is left out, and the others stay. What it cannot read is told and never left out in silence: the sign of a sum, as there are none yet. It makes no edit: the page shows what it means,
   and sends the one that the user takes with its values (`GivenValue`), so that all of it is one step to undo.
 - **A typed value is one the script can have** (`ParameterTypes.IsValue`), as it goes in there as it stands: a number, the id of an
   object. A whole number can be an id between single quotes, as that of a skin is. An order is a number there, so the name of one
@@ -747,6 +749,9 @@ beside `version` and `cards`:
   either.
 - `functions`: the names of the user's own functions that those put in it, so one that the user renamed or deleted since does not pass for
   somebody else's. Only there when there are some; without it, or when it is no list of names, none are known.
+
+The triggers are shown and edited without that file when it is damaged, and it stays as it is until there is something to write in it. The
+save's note says then that what it had is lost.
 
 The form of that file is public, as other versions of the editor read it: keys are added, never renamed or taken away.
 

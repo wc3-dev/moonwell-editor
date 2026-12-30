@@ -85,6 +85,30 @@ public sealed class TerrainClipTests
         Assert.Equal(count, map.State.Things.All.Count);
     }
 
+    // The type of a cliff is that of the first of its corners that names one, so none that was there may stay.
+    [InstallFact]
+    public void A_copied_corner_that_names_no_cliff_type_names_none_where_it_is_put()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (column, row) = map.Land(8);
+        const int none = 15;
+        map.Do(edit =>
+        {
+            edit.Corner((row * map.Ground.Columns) + column).CliffTexture = none;
+            edit.Corner((row * map.Ground.Columns) + column + 1).CliffTexture = 1;
+            foreach (var at in new[] { column + 5, column + 6 })
+            {
+                edit.Corner((row * map.Ground.Columns) + at).CliffTexture = 0;
+            }
+        });
+        var clip = TerrainClip.Of(map.State, new CopyThingsArgs([], new CornerArea(column, row, column + 1, row + 1)));
+
+        var (x, y) = map.At(column + 5, row);
+        map.Do(edit => { clip.Paste(edit, new PasteArgs(x + 64, y + 64, All)); });
+
+        Assert.Equal((none, 1), (map.Corner(column + 5, row).CliffTexture, map.Corner(column + 6, row).CliffTexture));
+    }
+
     [InstallFact]
     public void A_copy_goes_to_another_map_with_its_tiles()
     {

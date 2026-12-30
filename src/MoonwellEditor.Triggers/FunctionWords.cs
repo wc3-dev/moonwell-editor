@@ -10,7 +10,20 @@ internal sealed class FunctionWords
         var sentence = function.Sentence;
         var texts = sentence.Where(part => part.Argument == null).Select(part => part.Text).ToList();
         var title = Words.In(function.Title);
-        string[][] names = [title, Words.In(OftenUsed.AlsoTitled.GetValueOrDefault(function.Name, ""))];
+        string[][] names =
+        [
+            title,
+            Words.In(OftenUsed.AlsoTitled.GetValueOrDefault(function.Name, "")),
+
+            // The game's list says now "Set Name" and now "Change Owner".
+            title is ["change", .. var changed] ? ["set", .. changed] : [],
+        ];
+        AsValue =
+        [
+            .. sentence.Where(part => part.Argument == null || Words.In(part.Text).All(Shorthand.OfTypes.Contains)).SelectMany(part => Words.In(part.Text)),
+            .. title,
+        ];
+        Size = Words.In(function.Reads).Concat(title).Count(IsLarge);
         Category = Words.In(function.Category?.Title ?? "");
         Names = [.. names.Append([.. Category, .. title]).Where(name => name.Length > 0)];
         Beginnings = [.. Names.Append(Words.In(function.Title.Split('(')[0])).Where(name => name.Count(IsLarge) > 1)];
@@ -21,6 +34,9 @@ internal sealed class FunctionWords
         AlsoCalled = Words.In(OftenUsed.AlsoCalled.GetValueOrDefault(function.Name, ""));
         Verb = sentence is [{ Argument: null } start, ..] ? Words.In(start.Text).FirstOrDefault() : null;
         Doer = Verb == "cause" && sentence is [_, { Argument: { } doer }, ..] ? doer : null;
+        Main = sentence.Index().Skip(1).Where(part => part.Item.Argument == null && sentence[part.Index - 1].Argument != null
+                && Words.In(part.Item.Text).FirstOrDefault() is { } word && word != Verb && word == title[0])
+            .Select(part => sentence[part.Index - 1].Argument).FirstOrDefault();
         Places = [.. function.Arguments.Select((_, index) => sentence.Index().FirstOrDefault(part => part.Item.Argument == index).Index)];
         Leads = [.. Places.Select(at => at > 0 && sentence[at - 1] is { Argument: null } before ? Words.Typed(before.Text).LastOrDefault()?.Text : null)];
 
@@ -42,6 +58,15 @@ internal sealed class FunctionWords
     /// </summary>
     public IReadOnlyList<string[]> Beginnings { get; }
 
+    /// <summary>
+    /// The words that it goes by where it is a value: those of its sentence, with the types of its own values, and of its title. Other
+    /// names of its values are said by nobody, as the "End" of a substring.
+    /// </summary>
+    public string[] AsValue { get; }
+
+    /// <summary>How many words its sentence and its title have, but for the small ones.</summary>
+    public int Size { get; }
+
     /// <summary>The words of its category's name, which the editor shows in front of its title and of its sentence.</summary>
     public string[] Category { get; }
 
@@ -59,6 +84,12 @@ internal sealed class FunctionWords
 
     /// <summary>The value that does what the others say, as in "Cause X to damage Y"; null for none.</summary>
     public int? Doer { get; }
+
+    /// <summary>
+    /// The value that its title is about, as that of "Damage Area" in "dealing X damage": the first word of the title stands right behind
+    /// it. Null for none.
+    /// </summary>
+    public int? Main { get; }
 
     /// <summary>Where in its sentence each value stands.</summary>
     public IReadOnlyList<int> Places { get; }
