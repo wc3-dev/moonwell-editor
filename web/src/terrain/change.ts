@@ -20,6 +20,7 @@ import {
   snapped,
   stoodAt,
 } from "./limits.ts";
+import { isTooDeep } from "./room.ts";
 
 const messages = part("terrain");
 const { grid } = thingRules;
@@ -363,11 +364,20 @@ function both(kit: Ground, change: Change, most = Infinity) {
 export const ghostsOf = (kit: Ground, change: Change): PlacedThing[] =>
   both(kit, change, mostGhosts).after;
 
-/** Whether the things chosen can be changed so: there is room for them, or they may stand in others. */
+/**
+ * Whether the things chosen can be changed so: there is room for them, or they may stand in others, and none comes into water that is
+ * too deep for it.
+ */
 export function fits(kit: Ground & Pick<Kit, "room" | "tools">, change: Change): boolean {
   // What only rises or grows covers the ground it did.
-  if (kit.tools.overlap || change.rise || change.size) return true;
+  if (change.rise || change.size) return true;
   const { now, after } = both(kit, change);
+  const { tools, view } = kit;
+  const sinks = after.some((thing, at) => {
+    const was = now[at];
+    return isTooDeep(view, thing) && !(was && isTooDeep(view, was));
+  });
+  if (sinks || tools.overlap) return !sinks;
   return kit.room.lets(now, after, new Set(change.copies ? [] : kit.coming.numbers));
 }
 

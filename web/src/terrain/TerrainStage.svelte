@@ -49,6 +49,8 @@ function oncontextmenu(event: MouseEvent): void {
 }
 
 function ondblclick(): void {
+  // Two clicks put down two.
+  if (editor.places) return;
   const { over } = mouse;
   const { chosen } = editor;
   const mark = editor.markUnder;

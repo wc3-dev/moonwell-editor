@@ -398,13 +398,13 @@ public sealed class ThingEditsTests
         PlaceType TypeOf(ThingKind kind, string id) => map.Terrain.PlaceType(new PlaceTypeArgs(GraphicsMode.Sd, kind, id, 3));
 
         var farm = TypeOf(ThingKind.Unit, "hhou");
-        Assert.Equal((4, 4), (farm.CellsX, farm.CellsY));
+        Assert.Equal((4, 4, 270f), (farm.CellsX, farm.CellsY, farm.FixedFacing));
         Assert.Equal((0f, 0f, 0f, 3), (farm.Samples[0].X, farm.Samples[0].Y, farm.Samples[0].Z, Assert.Single(farm.Samples).Player));
 
         Assert.Equal((x, y), map.PlaceOf(map.Place(ThingKind.Unit, "hhou", x + 20, y - 25)));
 
         var footman = TypeOf(ThingKind.Unit, "hfoo");
-        Assert.Equal((0, "Footman"), (footman.CellsX, footman.Name));
+        Assert.Equal((0, "Footman", -1f), (footman.CellsX, footman.Name, footman.FixedFacing));
         var tree = TypeOf(ThingKind.Destructable, "LTlt");
         Assert.True(tree.Samples.Count > 1);
         Assert.True(tree.LeastScale > 0 && tree.MostScale >= tree.LeastScale);

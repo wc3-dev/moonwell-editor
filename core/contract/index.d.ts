@@ -3716,7 +3716,7 @@ export type TerrainChanges = {
 };
 
 /** Why a message about the map's terrain is refused. */
-export type TerrainError = "noTerrain" | "noInfo" | "terrainFile" | "noType" | "noThing" | "noMark" | "markName" | "tileCount" | "badSize" | "noRoom" | "taken" | "tooLow" | "nothingCopied";
+export type TerrainError = "noTerrain" | "noInfo" | "terrainFile" | "noType" | "noThing" | "noMark" | "markName" | "tileCount" | "badSize" | "noRoom" | "taken" | "tooLow" | "tooDeep" | "nothingCopied";
 
 /** A ground texture: a sheet of 4 by 4 pieces, 8 by 4 when it has variations. */
 export type TerrainTexture = {
@@ -4164,7 +4164,7 @@ export type TypeLimits = {
   cellsX: number;
   /** The same along y. */
   cellsY: number;
-  /** How it turns. A building faces any way, but its texture always lies the same. */
+  /** How it turns. An uprooted building faces any way, but its texture always lies the same. */
   turns: Turning;
   /** What the game makes of its scale; null for one that is as large as its file says. */
   scales: ScaleLimits | null;
@@ -4172,6 +4172,8 @@ export type TypeLimits = {
   floats: Floating;
   /** How it stands on a slope; null for one that stands upright on the ground at its middle. */
   footing: Footing | null;
+  /** Whether it is a unit that goes where one walks, as one that hovers does too, and so stands nowhere that only ships go (DeepWater). */
+  walks: boolean;
 };
 
 /** A tile or cliff type the map lists. */

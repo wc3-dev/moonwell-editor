@@ -76,6 +76,9 @@ public sealed class Pathing(
     /// <summary>Whether a building can stand on a cell.</summary>
     public static bool IsBuildable(byte cell) => (cell & NotBuildable) == 0;
 
+    /// <summary>Whether ships float on a cell and nothing walks there, as in deep water.</summary>
+    public static bool IsOnlyForShips(byte cell) => (cell & (NotWalkable | Dry)) == NotWalkable;
+
     /// <summary>Works the cells of some tiles out again, as many of them as are on the map.</summary>
     /// <param name="cells">The map's cells, a byte each, row by row from the bottom left.</param>
     /// <param name="tiles">The tiles, by column and row.</param>

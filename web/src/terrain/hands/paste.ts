@@ -54,6 +54,7 @@ export class PasteHand implements Hand {
 
   get ghosts(): PlacedThing[] {
     const { room, tools, view } = this.#kit;
+    const { cliffs, heights, water } = tools.parts;
     const placed = this.#placed;
     if (!placed || !tools.parts.things) return [];
     const [left, bottom] = placed.at;
@@ -63,7 +64,9 @@ export class PasteHand implements Hand {
       const [x, y] = snapped([left + thing.x, bottom + thing.y], cellsOf(thing));
       return edges && !isOn(edges, { x, y }) ? [] : [stoodAt(view, thing, [x, y], thing.z)];
     });
-    return marked(tools.overlap ? null : room, ghosts.slice(0, mostGhosts));
+    // Where the ground comes along, the water does too.
+    const isOther = placed.clip.columns > 0 && (cliffs || heights || water);
+    return marked(ghosts.slice(0, mostGhosts), tools.overlap ? null : room, isOther ? null : view);
   }
 
   get outlines() {

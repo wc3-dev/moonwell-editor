@@ -121,6 +121,6 @@ describe("things that go elsewhere", () => {
 
 it("ghosts without room are red", () => {
   const ghosts = [tree(0, 0), tree(512, 0)];
-  const tints = marked(new Room([tree(64, 0)]), ghosts).map(({ tint }) => tint);
+  const tints = marked(ghosts, new Room([tree(64, 0)]), null).map(({ tint }) => tint);
   expect(tints).toEqual([0xff3030, 0xffffff]);
 });

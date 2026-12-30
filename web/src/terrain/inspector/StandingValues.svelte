@@ -27,7 +27,9 @@ const step = $derived(things.some(keepsToGrid) ? grid : 32);
 
 /** The players they can belong to: a start location to one who has no other, and to no neutral one. */
 const players = $derived.by(() => {
-  if (now?.kind !== "startLocation" || values.has("facing")) return offers.players;
+  if (now?.kind !== "startLocation" || things.some(({ kind }) => kind === "unit")) {
+    return offers.players;
+  }
   const others = [...drawn.things.values()].filter(
     (each) => each.kind === "startLocation" && each.number !== now.number,
   );

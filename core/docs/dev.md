@@ -369,9 +369,9 @@ water and on a slope. Three of them are this editor's own:
   quarter turns bring them back. The texture of a building and of what has a facing of its own lies as before then. So one that is not
   square counts as a square as wide as it is across for such a turn, or the box would be another one for the turn back.
 
-A type can keep a thing from facing the way it is turned, and the game makes items without a facing: what never turns
-(`Turning.Never`) keeps what its file has. A tree still leans as asked for: `Tilts.Point` finds the angles for the way that
-its top is to point.
+A type can keep a thing from facing the way it is turned, World Editor turns no building but an ancient that was placed uprooted
+(mdlsvensson, 2026-12-30), and the game makes items without a facing: what never turns (`Turning.Never`) keeps what its file has. A
+tree still leans as asked for: `Tilts.Point` finds the angles for the way that its top is to point.
 
 A new thing gets a creation number that none had since the map was opened, and that no trigger and no script names
 (`TerrainState.NextCreation`): the name in the script is made of it, and would come to mean the new thing.
@@ -379,8 +379,13 @@ A new thing gets a creation number that none had since the map was opened, and t
 Things take up room (`Body`), as in World Editor (mdlsvensson, 2026-12-25): a building, a doodad or a destructable the cells of its
 pathing texture, a unit its circle. `Crowding` finds what one would stand in. What would be placed or pasted there is left out, and
 to move or turn something into another is refused (`TerrainError.Taken`), also when both are turned, unless the page says that they may
-overlap. What stands in something already can be moved on. Numbers typed as a place are taken as they are. The page has the same rule in
-`terrain/room.ts`, to show it before it asks: change both.
+overlap. What stands in something already can be moved on. Numbers typed as a place are taken as they are. The page has the same rule
+in `terrain/room.ts`, to show it before it asks: change both.
+
+A unit that walks or hovers stands nowhere that has deep water in its circle, as in World Editor (mdlsvensson, 2026-12-30), and
+`DeepWater` says where that is: the same edits leave it out or are refused then (`TerrainError.TooDeep`), also when things may overlap.
+Ships, what flies or swims, buildings, items, trees and doodads go there. A piece of the map that is pasted with its water is taken as it
+is, since the pathing is worked out anew once the edit ends. This rule too is in `terrain/room.ts`.
 
 A thing can name an item table, a random group or, as a waygate, a region. The edit that removes one of those takes it from the
 things too, so none names what is not there: the script would not take such a thing. What was copied before names neither what

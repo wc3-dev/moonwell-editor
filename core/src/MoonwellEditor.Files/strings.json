@@ -329,6 +329,7 @@
   "terrain.tileset.underground": "Underground",
   "terrain.tileset.village": "Village",
   "terrain.tileset.villageFall": "Village Fall",
+  "terrain.tooDeep": "The water is too deep there.",
   "terrain.tooLow": "The ground lies too low for this water.",
   "terrain.tooManyTiles": "A map can have {most} tiles at most.",
   "terrain.unreadable": "{name} could not be read: {reason}",

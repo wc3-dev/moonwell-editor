@@ -20,6 +20,9 @@ About 200 fixes since 0.3.1. The ones you are most likely to notice:
 - With the right button held the camera flies up with `Space` and down with `C`, no longer with `E` and `Q`.
 - Hotkeys work while the right button is held, such as those of the tools. Only the keys that fly the camera are the flight's.
 - Select and Move have a button each in the Terrain Editor's toolbar again. `Q` still goes from one to the other.
+- Units that walk or hover are not placed in deep water or moved there, as in World Editor. Ships, trees and the like still are.
+- Buildings have no facing to set and are not turned, as in World Editor. Only an ancient that was placed uprooted is.
+- With a type in hand to place, a click on something that is there does not choose it: the type still shows, red where it has no room.
 - A look through a camera leans with the camera's roll, as in World Editor.
 - Water is refused on ground that is too low to show it.
 - A save as an archive or a folder says what the map would lose by it.

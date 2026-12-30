@@ -203,12 +203,12 @@ export class TerrainEditor implements Kit {
     return someOf(this.chosen.things.map((thing) => landing.get(thing.number) ?? thing));
   });
 
-  /** Whether something the user works with stands on the water only where nothing but ships goes, which the pathing says. */
+  /** Whether something the user works with stands otherwise, or not at all, where nothing but ships goes, which the pathing says. */
   readonly #asksPathing: boolean = $derived.by(() => {
     const placed = this.tools.group === "place" ? this.offers.placeType?.samples : null;
     const some = [this.chosen.things, this.clip.pasted?.things ?? none, placed ?? none];
     return some.some((things) =>
-      things.some(({ limits }: PlacedThing) => limits?.floats === "whereShipsGo"),
+      things.some(({ limits }: PlacedThing) => limits?.walks || limits?.floats === "whereShipsGo"),
     );
   });
 
@@ -323,6 +323,12 @@ export class TerrainEditor implements Kit {
   get choosesThings(): boolean {
     const { group, selects } = this.tools;
     return !this.clip.pasting && (group === "place" || selects);
+  }
+
+  /** Whether a click puts something on the map, and so chooses nothing that is there. */
+  get places(): boolean {
+    const { group, placing } = this.tools;
+    return !this.clip.pasting && group === "place" && placing.typeId !== "";
   }
 
   /**

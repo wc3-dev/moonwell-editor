@@ -421,7 +421,9 @@ thing (`Kit` is what they share):
   leaves the things (`Kit.coming`).
 - **Things do not stand in each other** (`room.ts`, the core's rule once more). What is dragged stays where it last had room, and
   what is about to be placed or pasted is red where it has none. Things that are turned together can come to stand in each other
-  too. A switch on the shelf lets them (`Tools.overlap`). A drag with a type in hand places another as soon as there is room (`hands/place.svelte.ts`), and sends each at once; the core makes one edit of them.
+  too. A switch on the shelf lets them (`Tools.overlap`), but no unit that walks into deep water (`isTooDeep`). A drag with a type in
+  hand places another as soon as there is room (`hands/place.svelte.ts`), and sends each at once; the core makes one edit of them.
+  A click with a type in hand never chooses what is there: where it cannot place, it does nothing (mdlsvensson, 2026-12-30).
 - **A region is dragged by what is painted of it** (`hands/marks.svelte.ts`): its border or a corner gives it another size, the rest
   moves it, and the pointer says which. An edge goes to the grid of the core's as it is dragged, and only the edges that were held are
   sent: the others can be about to change. A whole region keeps its size, also one that another program put beside that grid. With Shift or Ctrl a drag draws a box, which chooses the regions whose edges it

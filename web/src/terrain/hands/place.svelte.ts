@@ -2,7 +2,7 @@ import { type PlacedThing, type PlaceType, part } from "../../bridge/index.ts";
 import type { Kit } from "../kit.ts";
 import { isOn } from "../limits.ts";
 import { crowded, ghostOf, type Spot, seeded, spotsUnder } from "../placing.ts";
-import { marked, Room } from "../room.ts";
+import { isTooDeep, marked, Room } from "../room.ts";
 import { type Drag, type Hand, type Held, mostGhosts, type Point, type Press } from "./hand.ts";
 import { Queue } from "./queue.ts";
 import type { ThingsHand } from "./things.svelte.ts";
@@ -12,6 +12,9 @@ const messages = part("terrain");
 // The core takes what comes with one number for one drag, a page's that was loaded again too, so they start at the time.
 let trails = Date.now();
 
+/** Whether the things of a type all face one way, as buildings do. */
+const isFixed = (type: PlaceType | null) => (type?.fixedFacing ?? -1) >= 0;
+
 /** A thing to place: where it goes, and how it looks there. */
 type Planted = { spot: Spot; ghost: PlacedThing };
 
@@ -19,10 +22,9 @@ type Planted = { spot: Spot; ghost: PlacedThing };
 const turn = 15;
 
 /**
- * The Place tools: a click puts down the type chosen, which shows under the mouse before, red where there is no room for it. A
- * drag puts down another as soon as there is room beside the last, as World Editor's does (mdlsvensson, 2026-12-25). On a thing
- * that is there already the mouse does what it does with the Select tool, unless a brush of several is in hand; but with Ctrl a
- * click takes the type of what is under it.
+ * The Place tools: a click puts down the type chosen, which shows under the mouse before, red where it cannot stand. A click there
+ * does nothing, also on a thing, which it does not choose (mdlsvensson, 2026-12-30). A drag puts down another as soon as there is
+ * room beside the last, as World Editor's does (mdlsvensson, 2026-12-25). With Ctrl a click takes the type of what is under it.
  */
 export class PlaceHand implements Hand {
   readonly #kit: Kit;
@@ -60,12 +62,11 @@ export class PlaceHand implements Hand {
 
   get ghosts(): PlacedThing[] {
     const type = this.#type();
-    const { mouse, room, tools } = this.#kit;
-    const { ground, over } = mouse;
+    const { mouse, room, tools, view } = this.#kit;
+    const { ground } = mouse;
     if (!type || !ground || ground === this.#ended) return [];
-    if (over?.what === "thing" && this.#size === 1) return [];
     const ghosts = this.#under(type, ground).map(({ ghost }) => ghost);
-    return marked(tools.overlap ? null : room, ghosts.slice(-mostGhosts));
+    return marked(ghosts.slice(-mostGhosts), tools.overlap ? null : room, view);
   }
 
   /** With Ctrl it turns the next one, and with Shift it makes the brush larger. */
@@ -76,7 +77,8 @@ export class PlaceHand implements Hand {
       if (tools.hasBrush) tools.growBrush(notches);
       return tools.hasBrush;
     }
-    if (kind === "startLocation" || kind === "item") return false;
+    // It faces the one way that its type does.
+    if (kind === "startLocation" || kind === "item" || isFixed(this.#type())) return false;
     const facing = (((tools.standing.facing + notches * turn) % 360) + 360) % 360;
     tools.standing = { ...tools.standing, facing, randomFacing: false };
     return true;
@@ -92,8 +94,6 @@ export class PlaceHand implements Hand {
     const type = this.#type();
     if (!type) return this.#things.press(at);
     const { ground } = at;
-    const thing = this.#size > 1 ? null : view.under(at)?.thing;
-    if (thing) return this.#things.pressThing(thing, at);
     if (!ground) return null;
     const under = (point: Point) => this.#under(type, point);
     const planted = () => {
@@ -103,7 +103,8 @@ export class PlaceHand implements Hand {
       this.#ended = this.#kit.mouse.ground;
     };
     const pace = this.#size > 1 ? 64 : 16;
-    return new Trail(this.#kit, type, { under, planted, ended, pace }, at);
+    const shown = () => this.ghosts;
+    return new Trail(this.#kit, type, { under, shown, planted, ended, pace }, at);
   }
 }
 
@@ -111,9 +112,11 @@ export class PlaceHand implements Hand {
 type Plants = {
   /** What there is to plant with the mouse at a point. */
   under(at: Point): Planted[];
+  /** How that looks where the mouse is now. */
+  shown(): PlacedThing[];
   /** Something was: the next is another. */
   planted(): void;
-  /** The drag has ended. */
+  /** The drag has ended, and something was planted. */
   ended(): void;
   /** How far apart it looks for room, in the map's units. */
   pace: number;
@@ -127,6 +130,8 @@ class Trail implements Drag {
   readonly #queue: Queue<Planted>;
   /** Those that the view does not have yet. */
   #coming = $state.raw<readonly Planted[]>([]);
+  /** Whether nothing could be put down yet. */
+  #isBare = $state.raw(true);
   /** All of them so far, and the room they take. */
   readonly #spots: Spot[] = [];
   readonly #room = new Room();
@@ -155,6 +160,7 @@ class Trail implements Drag {
   }
 
   get ghosts(): PlacedThing[] {
+    if (this.#isBare) return this.#plants.shown();
     return this.#coming.slice(-mostGhosts).map(({ ghost }) => ghost);
   }
 
@@ -175,6 +181,7 @@ class Trail implements Drag {
 
   async end(): Promise<void> {
     const { drawn, inTurn } = this.#kit;
+    if (this.#isBare) return;
     this.#plants.ended();
     await inTurn(async (held) => {
       await this.#queue.done();
@@ -191,6 +198,7 @@ class Trail implements Drag {
       planted.push(each);
     }
     if (planted.length === 0) return;
+    this.#isBare = false;
     this.#spots.push(...planted.map(({ spot }) => spot));
     this.#coming = [...this.#coming, ...planted];
     this.#plants.planted();
@@ -199,6 +207,7 @@ class Trail implements Drag {
 
   // What takes up no room, or may stand in others, keeps some distance to those put down before in the drag all the same.
   #hasRoom({ ghost, spot }: Planted): boolean {
+    if (isTooDeep(this.#kit.view, ghost)) return false;
     if (this.#kit.tools.overlap || !ghost.body) return !crowded(this.#type, this.#spots, spot);
     return this.#kit.room.has(ghost) && this.#room.has(ghost);
   }
