@@ -1,0 +1,47 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MoonwellEditor.Ai/MoonwellEditor.Ai.csproj" />
+    <Project Path="src/MoonwellEditor.Bridge/MoonwellEditor.Bridge.csproj" />
+    <Project Path="src/MoonwellEditor.Core/MoonwellEditor.Core.csproj" />
+    <Project Path="src/MoonwellEditor.Files/MoonwellEditor.Files.csproj" />
+    <Project Path="src/MoonwellEditor.Imports/MoonwellEditor.Imports.csproj" />
+    <Project Path="src/MoonwellEditor.Light/MoonwellEditor.Light.csproj" />
+    <Project Path="src/MoonwellEditor.MapScript/MoonwellEditor.MapScript.csproj" />
+    <Project Path="src/MoonwellEditor.MapTriggers/MoonwellEditor.MapTriggers.csproj" />
+    <Project Path="src/MoonwellEditor.Objects/MoonwellEditor.Objects.csproj" />
+    <Project Path="src/MoonwellEditor.Play/MoonwellEditor.Play.csproj" />
+    <Project Path="src/MoonwellEditor.Session/MoonwellEditor.Session.csproj" />
+    <Project Path="src/MoonwellEditor.Settings/MoonwellEditor.Settings.csproj" />
+    <Project Path="src/MoonwellEditor.Sounds/MoonwellEditor.Sounds.csproj" />
+    <Project Path="src/MoonwellEditor.Terminal/MoonwellEditor.Terminal.csproj" />
+    <Project Path="src/MoonwellEditor.Terrain/MoonwellEditor.Terrain.csproj" />
+    <Project Path="src/MoonwellEditor.TerrainRules/MoonwellEditor.TerrainRules.csproj" />
+    <Project Path="src/MoonwellEditor.Triggers/MoonwellEditor.Triggers.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MoonwellEditor.Ai.Tests/MoonwellEditor.Ai.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Bridge.Tests/MoonwellEditor.Bridge.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Contract.Tests/MoonwellEditor.Contract.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Core.Tests/MoonwellEditor.Core.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.DevHost.Tests/MoonwellEditor.DevHost.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Files.Tests/MoonwellEditor.Files.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Imports.Tests/MoonwellEditor.Imports.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Light.Tests/MoonwellEditor.Light.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.MapScript.Tests/MoonwellEditor.MapScript.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.MapTriggers.Tests/MoonwellEditor.MapTriggers.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Objects.Tests/MoonwellEditor.Objects.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Play.Tests/MoonwellEditor.Play.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Session.Tests/MoonwellEditor.Session.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Settings.Tests/MoonwellEditor.Settings.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Sounds.Tests/MoonwellEditor.Sounds.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Terminal.Tests/MoonwellEditor.Terminal.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Terrain.Tests/MoonwellEditor.Terrain.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.TerrainRules.Tests/MoonwellEditor.TerrainRules.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.TestSupport/MoonwellEditor.TestSupport.csproj" />
+    <Project Path="tests/MoonwellEditor.Triggers.Tests/MoonwellEditor.Triggers.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/MoonwellEditor.Contract/MoonwellEditor.Contract.csproj" />
+    <Project Path="tools/MoonwellEditor.DevHost/MoonwellEditor.DevHost.csproj" />
+  </Folder>
+</Solution>

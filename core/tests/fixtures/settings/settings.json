@@ -1,0 +1,6 @@
+{
+  "$schema": "./schemas/settings.schema.json",
+  "appearance.theme": "mine",
+  // I have read it.
+  "editor.alphaNotice": false,
+}

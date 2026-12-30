@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The open map's own lights: the models of its day and night, and what the user does to them. -->
+  <ItemGroup>
+    <ProjectReference Include="..\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Session\MoonwellEditor.Session.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.TerrainRules\MoonwellEditor.TerrainRules.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Moonwell.GameData" Version="$(MoonwellVersion)" />
+    <PackageReference Include="Moonwell.MapFiles" Version="$(MoonwellVersion)" />
+    <PackageReference Include="Moonwell.ModelFiles" Version="$(MoonwellVersion)" />
+    <PackageReference Include="Moonwell.War3Net.Build.Core" Version="$(War3NetVersion)" />
+  </ItemGroup>
+
+</Project>

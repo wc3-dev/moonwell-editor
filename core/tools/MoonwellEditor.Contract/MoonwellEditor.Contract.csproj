@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Writes contract/, the bridge package the page is built with: run it after a change to what crosses the bridge. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.Core\MoonwellEditor.Core.csproj" />
+  </ItemGroup>
+
+</Project>

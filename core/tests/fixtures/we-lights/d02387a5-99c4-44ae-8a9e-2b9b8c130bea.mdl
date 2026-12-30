@@ -1,0 +1,71 @@
+// MDLFile version	Oct 19 2026 13:17:20
+// Exported on Sat Dec 26 03:20:14 2026
+Version {
+	FormatVersion 1800,
+}
+Model "DNCLordaeronUnit0" {
+	NumLights 1,
+	BlendTime 150,
+}
+Sequences 1 {
+	Anim "Stand 1" {
+		Interval { 3367, 63367 },
+	}
+}
+Light "Unit_Light|world_axis_pivot|Main_Key_Light" {
+	Directional,
+	static AttenuationStart 80,
+	static AttenuationEnd 200,
+	Intensity 7 {
+		Linear,
+		3367: 0.7,
+		13871: 0.75775,
+		21556: 0,
+		34527: 10,
+		48885: 0.87,
+		55262: 0.815642,
+		63248: 0.7,
+	}
+	Color 13 {
+		Linear,
+		3367: { 1, 0.513726, 0.298039 },
+		15839: { 0.196078, 0.392157, 0.784314 },
+		22055: { 0.486275, 0.952941, 0.921569 },
+		22263: { 0.921569, 0.964706, 1 },
+		25950: { 0.2, 0.00784314, 0.243137 },
+		63367: { 0.796, 0.5294, 0.3098 },
+		31104: { 0, 0, 0 },
+		31115: { 1, 1, 1 },
+		41963: { 0.8, 0.815686, 1 },
+		45858: { 0.411765, 0.65098, 0.866667 },
+		48433: { 0.9019, 0.5215, 0.6352 },
+		49733: { 0.9019, 0.5215, 0.3686 },
+		51333: { 0.9647, 0.5215, 0.2588 },
+	}
+	static AmbIntensity 0.35,
+	static AmbColor { 0.129412, 0.0862745, 0.0431373 },
+	static ShadowIntensity 0.75,
+	static ShadowCastingStart 0,
+	static ShadowCastingEnd 0,
+	static QuadraticFalloff 0.0005,
+	static LinearFalloff 0,
+	static Damping 1e-005,
+	Rotation 7 {
+		Linear,
+		3367: { 0.264935, -0.206061, 0, 0.941992 },
+		14462: { -0.358695, 0.385265, 0, 0.85024 },
+		18951: { 0.56789, -0.56789, 0, 0.59582 },
+		33426: { 0.212121, -0.121212, 0, 0.969697 },
+		40744: { 0, 0, 0, 1 },
+		48888: { 0.30333, -0.231109, 0, 0.924435 },
+		52980: { 0.251914, -0.19264, 0, 0.948382 },
+	}
+}
+PivotPoints 1 {
+	{ 130.31, 0, 120.197 },
+}
+BindPose {
+	Matrices 1 {
+		{            1,            0,            0,            0,            1,            0,            0,            0,            1,       130.31,            0,      120.197 }, // 0
+	}
+}

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The one project that knows every subject. The app and the development host use this one only. -->
+  <ItemGroup>
+    <ProjectReference Include="..\MoonwellEditor.Ai\MoonwellEditor.Ai.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Settings\MoonwellEditor.Settings.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Session\MoonwellEditor.Session.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Objects\MoonwellEditor.Objects.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Imports\MoonwellEditor.Imports.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Light\MoonwellEditor.Light.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Sounds\MoonwellEditor.Sounds.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Terrain\MoonwellEditor.Terrain.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Triggers\MoonwellEditor.Triggers.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.MapTriggers\MoonwellEditor.MapTriggers.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Terminal\MoonwellEditor.Terminal.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Play\MoonwellEditor.Play.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Moonwell.GameData" Version="$(MoonwellVersion)" />
+  </ItemGroup>
+
+</Project>

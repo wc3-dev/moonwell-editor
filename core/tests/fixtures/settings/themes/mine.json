@@ -1,0 +1,11 @@
+{
+  "$schema": "../schemas/theme.schema.json",
+  "name": "Mine",
+  "type": "light",
+  "colors": {
+    "background.base": "#f0f0f0",
+    "background.panel": "#ffffff",
+    "text.normal": "#202020",
+    "accent.normal": "#3060c0"
+  }
+}

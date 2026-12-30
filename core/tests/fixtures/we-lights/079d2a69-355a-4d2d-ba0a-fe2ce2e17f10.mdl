@@ -1,0 +1,67 @@
+// MDLFile version	Oct 19 2026 13:17:20
+// Exported on Sat Dec 26 03:20:14 2026
+Version {
+	FormatVersion 1800,
+}
+Model "DNCLordaeronUnit0" {
+	NumLights 1,
+	BlendTime 150,
+}
+Sequences 1 {
+	Anim "Stand 1" {
+		Interval { 3367, 63367 },
+	}
+}
+Light "Unit_Light|world_axis_pivot|Main_Key_Light" {
+	Directional,
+	static AttenuationStart 80,
+	static AttenuationEnd 200,
+	Intensity 6 {
+		Linear,
+		3367: 0.7,
+		13871: 0.75775,
+		21556: 0.9,
+		33918: 1,
+		48885: 0.87,
+		63248: 0.7,
+	}
+	Color 11 {
+		Linear,
+		3367: { 1, 0.513726, 0.298039 },
+		13391: { 1, 0.470588, 0.270588 },
+		17892: { 0.486275, 0.952941, 0.921569 },
+		22263: { 0.921569, 0.964706, 1 },
+		31115: { 1, 1, 1 },
+		41963: { 0.8, 0.815686, 1 },
+		45858: { 0.411765, 0.65098, 0.866667 },
+		48433: { 0.9019, 0.5215, 0.6352 },
+		49733: { 0.9019, 0.5215, 0.3686 },
+		51333: { 0.9647, 0.5215, 0.2588 },
+		63367: { 0.796, 0.5294, 0.3098 },
+	}
+	static AmbIntensity 0.1,
+	static AmbColor { 1, 0, 0 },
+	static ShadowIntensity 0.12,
+	static ShadowCastingStart 0,
+	static ShadowCastingEnd 0,
+	static QuadraticFalloff 0.0005,
+	static LinearFalloff 0,
+	static Damping 1e-005,
+	Rotation 6 {
+		Linear,
+		3367: { 0.264935, -0.206061, 0, 0.941992 },
+		14462: { 0.251914, -0.19264, 0, 0.948382 },
+		18951: { 0.305247, -0.203498, 0, 0.930276 },
+		33426: { 0.212121, -0.121212, 0, 0.969697 },
+		48888: { 0.30333, -0.231109, 0, 0.924435 },
+		52980: { 0.251914, -0.19264, 0, 0.948382 },
+	}
+}
+PivotPoints 1 {
+	{ 130.31, 0, 120.197 },
+}
+BindPose {
+	Matrices 1 {
+		{            1,            0,            0,            0,            1,            0,            0,            0,            1,       130.31,            0,      120.197 }, // 0
+	}
+}

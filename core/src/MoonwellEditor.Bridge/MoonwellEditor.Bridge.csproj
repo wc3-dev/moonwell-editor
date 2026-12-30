@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The form of a message, and running them in order. It knows no subject and uses no other module. -->
+
+</Project>

@@ -1,0 +1,210 @@
+using MoonwellEditor.Files;
+using MoonwellEditor.MapScript;
+using MoonwellEditor.TerrainRules;
+using War3Net.Build.Extensions;
+using War3Net.Build.Widget;
+using War3Net.Common.Extensions;
+
+namespace MoonwellEditor.Terrain;
+
+/// <summary>The units, items and start locations placed on a map, for <see cref="PlacedThings"/>.</summary>
+/// <param name="looks">What their types look like.</param>
+/// <param name="grid">The map's ground; null without it.</param>
+/// <param name="cells">Where units can walk and ships float, a byte a cell; null for a map without the file.</param>
+internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? cells)
+{
+    private const int White = 0xFFFFFF;
+
+    // How far a unit's selection circle is across at a selection scale of 1 (UI\MiscData.txt, [SelectionCircle] ScaleFactor).
+    private const float CircleScale = 72f;
+
+    private readonly ThingTypes _types = new(looks);
+    private readonly Lazy<UnitShadow?> _itemShadow = new(() => ThingShadows.OfItems(looks.Game));
+
+    /// <summary>One of them, and the shadow a building casts on the ground in Classic, null for none.</summary>
+    public (PlacedThing Thing, CastShadow? Shadow) Of(int number, UnitData placed) =>
+        placed.IsStart() ? (Start(number, placed), null) : placed.IsItem() ? (Item(number, placed), null) : Unit(number, placed);
+
+    private PlacedThing Start(int number, UnitData placed) => new(
+        Number: number,
+        Kind: ThingKind.StartLocation,
+        TypeId: ThingRules.StartLocation,
+        Name: Texts.Get("terrain.startLocation", ("player", placed.OwnerId + 1)),
+        Ref: null,
+        X: placed.Position.X,
+        Y: placed.Position.Y,
+        Z: grid?.GroundAt(placed.Position.X, placed.Position.Y) ?? placed.Position.Z,
+        Facing: placed.Rotation,
+        ScaleX: 1,
+        ScaleY: 1,
+        ScaleZ: 1,
+        Model: EditorModels.StartLocation,
+        Texture: null,
+        Player: placed.OwnerId,
+        Owner: placed.OwnerId,
+        Tint: White,
+        Variation: placed.Variation,
+        Limits: _types.LimitsOf(placed));
+
+    private PlacedThing Item(int number, UnitData placed)
+    {
+        var (id, type, look) = TypeOf(ObjectKind.Item, placed);
+        var model = look?.Model("ifil");
+        var random = EditorModels.OfRandom(id);
+        var scale = look?.Number("isca", 1f) ?? random?.Scale ?? 1f;
+        var (x, y) = (placed.Position.X, placed.Position.Y);
+        return new PlacedThing(
+            Number: number,
+            Kind: ThingKind.Item,
+            TypeId: id,
+            Name: type?.Name ?? PlacedThings.RandomName(id) ?? id,
+            Ref: TriggerNames.Item(id, placed.CreationNumber),
+            X: x,
+            Y: y,
+            Z: grid?.GroundAt(x, y) ?? placed.Position.Z,
+            Facing: placed.Rotation,
+            ScaleX: placed.Scale.X * scale,
+            ScaleY: placed.Scale.Y * scale,
+            ScaleZ: placed.Scale.Z * scale,
+            Model: model ?? NoModel(look, isRandom: random != null),
+            Texture: null,
+            Player: random == null ? _types.Rules.ColorOfItem(placed) : -1,
+            Owner: -1,
+            Tint: TypeLook.TintOf(look, "iclr", "iclg", "iclb"),
+            Variation: placed.Variation,
+            Shadow: model == null ? null : _itemShadow.Value,
+            Circle: look?.Number("issc", 0f) ?? (random?.Circle ?? 0f) * CircleScale,
+            Limits: _types.LimitsOf(placed));
+    }
+
+    private (PlacedThing Thing, CastShadow? Shadow) Unit(int number, UnitData placed)
+    {
+        var (id, type, look) = TypeOf(ObjectKind.Unit, placed);
+        var model = look?.Model("umdl");
+        var random = EditorModels.OfRandom(id);
+        var scale = look?.Number("usca", 1f) ?? random?.Scale ?? 1f;
+        var (x, y, _) = _types.StandOf(placed);
+        var shadow = looks.FootprintOf(type, "upat") == null ? null : ThingShadows.CastBy(look, "ushb", x, y);
+
+        var limits = _types.LimitsOf(placed);
+        var floats = limits?.Floats ?? Floating.Never;
+        var water = floats == Floating.Always || (floats == Floating.WhereShipsGo && OnlyShips(x, y)) ? grid?.WaterAt(x, y) : null;
+        var (pitch, roll) = water != null || limits?.Footing is not { } footing ? (0f, 0f) : LeanOf(footing, x, y, placed.Rotation);
+        var thing = new PlacedThing(
+            Number: number,
+            Kind: ThingKind.Unit,
+            TypeId: id,
+            Name: type?.Name ?? PlacedThings.RandomName(id) ?? id,
+            Ref: TriggerNames.Unit(id, placed.CreationNumber),
+            X: x,
+            Y: y,
+            Z: (water ?? GroundOf(limits?.Footing, x, y) ?? placed.Position.Z) + (look?.Number("umvh", 0f) ?? 0f),
+            Facing: placed.Rotation,
+            ScaleX: placed.Scale.X * scale,
+            ScaleY: placed.Scale.Y * scale,
+            ScaleZ: placed.Scale.Z * scale,
+            Model: model ?? NoModel(look, isRandom: random != null),
+            Texture: null,
+            Player: _types.Rules.ColorOf(placed) is >= 0 and var color ? color : UnitOwner.Of(placed),
+            Owner: UnitOwner.Of(placed),
+            Tint: TypeLook.TintOf(look, "uclr", "uclg", "uclb"),
+            Variation: placed.Variation,
+            Shadow: look == null || model == null ? null : ThingShadows.Under(look),
+            Roll: roll,
+            Pitch: pitch,
+            Animation: AnimationOf(placed, type, look, swims: floats == Floating.WhereShipsGo && water != null),
+            Under: look == null ? null : looks.UnderOf(look),
+            Circle: (look?.Number("ussc", 0f) ?? random?.Circle ?? 0f) * CircleScale,
+            Body: BodyOf(id, type),
+            Limits: limits);
+        return (thing, shadow);
+    }
+
+    // A thing's type, and what it looks like: its skin, which can be another type.
+    private (string Id, TypeLook? Type, TypeLook? Look) TypeOf(ObjectKind kind, UnitData placed)
+    {
+        var id = placed.TypeId.ToRawcode();
+        var skin = placed.SkinId == 0 ? id : placed.SkinId.ToRawcode();
+        var type = looks.Find(kind, id);
+        return (id, type, looks.Find(kind, skin) ?? type);
+    }
+
+    // World Editor's own model for a type without one.
+    private static string NoModel(TypeLook? look, bool isRandom) =>
+        look == null && isRandom ? EditorModels.Random : ThingRules.UnknownModel;
+
+    // The room a unit takes up: a building's texture, else its circle, which one that cannot be run into has at 0. That for a unit picked
+    // by chance is World Editor's (UI\WorldEditData.txt, RandomUnitCollisionRadius).
+    private Body? BodyOf(string id, TypeLook? type) =>
+        _types.FootprintOf(ThingKind.Unit, id) is { } texture ? texture.Body
+        : type == null ? (id == ThingRules.RandomUnit ? new Body(32) : null)
+        : type.Number("ucol", 0f) is > 0f and var radius ? new Body(radius, type.Text("umvt") == "fly")
+        : null;
+
+    // The words of the animation a unit stands in: its type's own, and "alternate" for one that has the ability to root, as the
+    // ancients do in the ground, where they stand unless they were placed uprooted, and for one that is what an ability of its own turns
+    // another type into, as a burrowed crypt fiend or a druid as a bear. A hero's abilities do not count: it has yet to learn them (all
+    // seen in 3.0.1). "swim" is for one that swims.
+    private string AnimationOf(UnitData placed, TypeLook? type, TypeLook? look, bool swims)
+    {
+        var id = placed.TypeId.ToRawcode();
+        var words = look?.Text("uani") is { Length: > 0 } own && own != "_" ? own.Replace(',', ' ').Trim().ToLowerInvariant() : "";
+        var turned = type?.Text("uabi")?.Split(',', StringSplitOptions.TrimEntries).Any(Turns) == true;
+        return $"{words}{(turned ? " alternate" : "")}{(swims ? " swim" : "")}".TrimStart();
+
+        bool Turns(string ability) => looks.Objects.BaseOf(ObjectKind.Ability, ability) is "Aro1" or "Aro2"
+            ? !UnitOwner.IsUprooted(placed)
+            : looks.Find(ObjectKind.Ability, ability)?.Text("Emeu", 1) == id;
+    }
+
+    // Whether ships float at a point and nothing walks, as the map's pathing has it.
+    private bool OnlyShips(float x, float y)
+    {
+        if (grid == null || cells == null)
+        {
+            return false;
+        }
+
+        var column = (int)MathF.Floor((x - grid.Left) / PathingRules.CellSize);
+        var row = (int)MathF.Floor((y - grid.Bottom) / PathingRules.CellSize);
+        var across = (grid.Columns - 1) * Pathing.CellsAcross;
+        var at = (row * across) + column;
+        return column >= 0 && column < across && at >= 0 && at < cells.Length
+            && (cells[at] & (PathingRules.NotWalkable | PathingRules.NotFloatable)) == PathingRules.NotWalkable;
+    }
+
+    // How high the ground is that a unit stands on. Null without a ground.
+    private float? GroundOf(Footing? footing, float x, float y)
+    {
+        if (grid?.GroundAt(x, y) is not { } middle || footing is not { Highest: true, Reach: var reach })
+        {
+            return grid?.GroundAt(x, y);
+        }
+
+        ReadOnlySpan<(float East, float North)> points = [(reach, 0f), (-reach, 0f), (0f, reach), (0f, -reach)];
+        foreach (var (east, north) in points)
+        {
+            middle = MathF.Max(middle, grid.GroundAt(x + east, y + north));
+        }
+
+        return middle;
+    }
+
+    // How far a unit leans with the ground around it.
+    private (float Pitch, float Roll) LeanOf(Footing footing, float x, float y, float facing)
+    {
+        if (grid == null)
+        {
+            return (0f, 0f);
+        }
+
+        var (_, _, mostPitch, mostRoll) = footing;
+        var reach = MathF.Max(footing.Reach, 1f);
+        var (sin, cos) = MathF.SinCos(facing);
+        var pitch = Math.Clamp(-MathF.Atan(Climb(cos, sin)), -mostPitch, mostPitch);
+        return (pitch, Math.Clamp(MathF.Atan(Climb(-sin, cos) * MathF.Cos(pitch)), -mostRoll, mostRoll));
+
+        float Climb(float east, float north) => (At(east, north) - At(-east, -north)) / (2f * reach);
+        float At(float east, float north) => grid.GroundAt(x + (east * reach), y + (north * reach));
+    }
+}

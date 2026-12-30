@@ -1,0 +1,5 @@
+{
+  "$schema": "./schemas/hotkeys.schema.json",
+  "fieldIds": ["Ctrl+I"],
+  "openFolder": ["Ctrl+O"]
+}

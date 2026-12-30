@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.Core\MoonwellEditor.Core.csproj" />
+    <ProjectReference Include="..\..\tools\MoonwellEditor.DevHost\MoonwellEditor.DevHost.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.TestSupport\MoonwellEditor.TestSupport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="MoonwellEditor.Core" />
+    <Using Include="MoonwellEditor.TestSupport" />
+  </ItemGroup>
+
+</Project>
