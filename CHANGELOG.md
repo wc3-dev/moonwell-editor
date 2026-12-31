@@ -6,7 +6,7 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 
 ### Fixed
 
-- Things pasted together with tiles stand where the new tiles allow it: a farm pasted with grass onto bricks is no longer left out.
+- Things pasted together with their ground stand where the new ground allows it, and the preview shows so: a farm pasted with grass onto bricks is no longer left out, and a unit no longer lands on a cliff or in deep water that was there already.
 - A save of a map folder leaves a file alone whose name is that of another with `.writing` behind it, such as `foo.blp.writing`.
 
 ## 0.4.2 (2026-12-31)
@@ -14,7 +14,7 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 ### Fixed
 
 - Maps show in Reforged and Definitive Edition also with an older WebView2, such as version 131, where the graphics stopped each time.
-- Cliffs show the textures that a map has for them as `ReplaceableTextures\Cliff\Cliff0.blp` and `Cliff1.blp`, in every graphics mode.
+- Cliffs show the textures that a map has for them as `ReplaceableTextures\Cliff\Cliff0.blp` and `Cliff1.blp`, in every graphics mode. In Reforged and Definitive Edition its `Cliff0_diffuse` and `Cliff1_diffuse` there come first.
 - Two regions or two cameras whose names become one name in the script, such as "Spawn 1" and "Spawn_1", no longer break the map's script.
 - A new text for an object leaves a sound's dialogue and its speaker as they are, also when they shared that text.
 - A point can be added to a light's direction also where a point beside it has a direction of only zeros.
@@ -29,13 +29,14 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 ### Changed
 
 - In the Trigger Editor, the event's own name for the triggering unit, such as "Dying unit" or "Attacked unit", is listed under "From this trigger" and no longer among the functions. A value made of it, such as "Unit-type of (Dying unit)", is found by typing its name.
+- The files of the browser that shows the editor are in `%LOCALAPPDATA%\MoonwellEditor\app\Browser`. The folder `WebView2` beside it is of 0.4.0 and before, and can be deleted once you no longer use those.
 
 ### Fixed
 
 - In the Trigger Editor, `Tab` and `Shift+Tab` go to every value of a line, also to those inside another: from "Unit-type of (Triggering unit)" to "Triggering unit", and then to the next. `Enter` still takes a value with all that is in it.
 - A map that has one of those rains, in a region or everywhere, is read whole: its regions could not be edited.
 - Player 24's start location has World Editor's colour on the minimap.
-- The map no longer stays white, with a small sad face, when the graphics card stops. It comes back by itself, and shows in Classic when Reforged or Definitive Edition stop the card twice.
+- The map no longer stays white, with a small sad face, when the graphics card stops. It comes back by itself, and shows in Classic when Reforged or Definitive Edition stop the card twice within two minutes.
 
 ## 0.4.0 (2026-12-30)
 
