@@ -35,6 +35,9 @@ public static class Cliffs
 {
     private const string Table = "TerrainArt/CliffTypes.slk";
 
+    // The two textures that all cliffs had before each type got one of its own, whose name still ends in one of these.
+    private static readonly string[] OldNames = ["Cliff0", "Cliff1"];
+
     /// <summary>The cliff and ramp models of a terrain in a graphics mode, and the tiles they cover.</summary>
     public static (IReadOnlyList<CliffPiece> Pieces, CliffTiles Tiles) Of(
         MapEnvironment terrain, IGameFiles files, GraphicsMode mode) => Of(terrain, new CliffModels(files, mode));
@@ -43,12 +46,26 @@ public static class Cliffs
     public static (IReadOnlyList<CliffPiece> Pieces, CliffTiles Tiles) Of(MapEnvironment terrain, CliffModels models) =>
         new CliffBuilder(terrain, FoldersOf(terrain, models.Files), models).Build();
 
-    /// <summary>Each cliff type's texture, in the map's order: its <c>texDir</c> and <c>texFile</c>.</summary>
-    public static IReadOnlyList<string> Textures(MapEnvironment terrain, IGameFiles files) =>
-    [
-        .. RowsOf(terrain, files).Select(row =>
-            row == null ? "" : row.GetValueOrDefault("texDir", "") + "\\" + row.GetValueOrDefault("texFile", "") + ".blp"),
-    ];
+    /// <summary>
+    /// Each cliff type's texture in a graphics mode, in the map's order: its <c>texDir</c> and <c>texFile</c>. But a map can still have
+    /// <c>ReplaceableTextures\Cliff\Cliff0</c> or <c>Cliff1</c> of its own, and in HD and Definitive Edition <c>Cliff0_diffuse</c> before
+    /// it: each type whose texture's name ends in that then has this one, also where the map has the type's own too (seen on 12 types
+    /// in World Editor 3.0.1, 2026-12-31).
+    /// </summary>
+    public static IReadOnlyList<string> Textures(MapEnvironment terrain, IGameFiles files, GraphicsMode mode)
+    {
+        string[] kinds = mode == GraphicsMode.Sd ? [""] : ["_diffuse", ""];
+        var old = OldNames.ToDictionary(name => name, name => kinds
+            .Select(kind => $@"ReplaceableTextures\Cliff\{name}{kind}.blp").FirstOrDefault(path => files.IsMaps(path, mode)));
+        return [.. RowsOf(terrain, files).Select(row => row == null ? "" : TextureOf(row))];
+
+        string TextureOf(IReadOnlyDictionary<string, string> row)
+        {
+            var file = row.GetValueOrDefault("texFile", "");
+            return OldNames.Where(name => file.EndsWith(name, StringComparison.OrdinalIgnoreCase)).Select(name => old[name]).FirstOrDefault()
+                ?? row.GetValueOrDefault("texDir", "") + "\\" + file + ".blp";
+        }
+    }
 
     /// <summary>
     /// The corner's cliff variation: the top three bits of its variation byte, as HiveWE has it. War3Net splits the byte
