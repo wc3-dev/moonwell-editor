@@ -181,6 +181,50 @@ public sealed class ScriptTests
             new Script(text, lua: false, [], older: true).Parts().Select(part => part.Section));
     }
 
+    [Fact]
+    public void A_Lua_script_with_config_before_InitGlobals_is_not_corrupted_by_watched_variables()
+    {
+        const string text =
+            "udg_X = 0\n\n"
+            + "function config()\nend\n\n"
+            + "function InitGlobals()\nend\n\n"
+            + "function InitTrig_Keep()\n    print('keep')\nend\n\n"
+            + "function InitCustomTriggers()\n    InitTrig_Keep()\nend\n\n"
+            + "function main()\n    InitBlizzard()\n    InitGlobals()\nend\n";
+        var script = new Script(text, lua: true, []);
+        var watched = First with
+        {
+            Variables = ["udg_X = 0"],
+            TriggerVariables = [],
+            InitGlobals = ["function InitGlobals()", "    udg_X = 0", "end"],
+            Watched = ["    if (name == \"udg_X\") then return true end"],
+            Functions = ["function InitCustomTriggers()", "end", ""],
+            RunsAtStart = false,
+        };
+
+        Assert.False(script.PutTriggers(watched));
+        Assert.Contains("function main()\n", script.ToString().ReplaceLineEndings("\n"));
+        Assert.Contains("function InitTrig_Keep()\n", script.ToString().ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void A_Jass_script_with_main_before_triggers_is_not_corrupted()
+    {
+        var text =
+            "globals\n    trigger gg_trg_Start = null\nendglobals\n\n"
+            + Banner("Custom Script Code")
+            + Banner("Main Initialization")
+            + "function main takes nothing returns nothing\n    call InitBlizzard()\nendfunction\n\n"
+            + Banner("Triggers")
+            + "function InitTrig_Start takes nothing returns nothing\nendfunction\n\n"
+            + "function InitCustomTriggers takes nothing returns nothing\nendfunction\n";
+
+        var script = Jass(text);
+
+        Assert.False(script.PutTriggers(First));
+        Assert.Contains("function InitTrig_Start takes nothing returns nothing", script.ToString());
+    }
+
     private static readonly TriggerCode First = new(
         ["    integer udg_Count= 0"],
         ["    trigger gg_trg_First = null"],

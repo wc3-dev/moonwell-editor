@@ -227,7 +227,8 @@ internal sealed partial class Script
 
         var items = parts[0].At with { From = parts[0].At.From + BannerLines - 1 };
         var own = parts.FindLastIndex(next, part => part.Section == Section.CustomScript);
-        return to == 0 ? null : (items, new LineRange(own > 0 ? parts[own].At.From : from, to));
+        var main = StartOf("main");
+        return to == 0 || main < to ? null : (items, new LineRange(own > 0 ? parts[own].At.From : from, to));
     }
 
     private (LineRange Items, LineRange Triggers)? LuaTriggerPlaces()
@@ -253,7 +254,9 @@ internal sealed partial class Script
         var from = things.Count > 0 ? things[^1].At.To : items;
         var starts = Enumerable.Range(from, Math.Max(main - from, 0)).LastOrDefault(at => SectionAt(at) == Section.Triggers, -1);
         var end = starts >= 0 ? After(starts) : after;
-        return end < from ? null : (new LineRange(items, things.Count > 0 ? things[0].At.From : from), new LineRange(from, end));
+        return end < from || (Function("config") is { } config && config.From < end)
+            ? null
+            : (new LineRange(items, things.Count > 0 ? things[0].At.From : from), new LineRange(from, end));
     }
 
     // The first of the functions World Editor has right before main, for upgrades, techs and players; main when it has none.
