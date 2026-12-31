@@ -158,6 +158,86 @@ public sealed class GroundUnderThingsTests : IDisposable
         Assert.Equal([copied, side, on], Things);
     }
 
+    [InstallFact]
+    public void Tiles_that_are_pasted_with_things_decide_where_they_can_stand()
+    {
+        var farm = Place(ThingKind.Unit, Farm, 1024);
+        var grassWithFarm = TerrainClip.Of(State, new CopyThingsArgs([farm], new CornerArea(6, 30, 10, 34)));
+        Stroke(1, GroundTool.Paint, Bricks, true, Middle);
+        var tilesAndThings = new PasteParts(Tiles: true, Heights: false, Cliffs: false, Water: false, Things: true);
+
+        // Buildable grass replaces unbuildable bricks underneath, so the farm stays.
+        var pastedFarm = Assert.Single(_map.Terrain.Paste(grassWithFarm, new PasteArgs(Middle, Middle, tilesAndThings)));
+        Assert.NotNull(State.Things.Find(pastedFarm));
+
+        // Same grass pasted onto a grass cliff keeps the cliff, so a footman must not land on it.
+        var footman = Place(ThingKind.Unit, Footman, 1024);
+        var grassWithFootman = TerrainClip.Of(State, new CopyThingsArgs([footman], new CornerArea(6, 30, 10, 34)));
+        Stroke(2, GroundTool.CliffUp, null, true, West + 2048);
+
+        Assert.Empty(_map.Terrain.Paste(grassWithFootman, new PasteArgs(West + 2048, Middle, tilesAndThings)));
+    }
+
+    [InstallTheory]
+    [InlineData("DObh")]
+    [InlineData("ISrb")]
+    public void Doodads_with_pathing_pasted_with_tiles_stay_on_plain_ground_and_are_refused_on_a_cliff(string doodad)
+    {
+        var tilesAndThings = new PasteParts(Tiles: true, Heights: false, Cliffs: false, Water: false, Things: true);
+        var placed = Place(ThingKind.Doodad, doodad, 1024);
+        var grassWithDoodad = TerrainClip.Of(State, new CopyThingsArgs([placed], new CornerArea(6, 28, 10, 32)));
+        Stroke(1, GroundTool.CliffUp, null, true, Middle + 2048);
+
+        var onPlain = Assert.Single(_map.Terrain.Paste(grassWithDoodad, new PasteArgs(Middle - 1024, Middle, tilesAndThings)));
+        Assert.NotNull(State.Things.Find(onPlain));
+        // Even corner 43 (5504) sits inside the cliff side raised around 5888 (46).
+        Assert.Empty(_map.Terrain.Paste(grassWithDoodad, new PasteArgs(West + 2048 - 64, Middle, tilesAndThings)));
+    }
+
+    [InstallFact]
+    public void A_footman_pasted_with_tiles_onto_a_bridge_over_deep_water_stays()
+    {
+        var tilesAndThings = new PasteParts(Tiles: true, Heights: false, Cliffs: false, Water: false, Things: true);
+        var footman = Place(ThingKind.Unit, Footman, 1024);
+        var grassWithFootman = TerrainClip.Of(State, new CopyThingsArgs([footman], new CornerArea(6, 28, 10, 32)));
+        Stroke(1, GroundTool.DeepWater, null, true, Middle + 2048);
+        var bridge = Place(ThingKind.Destructable, "LT06", Middle + 2048);
+
+        // Existing bridge over deep water: pasting grass + footman onto it keeps the footman.
+        var onBridge = Assert.Single(_map.Terrain.Paste(grassWithFootman, new PasteArgs(Middle + 2048, Middle, tilesAndThings)));
+        Assert.NotNull(State.Things.Find(onBridge));
+
+        // Piece holding both a bridge and a footman pasted onto deep water keeps both.
+        var withBridge = TerrainClip.Of(State, new CopyThingsArgs([bridge, onBridge], new CornerArea(44, 28, 48, 32)));
+        Stroke(2, GroundTool.DeepWater, null, true, Middle);
+        var pasted = _map.Terrain.Paste(withBridge, new PasteArgs(Middle, Middle, new PasteParts(true, true, true, true, true)));
+        Assert.Equal(2, pasted.Count);
+    }
+
+    [InstallFact]
+    public void Pasting_tiles_with_a_doodad_elsewhere_keeps_cells_the_map_opened()
+    {
+        var tilesAndThings = new PasteParts(Tiles: true, Heights: false, Cliffs: false, Water: false, Things: true);
+        var bench = Place(ThingKind.Doodad, "DObh", 960);
+        var footman = Place(ThingKind.Unit, Footman, 1216);
+        var clip = TerrainClip.Of(State, new CopyThingsArgs([bench, footman], new CornerArea(6, 28, 12, 32)));
+        Stroke(1, GroundTool.CliffUp, null, true, Middle + 2048);
+
+        // Open the cliff side cells where the footman will land (5568, 3840), 256 to the right of the bench (5312, 3840).
+        var (column, row) = State.Ground!.TileAt(5568, Middle);
+        for (var y = (row - 1) * Pathing.CellsAcross; y < (row + 2) * Pathing.CellsAcross; y++)
+        {
+            for (var x = (column - 1) * Pathing.CellsAcross; x < (column + 2) * Pathing.CellsAcross; x++)
+            {
+                State.Ground.Cells![(y * State.Ground.CellsAcross) + x] = 0x40;
+            }
+        }
+
+        // Clip middle is corner (9, 30) = (1152, 3840), so pasting at 5504 puts the bench at 5312 (col 41) and the footman at 5568 (col 43).
+        var pasted = _map.Terrain.Paste(clip, new PasteArgs(5504, Middle, tilesAndThings));
+        Assert.Equal(2, pasted.Count);
+    }
+
     private int Place(ThingKind kind, string type, float x) => Assert.Single(_map.Terrain.Do(edit =>
         ThingEdits.Place(edit, new PlaceArgs(kind, type, 0, [new PlaceSpot(x, Middle, Variation: 0)], true))));
 

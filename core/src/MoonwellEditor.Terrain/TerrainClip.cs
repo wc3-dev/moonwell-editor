@@ -189,11 +189,10 @@ internal sealed class TerrainClip
             return [];
         }
 
-        // Where more of the ground comes along than its tiles, its pathing is only known once the edit ends.
-        var sameGround = _corners.Length == 0 || args.Parts is { Heights: false, Cliffs: false, Water: false };
+        // Where the ground comes along, its pathing is only known once the edit ends.
+        var sameGround = _corners.Length == 0 || args.Parts is { Tiles: false, Heights: false, Cliffs: false, Water: false };
         var (numbers, refusal) = PutThings(edit, middle, args.Overlap, sameGround);
-        var onlyThings = sameGround && (_corners.Length == 0 || !args.Parts.Tiles);
-        return refusal != null && numbers.Count == 0 && onlyThings ? throw refusal : numbers;
+        return refusal != null && numbers.Count == 0 && sameGround ? throw refusal : numbers;
     }
 
     private void PutCorners(TerrainEdit edit, int left, int bottom, PasteParts parts)

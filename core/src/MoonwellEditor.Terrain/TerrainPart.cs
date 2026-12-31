@@ -349,7 +349,15 @@ public sealed partial class TerrainPart : IMapPart
         var joins = new object();
         TerrainEdit? made = null;
         var numbers = Do(edit => clip.Paste(made = edit, args), joins);
-        var barred = BarredGround.On(State, made!.Remade);
+        var barred = BarredGround.On(State, made!.Remade).ToList();
+        if (numbers.Count > 0 && args.Parts is not { Tiles: false, Heights: false, Cliffs: false, Water: false })
+        {
+            // A copy whose ground came along skipped the barred check while putting things down; catch any whose tile kept its pathing.
+            // Check without the pasted doodads' own cells so they neither hide a cliff nor bar themselves from plain ground.
+            var already = barred.ToHashSet();
+            barred.AddRange(BarredGround.Pasted(State, numbers.ToHashSet(), numbers.Where(number => !already.Contains(number))));
+        }
+
         if (barred.Count > 0)
         {
             Do(edit => ThingEdits.Remove(edit, new ThingsArgs(barred)), joins);

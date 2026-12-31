@@ -185,7 +185,7 @@ name and its game data option, comes with it too (`MapState`); `MapInfo` has wha
 3. Leave out each file that equals the one on disk. Only an imported file that the user took out or moved, or a new light's model that
    was undone, is deleted (`SaveFiles.Remove`), after everything else is written. Only one that stands where a new file has to be goes
    first, as a folder on disk cannot have the name of a file.
-4. Write, all of it or nothing. A folder's files are all written beside their places first, as `<name>.writing`, and then put in place one by
+4. Write, all of it or nothing. A folder's files are all written beside their places first, as `.<name>.writing`, and then put in place one by
    one; when one cannot be, those before it are put back as they were (`FolderWrite`). An archive is written whole, checked, then put in
    place. No older copy of the map is kept (mdlsvensson, 2026-12-29). 0.3.0 left one of each save in `<map>.backup` beside the
    map; the editor does not touch those.

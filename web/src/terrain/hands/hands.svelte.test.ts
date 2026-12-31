@@ -1643,6 +1643,37 @@ describe("a paste", () => {
     press(-600, -600);
     expect(editor.chosen.numbers).toEqual([]);
   });
+
+  it("does not mark pasted things red when only tiles change the ground beneath them", async () => {
+    const blocked = footman({
+      number: 0,
+      x: -64,
+      limits: limitsOf({ bars: pathingRules.notBuildable }),
+    });
+    const tileClip = { columns: 2, rows: 3, things: [blocked] };
+    const { core, editor, move } = await open({
+      answers: { "terrain.clip": () => answered(tileClip), "terrain.paste": () => answered([1]) },
+    });
+    vi.mocked(core.read).mockImplementation(async (address) =>
+      address.endsWith("/pathing") ? new Uint8Array(64).fill(pathingRules.notBuildable) : null,
+    );
+    editor.tools.parts = { tiles: true, heights: false, cliffs: false, water: false, things: true };
+    await editor.things.paste();
+    editor.view.pathingAt = () => pathingRules.notBuildable;
+    const shown = ghosts();
+    move(70, 20);
+    expect(shown.mock.calls.at(-1)?.[0]).toMatchObject([{ tint: 0xffffff }]);
+
+    editor.tools.parts = {
+      tiles: false,
+      heights: false,
+      cliffs: false,
+      water: false,
+      things: true,
+    };
+    move(70, 20);
+    expect(shown.mock.calls.at(-1)?.[0]).toMatchObject([{ tint: 0xff3030 }]);
+  });
 });
 
 describe("a paste of things that keep to the grid", () => {

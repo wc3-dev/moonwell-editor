@@ -45,7 +45,7 @@ public sealed class FailedWriteTests : IDisposable
     {
         Put("first", "last");
         var before = Now();
-        Directory.CreateDirectory(PathOf("last.writing"));
+        Directory.CreateDirectory(PathOf(".last.writing"));
         var map = MapFolder.Open(_files.Map);
         var first = "";
         map.BeforePuttingBack = () => first = File.ReadAllText(PathOf("first"));
@@ -53,7 +53,7 @@ public sealed class FailedWriteTests : IDisposable
         Assert.Throws<MapFolderException>(() => map.Write([("first", [1]), ("last", [1])]));
 
         Assert.Equal("first", first);
-        Directory.Delete(PathOf("last.writing"));
+        Directory.Delete(PathOf(".last.writing"));
         Assert.Equal(before, Now());
     }
 
@@ -72,6 +72,29 @@ public sealed class FailedWriteTests : IDisposable
         Assert.Equal("deleted"u8.ToArray(), map.Read("deleted"));
         Assert.Equal("last"u8.ToArray(), map.Read("last"));
         Assert.Equal(4, Directory.GetFiles(_files.Folder).Length);
+    }
+
+    [Fact]
+    public void A_file_whose_name_ends_in_writing_is_kept_when_the_other_file_is_written()
+    {
+        Put("foo.blp", "foo.blp.writing");
+        var map = MapFolder.Open(_files.Map);
+
+        map.Write([("foo.blp", [1, 2, 3])]);
+
+        Assert.Equal([1, 2, 3], File.ReadAllBytes(PathOf("foo.blp")));
+        Assert.Equal("foo.blp.writing", File.ReadAllText(PathOf("foo.blp.writing")));
+    }
+
+    [Fact]
+    public void Writing_both_a_file_and_its_writing_sibling_keeps_each_content()
+    {
+        var map = MapFolder.Open(_files.Map);
+
+        map.Write([("foo.writing", [2]), ("foo", [1])]);
+
+        Assert.Equal([1], File.ReadAllBytes(PathOf("foo")));
+        Assert.Equal([2], File.ReadAllBytes(PathOf("foo.writing")));
     }
 
     private MapFolderException Fail(params (string Name, byte[]? Bytes)[] files) =>
