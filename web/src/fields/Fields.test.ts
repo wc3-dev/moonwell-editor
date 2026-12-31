@@ -303,6 +303,16 @@ describe("a field's box", () => {
     await fireEvent.blur(box("Model"));
     expect(box("Model").value).toBe("Footman, Captain");
   });
+
+  it("has the whole path of a file selected once Tab has gone to it", async () => {
+    const model = { ...fieldOf({ id: "umdl", label: "Model", type: "string" }), value: "A.mdl" };
+    await show([{ ...model, fileNames: "Me" }]);
+    box("Model").select();
+    box("Model").focus();
+    await settled();
+    const { value, selectionStart, selectionEnd } = box("Model");
+    expect([value, selectionStart, selectionEnd]).toEqual(["A.mdl", 0, 5]);
+  });
 });
 
 describe("a number's box", () => {

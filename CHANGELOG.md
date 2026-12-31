@@ -8,6 +8,8 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 
 - Things pasted together with their ground stand where the new ground allows it, and the preview shows so: a farm pasted with grass onto bricks is no longer left out, and a unit no longer lands on a cliff or in deep water that was there already.
 - A save of a map folder leaves a file alone whose name is that of another with `.writing` behind it, such as `foo.blp.writing`.
+- Triggers go into a Lua script right where its `config` function comes before them: with a trigger that waits for a variable, the save broke the script.
+- What you type in the box of an icon or a model after going there with Tab takes the place of its path, and is no longer added after it.
 
 ## 0.4.2 (2026-12-31)
 

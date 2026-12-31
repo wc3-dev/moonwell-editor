@@ -9,6 +9,7 @@ const widths = {
 
 <script lang="ts">
 /** A text to type. One that can have several lines gets a box for them. */
+import { tick } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import type { HTMLInputAttributes } from "svelte/elements";
 import { boxLook } from "./box.ts";
@@ -84,6 +85,12 @@ const shared = $derived({
     focused = true;
     // By the box itself: it can get the cursor back while what it is a value of goes, and its value cannot be read then.
     kept = event.currentTarget instanceof HTMLTextAreaElement;
+    // All of it is selected when the user comes with Tab, and stays so when its value shows in place of what it is called.
+    const { currentTarget } = event;
+    const { selectionStart, selectionEnd, value: named } = currentTarget;
+    if (resting !== null && selectionStart === 0 && selectionEnd === named.length) {
+      void tick().then(() => currentTarget.select());
+    }
   },
   onblur: () => {
     focused = false;
