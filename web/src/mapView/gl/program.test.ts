@@ -34,7 +34,22 @@ const two = shaders(
   "#version 300 es\nvoid main() { /* two */ }",
 );
 
+/** The modules of every pass, which name their shaders as they load. */
+const passes = import.meta.glob(["./*.ts", "!./*.test.ts"], { eager: true });
+
 describe("the shader programs", () => {
+  it("declare every attribute before they use gl_InstanceID", () => {
+    expect(Object.keys(passes)).toContain("./castPass.ts");
+    const { gl, sources } = context();
+    startPrograms(gl, false);
+    const numbered = sources.filter((source) => source.includes("gl_InstanceID"));
+    expect(numbered.length).toBeGreaterThanOrEqual(4);
+    for (const source of numbered) {
+      const after = source.slice(source.indexOf("gl_InstanceID"));
+      expect(after.match(/^layout\(location = \d+\) in .*$/gm)).toBeNull();
+    }
+  });
+
   it("are made once for a context, and waited for once each", () => {
     const { gl, calls, count } = context();
     const made = program(gl, one);

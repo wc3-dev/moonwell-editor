@@ -25,7 +25,6 @@ const vertex = (cut: boolean) => `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
-${posedGlsl}
 ${
   cut
     ? `layout(location = ${attributes.coordinates}) in vec2 uv;
@@ -33,6 +32,7 @@ layout(location = ${attributes.moreCoordinates}) in vec2 moreUv;
 out vec2 vUv;`
     : ""
 }
+${posedGlsl}
 void main() {
   vec3 n = vec3(0.0);
   vec3 t = vec3(0.0);

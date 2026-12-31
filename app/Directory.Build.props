@@ -9,7 +9,7 @@
     <!-- WebView2's package also has an assembly for WPF, whose WindowsBase version clashes; nothing here uses WPF. -->
     <NoWarn>$(NoWarn);MSB3277</NoWarn>
     <!-- The editor's version, the one place it is set (mdlsvensson, 2026-10-29). -->
-    <Version>0.4.1</Version>
+    <Version>0.4.2</Version>
     <Authors>mdlsvensson</Authors>
     <!-- The core and the page, in the folders beside this one. -->
     <Core>$(MSBuildThisFileDirectory)../core/</Core>
