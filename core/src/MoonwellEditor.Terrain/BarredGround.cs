@@ -99,6 +99,35 @@ internal sealed class BarredGround
             && (BitsOf(pathing.Bare(cell.X, cell.Y)) & bars) != 0;
     }
 
+    /// <summary>
+    /// The numbers of some things that the bare ground is barred to, without the pathing of any doodad or bridge (as in <see cref="On"/>).
+    /// </summary>
+    /// <param name="state">The map's terrain, whose pathing goes by the ground where these things stand.</param>
+    /// <param name="numbers">The things' numbers.</param>
+    public static IReadOnlyList<int> Bare(TerrainState state, IEnumerable<int> numbers)
+    {
+        if (state.Ground is not { Cells: not null } ground)
+        {
+            return [];
+        }
+
+        var (drawn, types) = (new PlacedThings(state.LooksIn(GraphicsMode.Sd), null, null), state.Placing);
+        var pathing = state.PathingWith([]);
+        var terrain = ground.Terrain;
+        var up = (ground.Rows - 1) * Pathing.CellsAcross;
+        return
+        [
+            .. from number in numbers
+               let thing = state.Need(number)
+               let bars = types.LimitsOf(thing)?.Bars ?? 0
+               where bars != 0 && state.Writes(ThingEdits.FileOf(thing))
+                   && CellsUnder.Of(drawn.Of(0, thing), terrain).Any(cell =>
+                       cell.X >= 0 && cell.Y >= 0 && cell.X < ground.CellsAcross && cell.Y < up
+                       && (BitsOf(pathing.Bare(cell.X, cell.Y)) & bars) != 0)
+               select number,
+        ];
+    }
+
     /// <summary>Whether some things that were changed stand there now that did not before. What does already can be moved on.</summary>
     /// <param name="state">The map's terrain, with the change.</param>
     /// <param name="before">The things as they were, by their numbers.</param>

@@ -178,6 +178,22 @@ public sealed class GroundUnderThingsTests : IDisposable
         Assert.Empty(_map.Terrain.Paste(grassWithFootman, new PasteArgs(West + 2048, Middle, tilesAndThings)));
     }
 
+    [InstallTheory]
+    [InlineData("DObh")]
+    [InlineData("ISrb")]
+    public void Doodads_with_pathing_pasted_with_tiles_stay_on_plain_ground_and_are_refused_on_a_cliff(string doodad)
+    {
+        var tilesAndThings = new PasteParts(Tiles: true, Heights: false, Cliffs: false, Water: false, Things: true);
+        var placed = Place(ThingKind.Doodad, doodad, 1024);
+        var grassWithDoodad = TerrainClip.Of(State, new CopyThingsArgs([placed], new CornerArea(6, 28, 10, 32)));
+        Stroke(1, GroundTool.CliffUp, null, true, Middle + 2048);
+
+        var onPlain = Assert.Single(_map.Terrain.Paste(grassWithDoodad, new PasteArgs(Middle - 1024, Middle, tilesAndThings)));
+        Assert.NotNull(State.Things.Find(onPlain));
+        // Even corner 43 (5504) sits inside the cliff side raised around 5888 (46).
+        Assert.Empty(_map.Terrain.Paste(grassWithDoodad, new PasteArgs(West + 2048 - 64, Middle, tilesAndThings)));
+    }
+
     private int Place(ThingKind kind, string type, float x) => Assert.Single(_map.Terrain.Do(edit =>
         ThingEdits.Place(edit, new PlaceArgs(kind, type, 0, [new PlaceSpot(x, Middle, Variation: 0)], true))));
 
