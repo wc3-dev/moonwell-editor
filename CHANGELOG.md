@@ -2,6 +2,13 @@
 
 What changed in each version of the Moonwell Editor. The newest is first, and what is not released yet is at the top.
 
+## Unreleased
+
+### Fixed
+
+- Things pasted together with tiles stand where the new tiles allow it: a farm pasted with grass onto bricks is no longer left out.
+- A save of a map folder leaves a file alone whose name is that of another with `.writing` behind it, such as `foo.blp.writing`.
+
 ## 0.4.2 (2026-12-31)
 
 ### Fixed
