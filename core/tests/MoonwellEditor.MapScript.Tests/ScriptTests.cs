@@ -181,6 +181,37 @@ public sealed class ScriptTests
             new Script(text, lua: false, [], older: true).Parts().Select(part => part.Section));
     }
 
+    [Fact]
+    public void A_Lua_script_with_config_before_InitGlobals_keeps_its_triggers_with_watched_variables()
+    {
+        const string text =
+            "udg_X = 0\n\n"
+            + "function config()\nend\n\n"
+            + "function InitGlobals()\nend\n\n"
+            + "function InitTrig_Old()\n    print('old')\nend\n\n"
+            + "function InitCustomTriggers()\n    InitTrig_Old()\nend\n\n"
+            + "function main()\n    InitBlizzard()\n    InitGlobals()\nend\n";
+        var script = new Script(text, lua: true, []);
+        var watched = First with
+        {
+            Variables = ["udg_X = 0"],
+            TriggerVariables = [],
+            InitGlobals = ["function InitGlobals()", "    udg_X = 0", "end"],
+            Watched = ["    if (name == \"udg_X\") then return true end"],
+            Functions = ["function InitTrig_New()", "    print('new')", "end", "", "function InitCustomTriggers()", "    InitTrig_New()", "end", ""],
+            Starts = true,
+            RunsAtStart = false,
+        };
+
+        Assert.True(script.PutTriggers(watched));
+        var written = script.ToString().ReplaceLineEndings("\n");
+        Assert.Contains("if (name == \"udg_X\") then return true end\n", written);
+        Assert.Contains("function InitTrig_New()\n    print('new')\nend\n", written);
+        Assert.DoesNotContain("InitTrig_Old", written);
+        Assert.Contains("function InitCustomTriggers()\n    InitTrig_New()\nend\n", written);
+        Assert.Contains("function main()\n    InitBlizzard()\n    InitGlobals()\n    InitCustomTriggers()\nend\n", written);
+    }
+
     private static readonly TriggerCode First = new(
         ["    integer udg_Count= 0"],
         ["    trigger gg_trg_First = null"],
