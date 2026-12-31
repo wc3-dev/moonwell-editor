@@ -68,15 +68,14 @@ public sealed class MapArchiveTests : IDisposable
     [Fact]
     public void Reads_stop_when_a_file_exceeds_its_limit()
     {
-        Assert.Equal([1, 2, 3, 4], OpenArchive.BytesOf(new MemoryStream([1, 2, 3, 4]), limit: 4));
-        Assert.Throws<InvalidDataException>(() => OpenArchive.BytesOf(new MemoryStream([1, 2, 3, 4, 5]), limit: 4));
-
         var path = Path.Combine(_folder, "big-listfile.w3x");
         var hugeList = new byte[OpenArchive.MostListBytes + 1];
         Array.Fill(hugeList, (byte)'a');
+        var listFile = MpqFile.New(new MemoryStream(hugeList), "(listfile)");
+        listFile.TargetFlags = MpqFileFlags.Exists | MpqFileFlags.CompressedMulti | MpqFileFlags.SingleUnit;
         var files = new[]
         {
-            MpqFile.New(new MemoryStream(hugeList), "(listfile)"),
+            listFile,
             MpqFile.New(new MemoryStream([1, 2, 3]), "war3map.w3i"),
         };
         using (var archive = new MemoryStream())
@@ -89,8 +88,16 @@ public sealed class MapArchiveTests : IDisposable
             File.WriteAllBytes(path, archive.ToArray());
         }
 
+        // Opening skips the oversized SingleUnit (listfile) without unpacking it.
         var map = MapArchive.Open(path);
         Assert.Equal([1, 2, 3], map.Read("war3map.w3i"));
+
+        // Direct read refuses a SingleUnit file larger than the limit before unpacking.
+        using var stream = OpenArchive.OpenRead(path, FileShare.Read);
+        using var mpq = MpqArchive.Open(stream);
+        Assert.Equal([1, 2, 3], OpenArchive.ReadFile(mpq, stream, "war3map.w3i", limit: 3));
+        Assert.Throws<InvalidDataException>(() => OpenArchive.ReadFile(mpq, stream, "war3map.w3i", limit: 2));
+        Assert.Throws<InvalidDataException>(() => OpenArchive.ReadFile(mpq, stream, "(listfile)", limit: OpenArchive.MostListBytes));
     }
 
     [Fact]

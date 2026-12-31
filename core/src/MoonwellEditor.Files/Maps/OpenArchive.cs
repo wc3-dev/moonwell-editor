@@ -66,8 +66,13 @@ internal sealed class OpenArchive : IDisposable
                 return null;
             }
 
+            if (entry.FileSize > limit)
+            {
+                throw new InvalidDataException($"File is larger than {limit} bytes.");
+            }
+
             using var stream = OpenFile(archive, stored, entry);
-            return stream.CanRead ? BytesOf(stream, limit) : throw new InvalidDataException(Texts.Get("archive.cannotDecompress"));
+            return stream.CanRead ? BytesOf(stream) : throw new InvalidDataException(Texts.Get("archive.cannotDecompress"));
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -83,6 +88,11 @@ internal sealed class OpenArchive : IDisposable
     {
         try
         {
+            if (entry.FileSize > MostFileBytes)
+            {
+                return null;
+            }
+
             using var stream = OpenFile(Mpq, _stream, entry);
             return stream.CanRead ? BytesOf(stream) : null;
         }
@@ -257,26 +267,11 @@ internal sealed class OpenArchive : IDisposable
             entry.Flags.HasFlag(MpqFileFlags.BlockOffsetAdjustedKey) ? entry.FileOffset : null);
     }
 
-    internal static byte[] BytesOf(Stream stream, int limit = MostFileBytes)
+    private static byte[] BytesOf(Stream stream)
     {
         var memory = new MemoryStream();
-        var buffer = new byte[Math.Min(81920, Math.Max(1, limit))];
-        while (true)
-        {
-            var left = limit - memory.Length;
-            var read = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, left + 1));
-            if (read == 0)
-            {
-                return memory.ToArray();
-            }
-
-            if (read > left)
-            {
-                throw new InvalidDataException($"File is larger than {limit} bytes.");
-            }
-
-            memory.Write(buffer, 0, read);
-        }
+        stream.CopyTo(memory);
+        return memory.ToArray();
     }
 
     private void ReadStored(MpqEntry entry, long from, Span<byte> to)
