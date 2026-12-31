@@ -78,6 +78,27 @@ public sealed class TimelinesTests
         Assert.All(before.Zip(Heights()), pair => Assert.Equal(pair.First, pair.Second, 0.5));
     }
 
+    [Theory]
+    [InlineData(LightInterpolation.Hermite)]
+    [InlineData(LightInterpolation.Bezier)]
+    public void Adding_a_point_on_a_zero_length_rotation_key_keeps_the_model_finite(LightInterpolation interpolation)
+    {
+        var model = LightDay.Read(Fixtures.Bytes("we-lights/classic.mdl"))!;
+        var turn = model.Lights[0].Rotation;
+        var (start, end) = (model.Sequences[0].Start, model.Sequences[0].End);
+        turn.SetTrack(new LightTrack(interpolation, null,
+        [
+            new LightKey(start, [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]),
+            new LightKey(end, [0, 0, 0, 1], [0, 0, 0, 1], [0, 0, 0, 1]),
+        ]));
+
+        Timelines.Add(model, turn, 12, [0, 0, 0, 1]);
+
+        Assert.All(
+            turn.Track!.Keys.SelectMany(key => key.Value.Concat(key.InTan ?? []).Concat(key.OutTan ?? [])),
+            number => Assert.True(float.IsFinite(number)));
+    }
+
     [Fact]
     public void A_point_with_another_value_has_straight_lines_to_it_also_in_a_light_with_tangents()
     {
