@@ -142,8 +142,7 @@ internal sealed class FolderWrite(string folder, IReadOnlyList<(string Name, str
     {
         try
         {
-            while (inside.Length > folder.Length && !MissingFiles.IsLink(new DirectoryInfo(inside))
-                && (!Directory.Exists(inside) || !Directory.EnumerateFileSystemEntries(inside).Any()))
+            while (inside.Length > folder.Length && (!Directory.Exists(inside) || !Directory.EnumerateFileSystemEntries(inside).Any()))
             {
                 if (Directory.Exists(inside))
                 {

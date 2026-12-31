@@ -61,7 +61,7 @@ public sealed class MapFolderTests
     }
 
     [Fact]
-    public void Junctions_inside_a_map_folder_are_neither_followed_nor_written_through()
+    public void Linked_folders_are_read_saved_and_copied_while_loops_stop()
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -70,27 +70,29 @@ public sealed class MapFolderTests
 
         var root = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Files.Tests", Guid.NewGuid().ToString("N"));
         var mapPath = Path.Combine(root, "map");
-        var outside = Path.Combine(root, "outside");
-        var junction = Path.Combine(mapPath, "out");
+        var shared = Path.Combine(root, "shared");
+        var copyPath = Path.Combine(root, "copy");
+        var imported = Path.Combine(mapPath, "war3mapImported");
+        var junction = Path.Combine(imported, "shared");
         var loop = Path.Combine(mapPath, "loop");
-        Directory.CreateDirectory(mapPath);
-        Directory.CreateDirectory(outside);
-        File.WriteAllText(Path.Combine(outside, "secret.txt"), "secret");
+        Directory.CreateDirectory(imported);
+        Directory.CreateDirectory(shared);
+        File.WriteAllText(Path.Combine(shared, "asset.txt"), "before");
         try
         {
-            CreateJunction(junction, outside);
+            CreateJunction(junction, shared);
+            CreateJunction(loop, mapPath);
             var map = MapFolder.Open(mapPath);
 
-            Assert.Empty(map.Sizes());
-            Assert.Null(map.Read(@"out\secret.txt"));
-            Assert.False(map.Has(@"out\secret.txt"));
-            Assert.Equal("missing", map.Stamp(@"out\secret.txt"));
-            Assert.Throws<ArgumentException>(() => map.Write([(@"out\secret.txt", [1, 2])]));
-            Assert.Equal("secret", File.ReadAllText(Path.Combine(outside, "secret.txt")));
+            // Linked shared folder is listed, read, saved, and copied, while the cyclic junction stops.
+            Assert.Equal([@"war3mapImported\shared\asset.txt"], map.Sizes().Keys);
+            Assert.Equal("before"u8.ToArray(), map.Read(@"war3mapImported\shared\asset.txt"));
 
-            // Cyclic junction pointing back to the map folder must not recurse infinitely.
-            CreateJunction(loop, mapPath);
-            Assert.Empty(map.Sizes());
+            map.Write([(@"war3mapImported\shared\asset.txt", "after"u8.ToArray())]);
+            Assert.Equal("after", File.ReadAllText(Path.Combine(shared, "asset.txt")));
+
+            MapCopy.Write(map, [], new MapPlace(copyPath, Folder: true));
+            Assert.Equal("after", File.ReadAllText(Path.Combine(copyPath, "war3mapImported", "shared", "asset.txt")));
         }
         finally
         {

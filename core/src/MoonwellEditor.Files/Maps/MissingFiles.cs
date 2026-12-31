@@ -44,31 +44,62 @@ public static class MissingFiles
     /// <summary>What an archive has a file's name as; null for a name that none in it can have.</summary>
     internal static ulong? HashOf(string name) => CanArchiveHold(name) ? MpqHash.GetHashedFileName(name) : null;
 
-    /// <summary>Whether an entry is a symbolic link or directory junction (not a cloud-storage placeholder).</summary>
-    public static bool IsLink(FileSystemInfo entry) =>
-        (entry.Attributes & FileAttributes.ReparsePoint) != 0 && entry.LinkTarget != null;
-
-    /// <summary>Whether any existing path component below <paramref name="folder"/> along <paramref name="name"/> is a link.</summary>
-    public static bool HasLink(string folder, string name)
+    /// <summary>
+    /// The files below a folder whose names do not start with a dot, following directory links while skipping any link that leads back
+    /// to a folder already above it.
+    /// </summary>
+    /// <param name="folder">The root folder.</param>
+    public static IEnumerable<(FileInfo File, string Name)> FilesIn(string folder)
     {
-        var at = folder;
-        foreach (var part in name.Split('\\'))
+        var root = new DirectoryInfo(folder);
+        var above = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { RealPath(root) };
+        return Walk(root, "", above);
+
+        static IEnumerable<(FileInfo, string)> Walk(DirectoryInfo from, string inside, HashSet<string> above)
         {
-            at = Path.Combine(at, part);
-            try
+            foreach (var entry in from.EnumerateFileSystemInfos().Where(entry => !entry.Name.StartsWith('.')))
             {
-                if (IsLink(Directory.Exists(at) ? new DirectoryInfo(at) : new FileInfo(at)))
+                var name = inside + entry.Name;
+                if (entry is FileInfo file)
                 {
-                    return true;
+                    yield return (file, name);
                 }
-            }
-            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
-            {
-                return false;
+                else if (entry is DirectoryInfo sub)
+                {
+                    string real;
+                    try
+                    {
+                        real = RealPath(sub);
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        continue;
+                    }
+
+                    if (!above.Add(real))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        foreach (var found in Walk(sub, name + '\\', above))
+                        {
+                            yield return found;
+                        }
+                    }
+                    finally
+                    {
+                        above.Remove(real);
+                    }
+                }
             }
         }
 
-        return false;
+        static string RealPath(DirectoryInfo directory) =>
+            Path.TrimEndingDirectorySeparator(
+                (directory.LinkTarget != null ? directory.ResolveLinkTarget(returnFinalTarget: true)?.FullName : null)
+                ?? directory.FullName);
     }
 
     /// <summary>The full path of a file below a folder; null for a name that no file there can have, or that leads out of it.</summary>
@@ -76,7 +107,6 @@ public static class MissingFiles
     {
         var parts = name.Split('\\');
         return parts.All(part => part.Length > 0 && part is not ("." or "..") && part.IndexOfAny(Path.GetInvalidFileNameChars()) < 0)
-            && !HasLink(folder, name)
             ? Path.Combine([folder, .. parts])
             : null;
     }
