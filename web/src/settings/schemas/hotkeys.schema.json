@@ -977,6 +977,22 @@
       "default": [],
       "description": "Put the field selected back to the standard"
     },
+    "resetSettings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Put all of the map settings' section that shows back to the standard"
+    },
+    "addForce": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "New force in the map settings"
+    },
     "importFiles": {
       "type": "array",
       "items": {
@@ -1176,6 +1192,14 @@
       },
       "default": ["Ctrl+7"],
       "description": "Show the AI Editor"
+    },
+    "showMapSettings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+8"],
+      "description": "Show the Map Settings"
     },
     "nextPage": {
       "type": "array",

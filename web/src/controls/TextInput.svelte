@@ -34,7 +34,7 @@ type Props = {
   look?: (wrong: boolean) => string;
   /** How wide it is. In its place, one of several lines is also as tall as they are; else it is three lines tall. */
   fit?: keyof typeof widths;
-} & Pick<HTMLInputAttributes, "maxlength" | "spellcheck"> & { "data-field"?: string };
+} & Pick<HTMLInputAttributes, "maxlength" | "spellcheck" | "disabled"> & { "data-field"?: string };
 
 let {
   label,

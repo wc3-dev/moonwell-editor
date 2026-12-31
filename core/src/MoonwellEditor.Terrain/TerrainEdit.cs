@@ -219,6 +219,12 @@ internal sealed class TerrainEdit
     {
         var info = Copies.Of(_state.NeedInfo());
         change(info);
+        SetInfo(info);
+    }
+
+    /// <summary>Puts another info in the place of the map's.</summary>
+    public void SetInfo(MapInfo info)
+    {
         _step.Info = new Swap<MapInfo>(_step.Info?.Before ?? _state.NeedInfo(), info);
         _state.Info = info;
         _state.HeightsChanged();

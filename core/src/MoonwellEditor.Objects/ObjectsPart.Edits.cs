@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Text;
-using System.Text.RegularExpressions;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
@@ -205,6 +203,11 @@ public sealed partial class ObjectsPart
             : throw new RefusedException(ObjectsError.BadText, Texts.Get("error.badString", ("name", reference.Value)));
     }
 
+    /// <summary>
+    /// How many of the objects' values name an entry of the map's strings; more than there can be while a file of them cannot be read.
+    /// </summary>
+    public int UsesOf(int entry) => _unreadable.Count > 0 ? int.MaxValue / 2 : TriggerStrings().Count(each => each.Number == entry);
+
     // Whether one of the map's other files names an entry of the strings file, as its info does for the map's own name.
     private bool IsNamedElsewhere(int number)
     {
@@ -212,8 +215,8 @@ public sealed partial class ObjectsPart
         {
             return OtherTexts.Where(name => _map.Store.IsArchive || !name.Contains('\\'))
                 .Select(_map.Now).OfType<byte[]>()
-                .SelectMany(bytes => TriggerString().Matches(Encoding.Latin1.GetString(bytes)))
-                .Any(match => WtsFile.TriggerString(match.Value) == number);
+                .SelectMany(MapStrings.EntriesIn)
+                .Contains(number);
         }
         catch (RefusedException)
         {
@@ -221,9 +224,6 @@ public sealed partial class ObjectsPart
             return true;
         }
     }
-
-    [GeneratedRegex("TRIGSTR_[0-9]+")]
-    private static partial Regex TriggerString();
 
     // Every modification of the map's object files that refers to an entry of the strings file, with the entry's number.
     private List<(int Number, FieldMod Mod)> TriggerStrings() =>

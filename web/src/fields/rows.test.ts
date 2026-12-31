@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { FieldView } from "../bridge/index.ts";
 import {
+  blocksOf,
   buttonOf,
   type Category,
   categoriesOf,
   countOf,
   favouritesOf,
+  hasLines,
   holds,
   inMode,
   isChanged,
@@ -201,5 +203,36 @@ describe("a button's place on the command card", () => {
   it("is none for another field, or without the other half", () => {
     expect(buttonOf(life, [life, x, y])).toBeNull();
     expect(buttonOf(off, [x, y, off])).toBeNull();
+  });
+});
+
+describe("the map's settings", () => {
+  it("have their categories as they come, by the names they have", () => {
+    const fields = [
+      fieldOf({ id: "b", category: "Upkeep", sort: "z" }),
+      fieldOf({ id: "a", category: "Armor" }),
+      fieldOf({ id: "c", category: "Upkeep", sort: "y" }),
+    ];
+    expect(shape(categoriesOf(fields, true))).toEqual([
+      ["Upkeep", ["c", "b"]],
+      ["Armor", ["a"]],
+    ]);
+    expect(categoriesOf(fields, true).map(({ name }) => name)).toEqual(["Upkeep", "Armor"]);
+  });
+
+  it("are made in blocks where there are more than an object has", () => {
+    const rowsOf = (count: number) =>
+      categoriesOf(Array.from({ length: count }, (_, at) => fieldOf({ id: `f${at}` }))).flatMap(
+        ({ rows }) => rows,
+      );
+    expect(blocksOf(rowsOf(100)).map(({ length }) => length)).toEqual([100]);
+    expect(blocksOf(rowsOf(101)).map(({ length }) => length)).toEqual([40, 40, 21]);
+    expect(blocksOf(rowsOf(101)).flat()).toEqual(rowsOf(101));
+  });
+
+  it("have a box of several lines where the core says so", () => {
+    expect(hasLines(fieldOf({ id: "description", meta: "lines" }))).toBe(true);
+    expect(hasLines(fieldOf({ id: "name" }))).toBe(false);
+    expect(hasLines(fieldOf({ id: "utub" }))).toBe(true);
   });
 });

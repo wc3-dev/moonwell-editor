@@ -16,7 +16,7 @@ Each folder in `src/` is a module. What another module may use of it is what its
 | `mapView`      | Draws the map and what stands on it                                         | Bridge                                                                     |
 | `modelPreview` | One of the game's models, turning                                           | Controls, bridge, settings, map view                                       |
 | `values`       | The rows and boxes of values, for the fields and the inspectors             | Controls, bridge, lists                                                    |
-| `fields`       | An object's fields: what each is, and the boxes that edit them              | Controls, bridge, settings, lists, values, model preview                   |
+| `fields`       | The fields of an object or of the map's settings, and the boxes for them    | Controls, bridge, settings, lists, values, model preview                   |
 | `tooltips`     | An object's tooltip as the game shows it, and the editor of its texts       | Controls, bridge, settings, lists, fields                                  |
 | `objects`      | The object page: the tree, one object, and what is done with whole ones     | Controls, bridge, settings, lists, values, fields, model preview, tooltips |
 | `sounds`       | The sound page: the map's sounds, the files that can become one, playing    | Controls, bridge, settings, values                                         |
@@ -26,6 +26,7 @@ Each folder in `src/` is a module. What another module may use of it is what its
 | `functions`    | A function in words, and what a parameter of it can be set to               | Controls, bridge, lists                                                    |
 | `triggers`     | The trigger page: the tree, what is selected in it, and dialogs             | Controls, bridge, settings, lists, functions, scripts                      |
 | `ai`           | The AI page: the parts of an AI, its lists, and what can be added to them   | Controls, bridge, settings, lists, values, functions, scripts              |
+| `mapSettings`  | The page of the map's settings: its fields, players, forces and technology  | Controls, bridge, settings, lists, values, fields                          |
 | `console`      | What is wrong with the map, and the shells, in xterm.js                     | Controls, bridge, settings                                                 |
 | `shell`        | Everything around the pages (below)                                         | Controls, bridge, settings                                                 |
 
@@ -628,6 +629,22 @@ condition that shows in `Condition`.
   it. To rename, replace or remove one is for the Files page.
 - **One thing at a time is done to the lines** (`Lines.#inTurn`), as their places are right only once the last edit shows. A line that is
   added waits for the one before it. A move does not wait, it is left out: so a key held down goes on when the last step shows.
+
+## The page of the map's settings
+
+`MapSettingsEditor` (`mapSettings/editor.svelte.ts`) is what the page shows: one section of the settings (`sections.ts`), which the
+contents list. A section is a sheet of fields, or one of players, forces, start priorities and the three kinds of technology.
+
+- **A sheet shows as an object's fields do** (`Fields`): the core gives its settings in the same form (`HasFields`). What is said of a kind
+  of object, such as its favourites and hidden categories, is said of a sheet by its name. Its categories stand as they come.
+- **A sheet has lists of its own** (`FieldsHost.choices`) besides those of the game's data.
+- **Real numbers show with all their decimals** where three would leave some out: many constants are smaller than that.
+- **A long list is made in blocks** (`Later.svelte`), each once it comes near what shows. The Game Interface has 876 rows, which take half
+  a second at once. A block with a changed field is made from the start, for its mark beside the scroll bar.
+- **Players, forces and priorities are one answer of the core's** (`MapPlayers`), and the technology another (`Technology`).
+- **The technology is one table,** of the objects as the Object Editor's tree has them by the players. A cell of a folder counts what is in it
+  (`tally.ts`), and a click on it sets all of it as the filter leaves it. A click on a row that is chosen is for all rows that are.
+  A second click right after waits for the first, and goes on from what that made.
 
 ## The script editor
 

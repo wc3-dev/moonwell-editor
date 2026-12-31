@@ -110,6 +110,41 @@ public class WtsFileTests
         Assert.Empty(file.ToBytes());
     }
 
+    [Fact]
+    public void An_entry_that_is_added_comes_last_with_the_next_number_and_goes_again()
+    {
+        var file = WtsFile.Read("STRING 9\n{\nNine\n}\nSTRING 2\n{\nTwo\n}"u8.ToArray());
+        var bytes = file.ToBytes();
+
+        Assert.Equal(10, file.Add("Ten\r\nand more"));
+        Assert.Equal(11, file.Add(""));
+        Assert.Null(file.Add("a\n}\nb"));
+        Assert.True(file.Set(11, "Eleven"));
+
+        Assert.Equal(("Ten\nand more", "Eleven"), (file.Get(10), file.Get(11)));
+        Assert.Equal(
+            "STRING 9\n{\nNine\n}\nSTRING 2\n{\nTwo\n}\nSTRING 10\n{\nTen\nand more\n}\n\nSTRING 11\n{\nEleven\n}\n\n"u8.ToArray(),
+            file.ToBytes());
+        Assert.Equal("Ten\nand more", WtsFile.Read(file.ToBytes()).Get(10));
+
+        file.Remove(11);
+        file.Remove(10);
+        Assert.Null(file.Get(10));
+        Assert.Equal(bytes, file.ToBytes());
+    }
+
+    [Fact]
+    public void A_new_file_starts_as_World_Editors()
+    {
+        var file = WtsFile.New();
+        Assert.True(file.IsNew);
+
+        Assert.Equal(0, file.Add("First"));
+
+        Assert.False(file.IsNew);
+        Assert.Equal("\uFEFFSTRING 0\r\n{\r\nFirst\r\n}\r\n\r\n", System.Text.Encoding.UTF8.GetString(file.ToBytes()));
+    }
+
     [Theory]
     [InlineData("TRIGSTR_016", 16)]
     [InlineData("TRIGSTR_1", 1)]

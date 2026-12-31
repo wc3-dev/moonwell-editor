@@ -59,8 +59,8 @@ public sealed class OpenMap
     public IMapStore Store { get; }
 
     /// <summary>
-    /// The map's game data option as it is on disk; null when it has no info file the editor can read. A save can give the map another
-    /// one, as the mark of a melee map is part of it (<see cref="MeleeMark"/>).
+    /// The map's game data option; null when it has no info file the editor can read. An edit of the info can change it, and so can a
+    /// save, as the mark of a melee map is part of it (<see cref="MeleeMark"/>).
     /// </summary>
     public MapOptions? Options { get; private set; }
 
@@ -179,6 +179,30 @@ public sealed class OpenMap
         }
 
         TellFound(edit.Empty ? [] : edit.Parts);
+    }
+
+    /// <summary>Has each part follow, in the same edit, the game data option that the edit gives the map.</summary>
+    /// <param name="edit">The edit that is being made.</param>
+    /// <param name="after">The option now, which can be the same.</param>
+    public void SetOptions(Edit edit, MapOptions after)
+    {
+        var before = Options;
+        if (before == after)
+        {
+            return;
+        }
+
+        Put(after);
+        edit.Did(() => Put(after), () => Put(before));
+
+        void Put(MapOptions? options)
+        {
+            Options = options;
+            foreach (var part in Parts.Where(part => part.OptionsChanged()))
+            {
+                edit.Touch(part);
+            }
+        }
     }
 
     /// <summary>

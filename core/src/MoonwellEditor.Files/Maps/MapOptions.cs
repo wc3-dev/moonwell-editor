@@ -23,18 +23,17 @@ public sealed record MapOptions(string DataSet, string DataVersion, string Value
     /// The map's option from its <c>war3map.w3i</c>; null when the map has none or it cannot be read. One from before patch 1.32 does
     /// not say its data version: that is Frozen Throne for an expansion map, and Reign of Chaos for any other.
     /// </summary>
-    public static MapOptions? Read(IMapStore store)
-    {
-        if (Info(store) is not { } info)
-        {
-            return null;
-        }
+    public static MapOptions? Read(IMapStore store) => Info(store) is { } info ? Of(store, info) : null;
 
-        var version = info.FormatVersion >= WithDataVersion ? info.GameDataVersion
-            : IsExpansion(store, info) ? GameDataVersion.TFT
-            : GameDataVersion.RoC;
-        return Of(info.GameDataSet, version, info.MapFlags.HasFlag(MapFlags.MeleeMap));
-    }
+    /// <summary>The option of a map that has another info than on disk.</summary>
+    public static MapOptions Of(IMapStore store, MapInfo info) => Of(
+        info.GameDataSet, VersionOf(store, info), info.MapFlags.HasFlag(MapFlags.MeleeMap));
+
+    /// <summary>The data version of a map, also where its info does not say it.</summary>
+    public static GameDataVersion VersionOf(IMapStore store, MapInfo info) =>
+        info.FormatVersion >= WithDataVersion ? info.GameDataVersion
+        : IsExpansion(store, info) ? GameDataVersion.TFT
+        : GameDataVersion.RoC;
 
     /// <summary>
     /// The map's name as its info file writes it (a <c>TRIGSTR_n</c> for most maps) and whether it is an expansion

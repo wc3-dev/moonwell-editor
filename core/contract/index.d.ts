@@ -182,6 +182,30 @@ export type Bridge = {
     };
     errors: TerrainError | MapError;
   };
+  /** The open map's settings: all that World Editor has in its Scenario menu, and its gameplay constants, interface and post processing. The size and the bounds of the map are the terrain's (`terrain.bounds`). */
+  mapSettings: {
+    commands: {
+      addForce: { args: Record<string, never>; answer: null };
+      movePlayers: { args: MovePlayersArgs; answer: null };
+      players: { args: Record<string, never>; answer: PlayersView };
+      removeForce: { args: RemoveForceArgs; answer: null };
+      reset: { args: SheetArgs; answer: null };
+      set: { args: SetSheetArgs; answer: null };
+      setForce: { args: SetForceArgs; answer: null };
+      setPlayers: { args: SetPlayersArgs; answer: null };
+      setPriorities: { args: SetPrioritiesArgs; answer: null };
+      setTech: { args: SetTechArgs; answer: null };
+      setUpgrades: { args: SetUpgradesArgs; answer: null };
+      sheet: { args: SheetArgs; answer: SheetView };
+      technology: { args: Record<string, never>; answer: TechnologyView };
+      useForces: { args: UseForcesArgs; answer: null };
+      useTechnology: { args: UseTechnologyArgs; answer: null };
+    };
+    tells: Record<never, never>;
+    events: Record<never, never>;
+    files: Record<never, never>;
+    errors: MapSettingsError | TerrainError | ObjectsError | MapError;
+  };
   /** The open map's own lights of the day and the night, which World Editor makes in its Light Editor. How they light the map at an hour is for the terrain to say (`terrain.lights`). */
   light: {
     commands: {
@@ -533,6 +557,14 @@ export declare const toolRules: {
   readonly minimapSize: number;
   /** The edges of a region lie on a grid so far apart. */
   readonly regionGrid: number;
+};
+
+/** What both sides know of a map's players and forces. */
+export declare const mapPlayerRules: {
+  /** How many players a map can have, and how many forces. */
+  readonly most: number;
+  /** How many characters World Editor takes for a player's name. */
+  readonly nameLength: number;
 };
 
 /** What the values of a light can be, as World Editor's Light Editor has it (3.0.1). */
@@ -1614,6 +1646,14 @@ export type ExportedImports = {
   left: LeftImport[];
 };
 
+/** Something to know of the map. */
+export type Fact = {
+  /** What it is. */
+  label: string;
+  /** What it is in this map. */
+  value: string;
+};
+
 /** How an object file stores a field's value. */
 export type FieldStore = "int" | "real" | "unreal" | "string";
 
@@ -2211,6 +2251,19 @@ export type MapFog = {
   most: number;
 };
 
+/** One force. */
+export type MapForce = {
+  /** The name. */
+  name: string;
+  /** The numbers of the map's players in it. */
+  players: number[];
+  /** What they share. */
+  shares: MapForceShare[];
+};
+
+/** What the forces of a map share among their players. */
+export type MapForceShare = "allied" | "alliedVictory" | "vision" | "control" | "advancedControl";
+
 /** The map that was opened or read again. */
 export type MapInfo = {
   /** The map folder's name, or the archive's file name (`Arena.w3x`). */
@@ -2247,6 +2300,31 @@ export type MapOptions = {
 /** What the user can point at on the map to fill a parameter. */
 export type MapPick = "unit" | "item" | "destructable" | "region" | "camera" | "point";
 
+/** One player. */
+export type MapPlayer = {
+  /** The number, from 0. */
+  number: number;
+  /** The name. One that the map has not has the name it would get. */
+  name: string;
+  /** Who plays it; none for one that the map has not. */
+  controller: MapPlayerController;
+  /** The race. */
+  race: MapPlayerRace;
+  /** Whether it always starts at its own start location. */
+  fixedStart: boolean;
+  /** What its interface looks like. */
+  skin: MapPlayerSkin;
+};
+
+/** Who plays for a player. */
+export type MapPlayerController = "none" | "user" | "computer" | "neutral" | "rescuable";
+
+/** A player's race. */
+export type MapPlayerRace = "selectable" | "human" | "orc" | "undead" | "nightElf";
+
+/** The race that a player's interface looks like. */
+export type MapPlayerSkin = "selected" | "human" | "orc" | "undead" | "nightElf" | "forsaken";
+
 /** A point of the map, in the game's coordinates. */
 export type MapPoint = {
   /** How far east. */
@@ -2254,6 +2332,9 @@ export type MapPoint = {
   /** How far north. */
   y: number;
 };
+
+/** How much a player is to start near another one, or far from an enemy, where the game places them. */
+export type MapPriority = "none" | "low" | "high";
 
 /** A rectangle in the game's coordinates. */
 export type MapRect = {
@@ -2266,6 +2347,9 @@ export type MapRect = {
   /** Its top edge. */
   top: number;
 };
+
+/** Why a message about the map's settings is refused, besides for what a value of an object is refused for. */
+export type MapSettingsError = "noSetting" | "mapSettingsFile" | "ownScript";
 
 /** Where the open map stands. */
 export type MapState = {
@@ -2412,6 +2496,14 @@ export type MoveItemArgs = {
   parent: number;
   /** Its place among what is there, counted without itself. */
   index: number;
+};
+
+/** What `mapSettings.movePlayers` takes. */
+export type MovePlayersArgs = {
+  /** The players' numbers. */
+  players: number[];
+  /** The place of the force they go into. */
+  force: number;
 };
 
 /** Where an imported file goes. What is null stays as it is. */
@@ -2892,6 +2984,40 @@ export type PlayState = {
   code: number | null;
 };
 
+/** What changes of a player. Null for what stays as it is. */
+export type PlayerChange = {
+  /** The player's number. */
+  number: number;
+  /** The name. */
+  name?: string | null;
+  /** Who plays it. A map without the player gets it, and one with it loses it for none. */
+  controller?: MapPlayerController | null;
+  /** The race. */
+  race?: MapPlayerRace | null;
+  /** Whether it always starts at its own start location. */
+  fixedStart?: boolean | null;
+  /** What its interface looks like. */
+  skin?: MapPlayerSkin | null;
+};
+
+/** The map's players and forces. */
+export type PlayersView = {
+  /** Why they cannot be edited; null when they can. */
+  readOnly: string | null;
+  /** Whether the map says who is in which force. Everyone is in the first one otherwise. */
+  customForces: boolean;
+  /** Whether nobody can change the players before the game, which the map can have with forces of its own only. */
+  fixed: boolean;
+  /** Every player that a map can have, by number, also those that this one has not. */
+  players: MapPlayer[];
+  /** The forces, one at least. */
+  forces: MapForce[];
+  /** Near whom each player is to start. */
+  allyPriorities: StartPriority[];
+  /** Far from whom. */
+  enemyPriorities: StartPriority[];
+};
+
 /** One of the map's random groups: the game picks one line for all the things placed from it. */
 export type RandomGroup = {
   /** Its number, which a thing's properties name. */
@@ -2975,6 +3101,12 @@ export type RegionMark = {
 export type ReloadArgs = {
   /** True to drop its unsaved edits. */
   discard?: boolean;
+};
+
+/** What `mapSettings.removeForce` takes. */
+export type RemoveForceArgs = {
+  /** The force's place. Its players go into the one before it, or after it for the first. */
+  force: number;
 };
 
 /** What `light.removePoint` takes. */
@@ -3301,6 +3433,16 @@ export type SetCodeArgs = {
   code: string;
 };
 
+/** What `mapSettings.setForce` takes. Null for what stays as it is. */
+export type SetForceArgs = {
+  /** The force's place. */
+  force: number;
+  /** The name. */
+  name?: string | null;
+  /** What its players share. What needs something else brings that along. */
+  shares?: MapForceShare[] | null;
+};
+
 /** The map's own script; what is left out stays. */
 export type SetHeaderArgs = {
   /** The comment on it. */
@@ -3357,6 +3499,12 @@ export type SetParameterArgs = {
   holder?: number | null;
 };
 
+/** What `mapSettings.setPlayers` takes: changes of players, all in one edit. */
+export type SetPlayersArgs = {
+  /** The changes. */
+  players: PlayerChange[];
+};
+
 /** A point of the ground for a parameter that holds one. */
 export type SetPointArgs = {
   /** The trigger's id. */
@@ -3369,6 +3517,14 @@ export type SetPointArgs = {
   y: number;
   /** The number of the function whose parameter it is, as in SetParameterArgs. */
   holder?: number | null;
+};
+
+/** What `mapSettings.setPriorities` takes. */
+export type SetPrioritiesArgs = {
+  /** Whether they are for enemies, else for allies. */
+  enemies: boolean;
+  /** The priorities that change; those between users only count for anything. */
+  priorities: StartPriority[];
 };
 
 /** New properties for placed things. */
@@ -3417,6 +3573,14 @@ export type SetRegionsArgs = {
   sound?: string | null;
 };
 
+/** What `mapSettings.set` takes: values of a group of settings, all in one edit. */
+export type SetSheetArgs = {
+  /** The group of settings. */
+  sheet: SettingSheet;
+  /** The values, by the ids of their fields and level 0. When one is refused, none is set. */
+  values: NewValue[];
+};
+
 /** What `sounds.set` takes. What is left out stays, and a number is kept to what it can be. */
 export type SetSoundsArgs = {
   /** The numbers of the sounds. */
@@ -3447,6 +3611,28 @@ export type SetSoundsArgs = {
   channel?: number | null;
 };
 
+/** What `mapSettings.setTech` takes. */
+export type SetTechArgs = {
+  /** Whether they are abilities, else units, buildings and items. */
+  kind: TechnologyKind;
+  /** The ids. */
+  ids: string[];
+  /** For whom. */
+  players: number[];
+  /** Whether they can be had. */
+  available: boolean;
+};
+
+/** What `mapSettings.setUpgrades` takes. */
+export type SetUpgradesArgs = {
+  /** The upgrades, or levels of them. */
+  upgrades: UpgradePlace[];
+  /** For whom. */
+  players: number[];
+  /** What they are. A level that cannot be had takes those above it along, and one that is there from the start those below it. One that can be researched again makes those below it no less than that, and those above it no more. */
+  state: UpgradeState;
+};
+
 /** What a variable becomes. */
 export type SetVariableArgs = {
   /** Its id. */
@@ -3454,6 +3640,9 @@ export type SetVariableArgs = {
   /** All about it. */
   variable: VariableInput;
 };
+
+/** The groups of settings that are single values. */
+export type SettingSheet = "description" | "options" | "water" | "loadingScreen" | "preferences" | "postProcessing" | "constants" | "interface";
 
 /** A file that was saved or deleted, by the editor or another program. */
 export type SettingsChange = {
@@ -3500,6 +3689,24 @@ export type SharedProperties = {
   differ: ThingValue[];
   /** Whether they are all of one type. */
   oneType: boolean;
+};
+
+/** What `mapSettings.sheet` and `mapSettings.reset` take. */
+export type SheetArgs = {
+  /** The group of settings. */
+  sheet: SettingSheet;
+};
+
+/** A group of settings as the page shows it. */
+export type SheetView = {
+  /** Why none of it can be edited; null when it can. */
+  readOnly: string | null;
+  /** The settings, each a field as an object has them, without levels. Its category is what it is listed under, in the page's words. Those that count for nothing in the map as it is are left out, such as the color of a fog that is off. */
+  fields: FieldView[];
+  /** The lists that they are chosen from which `gameData.choices` does not have, by the keys of the fields. */
+  choices: Record<string, ChoiceList>;
+  /** What else there is to know, which nobody can change. */
+  facts: Fact[];
 };
 
 /** The models the game lays along the water's shore, particle emitters all. */
@@ -3616,6 +3823,16 @@ export type StartLightArgs = {
   mode: GraphicsMode;
 };
 
+/** One player's priority to start near another one, or far from it. */
+export type StartPriority = {
+  /** The player's number. */
+  player: number;
+  /** The other one's. */
+  other: number;
+  /** How much. */
+  priority: MapPriority;
+};
+
 /** What `terminal.start` takes. */
 export type StartShellArgs = {
   /** The shell, by its id. The first one found runs in place of one that is not there. */
@@ -3652,6 +3869,25 @@ export type StrokeArgs = {
   keepWater?: boolean;
   /** Whether nothing more comes of the stroke, which then takes the things off the map that stand on ground barred to them as it left it. */
   last?: boolean;
+};
+
+/** What of the game's technology a map can have changed, each of which World Editor turns on by itself. */
+export type TechnologyKind = "techtree" | "abilities" | "upgrades";
+
+/** What the map's players do not have, or have from the start. */
+export type TechnologyView = {
+  /** Why it cannot be edited; null when it can. */
+  readOnly: string | null;
+  /** What of it the map has changed. */
+  custom: TechnologyKind[];
+  /** The numbers of the map's players. */
+  players: number[];
+  /** The units, buildings, items and abilities that some players do not have. */
+  unavailable: UnavailableTech[];
+  /** The levels of upgrades that some do not have, or have from the start. */
+  upgrades: UpgradeLevel[];
+  /** How many levels each upgrade has that has more than one, by its id. */
+  levels: Record<string, number>;
 };
 
 /** Why no shell started. */
@@ -4202,6 +4438,14 @@ export type TypedArgs = {
   text: string;
 };
 
+/** A unit, building, item or ability that some players do not have. */
+export type UnavailableTech = {
+  /** Its id. */
+  id: string;
+  /** Who. */
+  players: number[];
+};
+
 /** A unit's shadow image, the picture Classic lays flat on the ground under it (`ushu`, `ushx`, `ushy`, `ushw`, `ushh`, `ushr`). */
 export type UnitShadow = {
   /** The picture's path, `ReplaceableTextures\Shadows\Shadow.blp`. */
@@ -4218,12 +4462,51 @@ export type UnitShadow = {
   onWater: boolean;
 };
 
+/** A level of an upgrade that is not as in the game for some players. */
+export type UpgradeLevel = {
+  /** The upgrade's id. */
+  id: string;
+  /** The level, from 1. */
+  level: number;
+  /** What it is. */
+  state: UpgradeState;
+  /** For whom. */
+  players: number[];
+};
+
+/** A level of an upgrade, or all of them. */
+export type UpgradePlace = {
+  /** The upgrade's id. */
+  id: string;
+  /** The level, from 1; null for all. */
+  level?: number | null;
+};
+
+/** What there is of a level of an upgrade. */
+export type UpgradeState = "unavailable" | "available" | "researched";
+
 /** What `imports.upload` takes: a file the page was given, such as one dropped on it, or a piece of it. It gives a number for the file, which `imports.add` takes once all of it is there. */
 export type UploadArgs = {
   /** The piece. */
   bytes: string;
   /** The number the first piece got; null for that one. */
   upload?: number | null;
+};
+
+/** What `mapSettings.useForces` takes. */
+export type UseForcesArgs = {
+  /** Whether the map has forces of its own. Without, it has one with everybody in it; null to leave it. */
+  custom?: boolean | null;
+  /** Whether nobody can change the players before the game; null to leave it. */
+  fixed?: boolean | null;
+};
+
+/** What `mapSettings.useTechnology` takes. */
+export type UseTechnologyArgs = {
+  /** What of the technology. */
+  kind: TechnologyKind;
+  /** Whether the map changes it. When not, all that it changed is as in the game again. */
+  custom: boolean;
 };
 
 /** Things on the map. */

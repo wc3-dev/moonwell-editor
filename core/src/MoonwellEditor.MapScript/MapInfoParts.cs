@@ -39,13 +39,8 @@ internal sealed class CameraBoundsPart : PlacedPart
             ];
         }
 
-        return new Content { Lines = [LineOf(files, "SetCameraBounds", corners)] };
+        return new Content { Lines = [MainLines.Call(files, "SetCameraBounds", corners)] };
     }
-
-    /// <summary>A line of <c>main</c> or <c>config</c> that calls a native, in the map's language.</summary>
-    public static string LineOf(PlacedFiles files, string native, params string[] args) => files.Lua
-        ? $"{native}({string.Join(", ", args)})"
-        : $"    call {native}( {string.Join(", ", args)} )";
 }
 
 /// <summary>
@@ -63,7 +58,7 @@ internal sealed class StartLocationsPart : PlacedPart
     {
         Lines =
         [
-            .. files.Info.Players.Select((player, place) => CameraBoundsPart.LineOf(
+            .. files.Info.Players.Select((player, place) => MainLines.Call(
                 files,
                 "DefineStartLocation",
                 JassLiteral.Int(place),
@@ -92,7 +87,7 @@ internal sealed class SurroundingsPart : PlacedPart
         var light = info.LightEnvironment == 0 ? info.Tileset : info.LightEnvironment;
         var own = files.Lights;
         string Line(string native, params string[] texts) =>
-            CameraBoundsPart.LineOf(files, native, [.. texts.Select(JassLiteral.String)]);
+            MainLines.Call(files, native, [.. texts.Select(JassLiteral.String)]);
         return new Content
         {
             Lines =
@@ -106,4 +101,13 @@ internal sealed class SurroundingsPart : PlacedPart
             ],
         };
     }
+}
+
+/// <summary>Writes the lines of <c>main</c> and <c>config</c>.</summary>
+internal static class MainLines
+{
+    /// <summary>A line that calls a native or a function, in the map's language.</summary>
+    public static string Call(PlacedFiles files, string native, params string[] args) => files.Lua
+        ? $"{native}({string.Join(", ", args)})"
+        : $"    call {native}( {string.Join(", ", args)} )";
 }

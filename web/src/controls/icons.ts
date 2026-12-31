@@ -1,8 +1,11 @@
 /** The page's own icons: what its buttons do and what stands in its lists. Those of World Editor are in `drawings.ts`. */
 
 import comment from "./drawings/Actions-Comment.svg?raw";
+import dialog from "./drawings/Actions-Dialog.svg?raw";
+import game from "./drawings/Actions-Game.svg?raw";
 import hero from "./drawings/Actions-Hero.svg?raw";
 import condition from "./drawings/Actions-Logical.svg?raw";
+import player from "./drawings/Actions-Player.svg?raw";
 import variable from "./drawings/Actions-SetVariables.svg?raw";
 import sound from "./drawings/Actions-Sound.svg?raw";
 import unitGroup from "./drawings/Actions-UnitGroup.svg?raw";
@@ -18,6 +21,7 @@ import arrowUp from "./icons/arrowUp.svg?raw";
 import boundary from "./icons/boundary.svg?raw";
 import boundaryRemove from "./icons/boundaryRemove.svg?raw";
 import castle from "./icons/castle.svg?raw";
+import check from "./icons/check.svg?raw";
 import chevronDown from "./icons/chevronDown.svg?raw";
 import chevronLeft from "./icons/chevronLeft.svg?raw";
 import chevronRight from "./icons/chevronRight.svg?raw";
@@ -54,6 +58,7 @@ import folder from "./icons/folder.svg?raw";
 import folderInput from "./icons/folderInput.svg?raw";
 import folderOpen from "./icons/folderOpen.svg?raw";
 import folderPlus from "./icons/folderPlus.svg?raw";
+import glow from "./icons/glow.svg?raw";
 import hammer from "./icons/hammer.svg?raw";
 import house from "./icons/house.svg?raw";
 import housePlus from "./icons/housePlus.svg?raw";
@@ -66,6 +71,7 @@ import lower from "./icons/lower.svg?raw";
 import map from "./icons/map.svg?raw";
 import mapFile from "./icons/mapFile.svg?raw";
 import mapPlus from "./icons/mapPlus.svg?raw";
+import mapSettings from "./icons/mapSettings.svg?raw";
 import minus from "./icons/minus.svg?raw";
 import mirrorX from "./icons/mirrorX.svg?raw";
 import mirrorY from "./icons/mirrorY.svg?raw";
@@ -127,6 +133,7 @@ export const icons = {
   boundary: drawn(boundary),
   boundaryRemove: drawn(boundaryRemove),
   castle: drawn(castle),
+  check: drawn(check),
   chevronDown: drawn(chevronDown),
   chevronLeft: drawn(chevronLeft),
   chevronRight: drawn(chevronRight),
@@ -147,6 +154,7 @@ export const icons = {
   copy: drawn(copy),
   cut: drawn(cut),
   deepWater: drawn(deepWater),
+  dialog: drawn(dialog),
   dice: drawn(dice),
   duplicate: drawn(duplicate),
   eraser: drawn(eraser),
@@ -167,6 +175,8 @@ export const icons = {
   folderInput: drawn(folderInput),
   folderOpen: drawn(folderOpen),
   folderPlus: drawn(folderPlus),
+  game: drawn(game),
+  glow: drawn(glow),
   hammer: drawn(hammer),
   hero: drawn(hero),
   house: drawn(house),
@@ -180,6 +190,7 @@ export const icons = {
   map: drawn(map),
   mapFile: drawn(mapFile),
   mapPlus: drawn(mapPlus),
+  mapSettings: drawn(mapSettings),
   minus: drawn(minus),
   mirrorX: drawn(mirrorX),
   mirrorY: drawn(mirrorY),
@@ -199,6 +210,7 @@ export const icons = {
   pickaxe: drawn(pickaxe),
   plateau: drawn(plateau),
   play: drawn(play),
+  player: drawn(player),
   plus: drawn(plus),
   pointer: drawn(pointer),
   raise: drawn(raise),

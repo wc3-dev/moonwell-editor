@@ -469,8 +469,8 @@ public sealed class FileUsersTests
 
         Assert.Equal(["file Ship.mdx", "file war3mapSkin.txt"], await Uses(map, @"war3mapImported\Hull.blp"));
         Assert.Empty(await Uses(map, "readme.txt"));
-        Assert.Equal(["file Ship.mdx", "file war3mapSkin.txt"], await Move(map, (@"war3mapImported\Hull.blp", @"Textures\Hull.blp")));
-        Assert.Empty(await Uses(map, @"Textures\Hull.blp"));
+        Assert.Equal(["file Ship.mdx"], await Move(map, (@"war3mapImported\Hull.blp", @"Textures\Hull.blp")));
+        Assert.Equal(["file war3mapSkin.txt"], await Uses(map, @"Textures\Hull.blp"));
     }
 
     // As in a protected map. World Editor's own lines for sounds and lights are told by those, which are in files of their own.

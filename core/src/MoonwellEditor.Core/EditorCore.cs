@@ -5,6 +5,7 @@ using MoonwellEditor.Files.Game;
 using MoonwellEditor.Files.Sounds;
 using MoonwellEditor.Imports;
 using MoonwellEditor.Light;
+using MoonwellEditor.MapSettings;
 using MoonwellEditor.MapTriggers;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Play;
@@ -69,6 +70,7 @@ public sealed class EditorCore : IDisposable
             new NewMapSubject(map => PartsOf(map, _assets.Game), _assets.Game, host.Dialogs),
             new ObjectsSubject(_map),
             _terrain,
+            new MapSettingsSubject(_map),
             new LightSubject(_map, _assets, host.Dialogs),
             new ImportsSubject(_map, _assets.Game, host.Dialogs),
             new SoundsSubject(_map),
@@ -267,8 +269,8 @@ public sealed class EditorCore : IDisposable
         var sounds = SoundsOf(game);
         return
         [
-            new ObjectsPart(map, game), map.Strings, new ImportsPart(map), new TerrainPart(map, files), new LightPart(map, files),
-            new SoundPart(map, sounds), new TriggersPart(map, game, sounds, _functions), new AiPart(map, _aiFunctions),
+            new ObjectsPart(map, game), map.Strings, new ImportsPart(map), new TerrainPart(map, files), new MapSettingsPart(map, game),
+            new LightPart(map, files), new SoundPart(map, sounds), new TriggersPart(map, game, sounds, _functions), new AiPart(map, _aiFunctions),
         ];
     }
 

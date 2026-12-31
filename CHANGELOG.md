@@ -2,6 +2,25 @@
 
 What changed in each version of the Moonwell Editor. The newest is first, and what is not released yet is at the top.
 
+## Unreleased
+
+### Added
+
+- **Map Settings**, on a page of their own called Map (`Ctrl+8`), with everything that World Editor's Scenario menu sets:
+  - the map's name, suggested players, description and author,
+  - its options, fog, camera zoom, water, weather, light and sound environment, graphics modes and data set,
+  - the loading screen with its texts, and the prologue screen of a map that has one,
+  - the players, with their names, races, controllers and fixed start locations; the forces with what each shares; and whom each
+    player is to start near or far from,
+  - the units, items, abilities and upgrades that each player can have. A whole folder, or all the rows you choose, can be set in one click,
+    and an upgrade level by level,
+  - the script language. A save writes the script again in the other language, as long as the map has no custom script of its own.
+- **Gameplay Constants**: all 233 of World Editor's, such as the experience heroes need, the damage tables, upkeep and the day's length.
+- **Game Interface**: all 876 of World Editor's texts, icons, pictures, models, sounds and music.
+- **Post processing**: all 32 values of World Editor's dialog.
+- All settings have a filter, "Changed only", favourites, copy and paste, undo, and a way back to the standard value, as the fields of the
+  Object Editor do. Icons, pictures, models and music are picked from the game's and the map's own.
+
 ## 0.4.0 (2026-12-30)
 
 About 200 fixes since 0.3.1, and these changes:

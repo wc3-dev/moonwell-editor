@@ -1,4 +1,5 @@
 using Moonwell.MapFiles;
+using MoonwellEditor.Files;
 using War3Net.Build.Audio;
 using War3Net.Build.Environment;
 using War3Net.Build.Info;
@@ -51,12 +52,12 @@ public static class PlacedScript
     ];
 
     /// <summary>
-    /// The map's files the parts are made from, and those with the user's own code, which is told from the parts by them.
+    /// The map's files the parts and the heading are made from, and those with the user's own code, which is told from the parts by them.
     /// </summary>
     public static IReadOnlyList<string> SourceFiles { get; } =
     [
         MapUnits.FileName, MapDoodads.FileName, MapRegions.FileName, MapCameras.FileName, MapSounds.FileName, MapInfo.FileName, MapEnvironment.FileName,
-        LightFile.FileName, MapCustomTextTriggers.FileName, MapTriggers.FileName, .. ObjectFiles,
+        LightFile.FileName, MapCustomTextTriggers.FileName, MapTriggers.FileName, WtsFile.FileName, .. ObjectFiles,
     ];
 
     /// <summary>
@@ -101,6 +102,16 @@ public static class PlacedScript
         return Files(after).KeepMarks(Files(before));
 
         static PlacedFiles Files(Func<string, byte[]?> read) => new(new ScriptSources(read, (_, _) => null, _ => false));
+    }
+
+    /// <summary>Whether the heading of the script says something else after a save: the map's name, or who made it.</summary>
+    /// <param name="before">Gives a file of the map as it was before the save.</param>
+    /// <param name="after">The same as it is saved.</param>
+    public static bool OtherHeading(Func<string, byte[]?> before, Func<string, byte[]?> after)
+    {
+        return Heading(before) != Heading(after);
+
+        static ScriptHeading? Heading(Func<string, byte[]?> read) => new PlacedFiles(new ScriptSources(read, (_, _) => null, _ => false)).Heading;
     }
 
     /// <summary>The names that the map's sounds have their files by; none when their list cannot be read.</summary>

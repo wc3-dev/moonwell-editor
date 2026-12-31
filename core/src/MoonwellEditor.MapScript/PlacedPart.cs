@@ -10,7 +10,8 @@ internal abstract class PlacedPart
     public static IReadOnlyList<PlacedPart> All { get; } =
     [
         new RandomGroupsPart(), new ItemTablesPart(), new SoundsPart(), new UnitsPart(), new DestructablesPart(), new RegionsPart(),
-        new CamerasPart(), new CameraBoundsPart(), new StartLocationsPart(), new SurroundingsPart(),
+        new CamerasPart(), new CameraBoundsPart(), new StartLocationsPart(), new SurroundingsPart(), new EnvironmentPart(),
+        new UpgradesPart(), new TechTreePart(), new DescriptionPart(), new PlayersPart(),
     ];
 
     /// <summary>What a note to the user calls it.</summary>
@@ -30,6 +31,11 @@ internal abstract class PlacedPart
 
     /// <summary>The function its own lines are in, <c>main</c> or <c>config</c>, and the natives they call; null for none.</summary>
     protected virtual (string Function, IReadOnlyList<string> Natives)? Natives => null;
+
+    /// <summary>
+    /// How many of its own lines come first and are always there. The others are one after another, and there can be more or fewer of them.
+    /// </summary>
+    protected virtual int Block => 0;
 
     /// <summary>What World Editor writes for the files; nothing when they make nothing.</summary>
     /// <param name="files">The files.</param>
@@ -74,11 +80,15 @@ internal abstract class PlacedPart
     /// </summary>
     public bool Put(Script script, Content content) =>
         PutLines(script, content.Lines)
+        && PutLocals(script, content.Locals)
         && Calls.All(call => script.PutCall(call, content.Calls.Contains(call)))
         && (Kind is not { } kind || script.PutVariables(kind, content.Variables))
         && Sections.All(section => script.PutPart(section, content.Sections.GetValueOrDefault(section) ?? []));
 
-    // Line for line: another number of them would need more of main or config than these lines.
+    /// <summary>Puts its local variables of <c>main</c> in the place of what the script has of them. False when that cannot be.</summary>
+    protected virtual bool PutLocals(Script script, IReadOnlyList<string> written) => true;
+
+    // Line for line, but for those that there can be more or fewer of: they have to stand together then.
     private bool PutLines(Script script, IReadOnlyList<string> written)
     {
         if (Natives is not var (function, natives))
@@ -89,7 +99,15 @@ internal abstract class PlacedPart
         var places = script.CallsIn(function, natives);
         if (places.Count != written.Count)
         {
-            return false;
+            if (places.Count <= Block || written.Count <= Block || places[^1] - places[Block] != places.Count - 1 - Block)
+            {
+                return false;
+            }
+
+            var indent = IndentOf(script.Lines[places[Block]]);
+            script.Lines.RemoveRange(places[Block], places.Count - Block);
+            script.Lines.InsertRange(places[Block], written.Skip(Block).Select(line => indent + line.TrimStart()));
+            (places, written) = ([.. places.Take(Block)], [.. written.Take(Block)]);
         }
 
         foreach (var (at, line) in places.Zip(written))
@@ -97,10 +115,12 @@ internal abstract class PlacedPart
             var old = script.Lines[at];
             if (Content.Plain(old) != Content.Plain(line))
             {
-                script.Lines[at] = old[..(old.Length - old.TrimStart().Length)] + line.TrimStart();
+                script.Lines[at] = IndentOf(old) + line.TrimStart();
             }
         }
 
         return true;
+
+        static string IndentOf(string line) => line[..(line.Length - line.TrimStart().Length)];
     }
 }

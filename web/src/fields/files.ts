@@ -1,6 +1,9 @@
 /** The icons and models to pick from, the game's (mdlsvensson, 2026-10-27) and the map's own, and which a field is likely to want. */
 import type { AssetKind, FieldView, GraphicsMode, ImportedFile, Kind } from "../bridge/index.ts";
 
+/** What there is a list of files for. */
+export type Pickable = AssetKind | "music";
+
 /**
  * The paths that hold every word of a text, whichever slash it is typed with, best first: those with all of them in the file's
  * name before those that hold one only in their folders, then by `order`, then as they came. None is left out for the order
@@ -39,7 +42,7 @@ export const pathKey = (path: string): string =>
     .replace(/\.(dds|tga|tif)$/, ".blp");
 
 /** The same for a path that a field of some kind of file has: the game's data write most models without an extension. */
-export const valueKey = (path: string, kind: AssetKind): string => {
+export const valueKey = (path: string, kind: Pickable): string => {
   const key = pathKey(path);
   return kind === "model" && key !== "" && !key.endsWith(".mdl") ? `${key}.mdl` : key;
 };
@@ -106,10 +109,10 @@ const isOff = (path: string) => /(^|\\)dis(btn|pasbtn|atc|upg)[^\\]*$/i.test(pat
  */
 export function mapPaths(
   files: readonly ImportedFile[],
-  kind: AssetKind,
+  kind: Pickable,
   mode: GraphicsMode,
 ): string[] {
-  const wanted = kind === "model" ? "model" : "picture";
+  const wanted = { model: "model", music: "sound", icon: "picture", texture: "picture" }[kind];
   const paths = new Map<string, string>();
   for (const { name, size, ...file } of files) {
     if (file.kind !== wanted || size === null || file.teen || file.locale) continue;

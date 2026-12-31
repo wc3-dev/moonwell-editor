@@ -281,6 +281,8 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `filterFields`     | Filter the fields                                                                | `Ctrl+F`                 |
 | `fieldIds`         | Show field ids                                                                   | none                     |
 | `resetField`       | Put the field selected back to the standard                                      | none                     |
+| `resetSettings`    | Put all of the map settings' section that shows back to the standard             | none                     |
+| `addForce`         | New force in the map settings                                                    | none                     |
 | `importFiles`      | Import files                                                                     | `Ctrl+I`                 |
 | `importFolder`     | Import a folder                                                                  | `Ctrl+Shift+I`           |
 | `replaceFile`      | Replace the file                                                                 | none                     |
@@ -306,6 +308,7 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `showScripts`      | Show the Script Editor                                                           | `Ctrl+5`                 |
 | `showFiles`        | Show the Files                                                                   | `Ctrl+6`                 |
 | `showAi`           | Show the AI Editor                                                               | `Ctrl+7`                 |
+| `showMapSettings`  | Show the Map Settings                                                            | `Ctrl+8`                 |
 | `nextPage`         | Show the next page                                                               | `Ctrl+Tab`               |
 | `previousPage`     | Show the page before                                                             | `Ctrl+Shift+Tab`         |
 | `kindUnit`         | Show units                                                                       | none                     |

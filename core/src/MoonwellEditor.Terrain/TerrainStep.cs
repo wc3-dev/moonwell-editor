@@ -59,6 +59,9 @@ internal sealed class TerrainStep(int columns)
     public bool ChangesCliffs => Corners.Values.Any(corner =>
         CliffOf(corner.Before) != CliffOf(corner.After));
 
+    /// <summary>Whether the map looks another way by its info, and not only in one place.</summary>
+    public bool ChangesLook => Info is var (before, after) && !InfoLook.Of(before).Equals(InfoLook.Of(after));
+
     /// <summary>Whether what stands on its corners stands or looks another way.</summary>
     public bool ChangesFooting => Corners.Values.Any(corner =>
         FootingOf(corner.Before) != FootingOf(corner.After));

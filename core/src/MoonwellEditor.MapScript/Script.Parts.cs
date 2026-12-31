@@ -11,14 +11,14 @@ internal sealed partial class Script
     /// first custom script banner; before 1.31 World Editor wrote none for a map without own code. That banner is there twice
     /// when the map has a script of its own: the first has the custom script items, and the second that script, with the parts
     /// that make things between them. In Lua a part goes from its first function to the end of its last, and only the parts
-    /// that make things are found. Before 1.31 World Editor had no custom script items, and the banner of the map's own script came
-    /// after the parts that make things: those are kept when none comes after it.
+    /// that make things and those between the triggers and <c>main</c> are found. Before 1.31 World Editor had no custom script
+    /// items, and the banner of the map's own script came after the parts that make things: those are kept when none comes after it.
     /// </summary>
     public IReadOnlyList<(Section Section, LineRange At)> Parts()
     {
         if (Lua)
         {
-            return [.. ThingFunctions().GroupBy(function => function.Section).Select(part =>
+            return [.. ThingFunctions().Concat(LaterFunctions()).GroupBy(function => function.Section).Select(part =>
                 (part.Key, new LineRange(part.Min(function => function.At.From), part.Max(function => function.At.To))))];
         }
 
@@ -60,8 +60,8 @@ internal sealed partial class Script
     }
 
     /// <summary>
-    /// Puts <paramref name="written"/> in the place of a part that makes things: where the script has the part, else where
-    /// World Editor would have it. With no lines the part goes. False when the script is not laid out as World Editor's.
+    /// Puts <paramref name="written"/> in the place of a part: where the script has the part, else where World Editor would have it.
+    /// With no lines the part goes. False when the script is not laid out as World Editor's.
     /// </summary>
     public bool PutPart(Section section, IReadOnlyList<string> written) =>
         Lua ? PutFunctions(section, written) : PutSection(section, written);
@@ -79,6 +79,26 @@ internal sealed partial class Script
                 var to = After(i);
                 functions.Add((section, new LineRange(i, to)));
                 i = to - 1;
+            }
+        }
+
+        return functions;
+    }
+
+    // The functions between the triggers and main: those of the upgrades, the techtree and the players.
+    private List<(Section Section, LineRange At)> LaterFunctions()
+    {
+        var functions = new List<(Section Section, LineRange At)>();
+        if (StartOf("main") is >= 0 and var main)
+        {
+            for (var i = AfterTriggers(main); i < main; i++)
+            {
+                if (SectionAt(i) is { } section)
+                {
+                    var to = After(i);
+                    functions.Add((section, new LineRange(i, to)));
+                    i = to - 1;
+                }
             }
         }
 
@@ -117,7 +137,8 @@ internal sealed partial class Script
         if (written.Count > 0)
         {
             // Before the first part after it. The map's own script ends the parts that make things.
-            var next = parts.Where((part, i) => part.Section > section || (i > 0 && part.Section == Section.CustomScript)).First().At.From;
+            var isThing = Sections.MakesThings(section);
+            var next = parts.Where((part, i) => part.Section > section || (isThing && i > 0 && part.Section == Section.CustomScript)).First().At.From;
             Lines.InsertRange(next, [.. Banner(section), "", .. written]);
         }
 
@@ -129,7 +150,8 @@ internal sealed partial class Script
     // takes what stands there for custom script items, and writes only those again.
     private bool PutFunctions(Section section, IReadOnlyList<string> written)
     {
-        var functions = ThingFunctions();
+        var isThing = Sections.MakesThings(section);
+        var functions = isThing ? ThingFunctions() : LaterFunctions();
         var have = functions.FindAll(function => function.Section == section);
         if (have.Count > 0)
         {
@@ -153,7 +175,7 @@ internal sealed partial class Script
         // A script with no InitGlobals has the first before main: a save of the triggers leaves such a script as it is.
         var next = functions.FindIndex(function => function.Section > section);
         var previous = functions.FindLastIndex(function => function.Section < section);
-        var initGlobals = Lines.IndexOf("function InitGlobals()", 0, main);
+        var initGlobals = isThing ? Lines.IndexOf("function InitGlobals()", 0, main) : -1;
         Lines.InsertRange(
             next >= 0 ? functions[next].At.From
             : previous >= 0 ? functions[previous].At.To

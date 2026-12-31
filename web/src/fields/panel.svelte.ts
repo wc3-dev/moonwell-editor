@@ -5,8 +5,9 @@ import {
   FromMap,
   type Kind,
   type NewValue,
-  type ObjectView,
+  objectRules,
   part,
+  type SettingSheet,
 } from "../bridge/index.ts";
 import {
   copyText,
@@ -37,16 +38,32 @@ import {
 } from "./rows.ts";
 import { FieldValues } from "./values.ts";
 
-/** An object by its kind and id. */
-type Named = Pick<ObjectView, "kind" | "id">;
+/**
+ * What has fields: an object of the map, or a group of its settings, which has no other id than what it is. An object is one as
+ * the core gives it.
+ */
+export type HasFields = {
+  kind: Kind | SettingSheet;
+  id: string;
+  /** What the user knows it by. */
+  name: string;
+  /** Why it cannot be edited; null when it can. */
+  readOnly: string | null;
+  fields: FieldView[];
+};
+
+/** An object, or a group of settings, by its kind and id. */
+type Named = Pick<HasFields, "kind" | "id">;
 
 /** A value for a field; null for its standard. */
 type FieldValue = { field: FieldView; value: string | null };
 
 /** What the fields need of the page they are on. */
 export type FieldsHost = {
-  /** The object whose fields show, as the graphics mode has it; null for none. */
-  readonly object: ObjectView | null;
+  /** The object whose fields show, as the graphics mode has it, or the settings; null for none. */
+  readonly object: HasFields | null;
+  /** The lists that its fields' values are from which the game's data does not have; undefined for any other. */
+  choices?(name: string): ChoiceList | undefined;
   /** Sets fields of an object as one edit. Gives why it was refused, or null once the object has the values. */
   setOf(object: Named, values: NewValue[]): Promise<string | null>;
   /** Shows another object. */
@@ -77,7 +94,7 @@ export class FieldPanel {
   readonly folding = new Folding();
 
   // The categories the user hid, by kind, as each has its own, and the totals whose dice show.
-  #hidden = $state<Partial<Record<Kind, string[]>>>({});
+  #hidden = $state<Partial<Record<HasFields["kind"], string[]>>>({});
   #open = $state<Record<string, boolean>>({});
   /** How far the fields were scrolled last, and of which object they were. */
   #scrolled = { object: "", top: 0 };
@@ -87,7 +104,10 @@ export class FieldPanel {
   /** The values on their way to the core, each edit's with the object that it is of. */
   #sent: { object: string; values: FieldValue[] }[] = [];
 
-  readonly #all = $derived.by(() => categoriesOf(this.object?.fields ?? []));
+  readonly #all = $derived.by(() => {
+    const { object } = this;
+    return object ? categoriesOf(object.fields, !objectKindOf(object)) : [];
+  });
 
   readonly #favourites = $derived.by(() => (this.object ? favourites(this.object.kind) : []));
 
@@ -121,11 +141,20 @@ export class FieldPanel {
     const choices = new FromMap(shell, [], () => part("gameData").choices());
     // The rows follow the lists of choices, and not every change of the map.
     const all = $derived(choices.get({}));
-    this.values = new FieldValues((name) => all?.[name], lists);
+    this.values = new FieldValues(
+      (name) => host.choices?.(name) ?? all?.[name],
+      lists,
+      () => this.kind === null,
+    );
   }
 
-  get object(): ObjectView | null {
+  get object(): HasFields | null {
     return this.#host.object;
+  }
+
+  /** The kind of the object; null for settings. */
+  get kind(): Kind | null {
+    return this.object && objectKindOf(this.object);
   }
 
   get editable(): boolean {
@@ -134,7 +163,7 @@ export class FieldPanel {
 
   /** The icons the objects of the kind have, in the order of the tree. */
   get kindIcons(): string[] {
-    const all = this.object ? (this.lists.of(this.object.kind) ?? []) : [];
+    const all = this.kind ? (this.lists.of(this.kind) ?? []) : [];
     return [...new Set(all.map(({ icon }) => icon).filter(Boolean))];
   }
 
@@ -403,6 +432,9 @@ export class FieldPanel {
 }
 
 const objectKey = ({ kind, id }: Named): string => `${kind}:${id}`;
+
+const objectKindOf = ({ kind }: Named): Kind | null =>
+  objectRules.kinds.find((each) => each === kind) ?? null;
 
 /** What an item is called, with its level. */
 export const nameOf = (item: Item): string =>

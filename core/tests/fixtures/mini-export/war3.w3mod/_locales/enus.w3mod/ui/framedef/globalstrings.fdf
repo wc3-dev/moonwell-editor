@@ -1,0 +1,5 @@
+// A few lines of the 3.0.1 export's ui/framedef/globalstrings.fdf.
+StringList {
+    GOLD                            "Gold",
+    UPKEEP_NONE                     "|Cff00ff00No Upkeep",
+}

@@ -24,7 +24,14 @@ internal static class TownRoom
     /// <summary>Whether it can at each of some start locations.</summary>
     public static bool AtAll(TerrainState state, IEnumerable<WidgetData> starts)
     {
-        List<Vector2> places = [.. starts.Select(ThingEdits.PlaceOf)];
+        return AtAll(state, [.. starts.Select(ThingEdits.PlaceOf)]);
+    }
+
+    /// <summary>Whether it can at a place.</summary>
+    public static bool At(TerrainState state, Vector2 place) => AtAll(state, [place]);
+
+    private static bool AtAll(TerrainState state, List<Vector2> places)
+    {
         List<Vector2> mines = [.. state.Things.All.Values.Where(thing => thing is UnitData && thing.TypeId == GoldMine).Select(ThingEdits.PlaceOf)];
         var things = new Crowding(state, places);
         return places.All(place => IsBuildable(state.NeedGround(), place)

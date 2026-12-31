@@ -1,6 +1,7 @@
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.MapScript;
 using MoonwellEditor.Session;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Common;
@@ -77,7 +78,7 @@ public sealed class NewMapSubject(Func<OpenMap, IReadOnlyList<IMapPart>> parts, 
 
         try
         {
-            MapCopy.Make(NewMap.Blank(args.Lua), place, store =>
+            MapCopy.Make(BlankMap.Bytes(args.Lua), place, store =>
             {
                 var map = new OpenMap(store, parts);
                 map.Part<TerrainPart>().Do(edit => NewMap.Make(edit, args, game));

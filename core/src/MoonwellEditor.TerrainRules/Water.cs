@@ -96,9 +96,13 @@ public static class Water
             Number(row, "texRate", 15f),
             Shore(row),
             Number(row, "lighting", 1f) != 0,
-            HdOf(info),
-            info != null && info.MapFlags.HasFlag(MapFlags.HasWaterTintingColor) ? info.WaterTintingColor.ToArgb() : -1);
+            LookOf(info).Hd,
+            LookOf(info).Tint);
     }
+
+    /// <summary>What a map's info says of its water: the settings of Reforged's, null where it has none, and the tint, 0xAARRGGBB.</summary>
+    public static (HdWater? Hd, int Tint) LookOf(MapInfo? info) => (
+        HdOf(info), info != null && info.MapFlags.HasFlag(MapFlags.HasWaterTintingColor) ? info.WaterTintingColor.ToArgb() : -1);
 
     /// <summary>Where a map's water is.</summary>
     public static MapWater On(MapEnvironment terrain, IGameFiles files)

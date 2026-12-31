@@ -8,7 +8,8 @@ import { entryOf } from "../lists/testing.ts";
 import { settings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import Fields from "./Fields.svelte";
-import { choicesOf, FakePage, fieldOf, importOf, unitOf } from "./testing.ts";
+import type { HasFields } from "./panel.svelte.ts";
+import { choicesOf, constantsOf, FakePage, fieldOf, importOf, unitOf } from "./testing.ts";
 
 beforeEach(() => useFolder());
 afterEach(cleanup);
@@ -19,8 +20,9 @@ const name = fieldOf({ id: "unam", label: "Name", type: "string", value: "Footma
 async function show(
   fields: FieldView[],
   data: ConstructorParameters<typeof FakePage>[1] & Partial<ObjectView> = {},
+  object: HasFields = unitOf(fields, data),
 ): Promise<FakePage> {
-  const page = new FakePage(unitOf(fields, data), data);
+  const page = new FakePage(object, data);
   render(Fields, { panel: page.panel });
   // The choices are there a moment later.
   for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setTimeout(resolve));
@@ -833,5 +835,121 @@ describe("an object's fields", () => {
       "Add to favourites",
     ]);
     expect(page.panel.selected).toBe(page.object?.fields[1]);
+  });
+});
+
+describe("the fields of the map's settings", () => {
+  const constants = (
+    fields: FieldView[],
+    data: ConstructorParameters<typeof FakePage>[1] = {},
+  ): Promise<FakePage> => show(fields, data, constantsOf(fields));
+  const table = fieldOf({
+    id: "Misc.DamageBonusNormal",
+    label: "Normal",
+    type: "string",
+    choice: "defenseTypes",
+    meta: "defenseTable",
+    value: "1.00,1.50",
+  });
+  const types = choicesOf({ "0": "Light", "1": "Medium", "2": "Large" });
+
+  it("have a number for each type in a table of damage, and send all of them", async () => {
+    const page = await constants([table], { choices: { defenseTypes: types } });
+    const numbers = within(screen.getByRole("group", { name: "Normal" }))
+      .getAllByRole<HTMLInputElement>("textbox")
+      .map(({ value }) => value);
+    expect(numbers).toEqual(["1.00", "1.50", "0"]);
+    await type("2.5", "Normal: Medium");
+    sendTyped();
+    await waitFor(() => expect(sent(page)).toEqual(["Misc.DamageBonusNormal 1.00,2.5,0"]));
+  });
+
+  it("mark the number of a table that was refused, and no other", async () => {
+    const page = await constants([table], { choices: { defenseTypes: types } });
+    page.reply = async () => "Not a number.";
+    await type("x", "Normal: Medium");
+    sendTyped();
+    await waitFor(() => expect(box("Normal: Medium").getAttribute("aria-invalid")).toBe("true"));
+    expect(box("Normal: Light").getAttribute("aria-invalid")).not.toBe("true");
+  });
+
+  it("have a colour from a picker", async () => {
+    const color = fieldOf({
+      id: "Misc.FogColor",
+      label: "Colour",
+      type: "string",
+      meta: "color",
+      value: "#ff0000",
+    });
+    const page = await constants([color]);
+    await fireEvent.click(editor("Misc.FogColor"));
+    await fireEvent.input(await screen.findByDisplayValue("#ff0000"), {
+      target: { value: "#00ff00" },
+    });
+    await fireEvent.click(button("Set"));
+    await waitFor(() => expect(sent(page)).toEqual(["Misc.FogColor #00ff00"]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("pick music of the game's and the map's, and take any other as text", async () => {
+    const music = fieldOf({
+      id: "CustomSkin.DefeatMusic",
+      label: "Defeat",
+      type: "string",
+      choice: "musicFiles",
+      meta: "musicFile",
+      value: "",
+    });
+    const page = await constants([music], {
+      choices: { musicFiles: choicesOf({ "Sound\\Orc1.mp3": "Orc1" }) },
+      imports: [importOf("war3mapImported\\Mine.mp3", { kind: "sound" })],
+    });
+    await fireEvent.click(button("Pick the Defeat"));
+    const files = await screen.findAllByRole("option", { hidden: true });
+    expect(files.map((file) => file.textContent?.trim())).toEqual([
+      expect.stringContaining("Mine"),
+      expect.stringContaining("Orc1"),
+    ]);
+    await fireEvent.click(files[0] as HTMLElement);
+    await waitFor(() =>
+      expect(sent(page)).toEqual(["CustomSkin.DefeatMusic war3mapImported\\Mine.mp3"]),
+    );
+  });
+
+  it("make the rows of a long list once they come near, but those with a change at once", async () => {
+    const watched: { element: Element; near: () => void }[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        readonly #seen: (entries: object[]) => void;
+        constructor(seen: (entries: object[]) => void) {
+          this.#seen = seen;
+        }
+        observe(element: Element) {
+          watched.push({ element, near: () => this.#seen([{ isIntersecting: true }]) });
+        }
+        disconnect() {}
+      },
+    );
+    try {
+      await constants(
+        Array.from({ length: 160 }, (_, at) =>
+          fieldOf({ id: `f${at}`, label: `Field ${at}`, changed: at === 90 }),
+        ),
+      );
+      const made = () => screen.getAllByRole("textbox").length;
+      expect(made()).toBe(80);
+      expect(watched.map(({ element }) => (element as HTMLElement).style.height)).toEqual([
+        "960px",
+        "960px",
+      ]);
+      expect(box("Field 90")).toBeDefined();
+      watched[0]?.near();
+      await tick();
+      expect(made()).toBe(120);
+      expect(box("Field 79")).toBeDefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

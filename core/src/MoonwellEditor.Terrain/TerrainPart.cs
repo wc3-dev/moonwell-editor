@@ -22,7 +22,7 @@ namespace MoonwellEditor.Terrain;
 /// The open map's terrain and what is placed on it. It reads its files when they are first asked for, and holds them from the
 /// first edit on: until then a save of the objects goes through though World Editor saved the terrain meanwhile.
 /// </summary>
-public sealed class TerrainPart : IMapPart
+public sealed partial class TerrainPart : IMapPart
 {
     // The imported files that the minimap's picture can change with: models, their textures, and those of the ground.
     private static readonly string[] Pictured = [".mdx", ".mdl", ".blp", ".dds", ".tga"];
@@ -492,7 +492,7 @@ public sealed class TerrainPart : IMapPart
     internal (TerrainChanges Changes, Drawing? Drawing) Since(int number, GraphicsMode chosen)
     {
         var steps = Log.Since(number);
-        var drawing = steps == null || steps.Any(step => step.Ground != null) ? Drawn(chosen) : null;
+        var drawing = steps == null || steps.Any(step => step.Ground != null || step.ChangesLook) ? Drawn(chosen) : null;
         return (TerrainChanges.Of(State, steps ?? [], drawing?.Scene, Shown(chosen), Log.Number), drawing);
     }
 

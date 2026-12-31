@@ -126,7 +126,10 @@ internal sealed partial class Script
     /// <summary>Whether a line starts a function.</summary>
     public static bool IsFunction(string line) => line.StartsWith("function ", StringComparison.Ordinal);
 
-    /// <summary>The lines of a function that call one of some natives, whose names their calls start with.</summary>
+    /// <summary>
+    /// The lines of a function that call one of some natives, whose names their calls start with. One with a <c>=</c> in it is a value that
+    /// is set.
+    /// </summary>
     public IReadOnlyList<int> CallsIn(string function, IReadOnlyList<string> natives)
     {
         if (Function(function) is not { } body)
@@ -134,7 +137,7 @@ internal sealed partial class Script
             return [];
         }
 
-        var starts = natives.Select(native => (Lua ? "" : "call") + native + "(").ToList();
+        var starts = natives.Select(native => (Lua ? "" : native.Contains('=') ? "set" : "call") + native + "(").ToList();
         return [.. Enumerable.Range(body.From, body.To - body.From)
             .Where(at => starts.Exists(start => Content.Plain(Lines[at]).StartsWith(start, StringComparison.Ordinal)))];
     }

@@ -16,12 +16,14 @@ public sealed class GameData
         string source,
         string? gameVersion,
         Dictionary<ObjectKind, KindData> kinds,
-        IReadOnlyDictionary<string, ChoiceList> choices)
+        IReadOnlyDictionary<string, ChoiceList> choices,
+        SettingData settings)
     {
         Source = source;
         GameVersion = gameVersion;
         _kinds = kinds;
         Choices = choices;
+        Settings = settings;
         _fileNames = new Lazy<FileNames>(() => new FileNames(this));
     }
 
@@ -33,6 +35,9 @@ public sealed class GameData
 
     /// <summary>The values World Editor offers, by metadata type (<c>attackType</c>, <c>targetList</c>).</summary>
     public IReadOnlyDictionary<string, ChoiceList> Choices { get; }
+
+    /// <summary>The gameplay constants and what the game's interface has.</summary>
+    public SettingData Settings { get; }
 
     /// <summary>The names World Editor shows the game's files by.</summary>
     public FileNames FileNames => _fileNames.Value;
@@ -76,7 +81,7 @@ public sealed class GameData
         }
 
         using var tables = GameTables.OpenInstall(files);
-        var data = Builder.Build(tables, folder);
+        var data = Builder.Build(tables, folder, (path, set) => set == null ? files.Read(path) : files.Storage.Read($"War3.w3mod:_Balance/{set}.w3mod:{path}"));
         Cache.Write(Cache.PathOf(folder, cacheFolder), data, Cache.Stamp(files.Build));
         return data;
     }
@@ -92,7 +97,11 @@ public sealed class GameData
     public static GameData FromExport(string folder)
     {
         using var tables = GameTables.OpenExport(folder);
-        return Builder.Build(tables, folder);
+        return Builder.Build(tables, folder, (path, set) => set == null
+            ? OrNull(Path.Combine(folder, "_locales", "enus.w3mod", path)) ?? OrNull(Path.Combine(folder, path))
+            : OrNull(Path.Combine(folder, "_balance", $"{set}.w3mod", path)));
+
+        static byte[]? OrNull(string path) => File.Exists(path) ? File.ReadAllBytes(path) : null;
     }
 
     /// <summary>The fields and standard objects of one kind.</summary>

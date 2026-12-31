@@ -1,18 +1,19 @@
 <script lang="ts">
 /**
- * A field's value at one level, to edit: by its type a number, a text, True or False, a choice, flags or objects. A value the
- * core refuses is told in `problem`. Where it cannot be edited, it is only shown.
+ * A field's value at one level, to edit: by its type a number, a text, True or False, a choice, flags, objects, a colour or a table
+ * of numbers. A value the core refuses is told in `problem`. Where it cannot be edited, it is only shown.
  */
 import { untrack } from "svelte";
 import type { FieldView } from "../bridge/index.ts";
 import { NumberBox, Select, TextInput, t } from "../controls/index.ts";
 import { kindsOf } from "../lists/index.ts";
-import { ObjectsBox, Switch, typeLook, valueLook } from "../values/index.ts";
+import { ColorBox, ObjectsBox, Switch, typeLook, valueLook } from "../values/index.ts";
 import FlagsBox from "./FlagsBox.svelte";
 import type { FieldPanel } from "./panel.svelte.ts";
 import { refusals } from "./refusals.svelte.ts";
-import { isExtendedTooltip } from "./rows.ts";
-import { entryOf, idsOf, realText, turned } from "./values.ts";
+import { hasLines } from "./rows.ts";
+import TableBox from "./TableBox.svelte";
+import { entryOf, idsOf, turned } from "./values.ts";
 
 type Props = {
   panel: FieldPanel;
@@ -84,7 +85,7 @@ $effect(() => {
 {:else if editor === "number"}
   <NumberBox
     label={field.label}
-    shown={field.type === "float" ? realText(field.value) : field.value}
+    shown={field.type === "float" ? panel.values.realOf(field.value) : field.value}
     now={Number(field.value)}
     whole={field.type === "int"}
     wide={inCell}
@@ -115,6 +116,13 @@ $effect(() => {
     data-field={place}
     onpick={set}
   />
+{:else if editor === "color"}
+  <span class="flex items-center">
+    <ColorBox label={field.label} colors={[field.value]} class="w-14 shrink-0" of={place} data-field={place} onpick={set} />
+    <span class="font-mono text-mono {field.changed ? 'text-changed' : 'text-normal'}">{text}</span>
+  </span>
+{:else if editor === "table" && list}
+  <TableBox {field} {list} {problem} {set} {dropped} />
 {:else if editor === "flags" && list}
   <FlagsBox {field} {list} {text} look={valueLook(box)} {inCell} {set} />
 {:else}
@@ -125,7 +133,7 @@ $effect(() => {
     value={field.value}
     resting={field.fileNames}
     placeholder={empty || t("field.empty")}
-    lines={isExtendedTooltip(field.id)}
+    lines={hasLines(field)}
     maxlength={field.maxLength ?? undefined}
     spellcheck={field.asset === null}
     look={() => typeLook(box)}

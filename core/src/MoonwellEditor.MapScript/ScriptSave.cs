@@ -151,6 +151,11 @@ internal sealed partial class ScriptSave
             }
         }
 
+        if (_now.Heading is { } heading && heading != _was.Heading)
+        {
+            script.PutHeading(heading);
+        }
+
         return new ScriptChange(
             script.Lines.SequenceEqual(_old.Lines) ? null : script.ToString(),
             [

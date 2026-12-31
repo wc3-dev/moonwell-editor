@@ -5,6 +5,7 @@ import { console } from "./console/index.ts";
 import type { Shell, Subject } from "./controls/index.ts";
 import { files } from "./files/index.ts";
 import { ObjectLists } from "./lists/index.ts";
+import { mapSettings } from "./mapSettings/index.ts";
 import { objects } from "./objects/index.ts";
 import { ScriptEditor, SharedCode, scripts } from "./scripts/index.ts";
 import { startSettings } from "./settings/index.ts";
@@ -26,6 +27,7 @@ export function subjects(shell: Shell): Subject[] {
     scripts(scriptEditor),
     files(shell),
     ai(shell, lists, code),
+    mapSettings(shell, lists),
   ];
 }
 
