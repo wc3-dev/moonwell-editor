@@ -5,6 +5,8 @@ using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.Session;
+using War3Net.Build.Audio;
+using War3Net.Build.Extensions;
 
 namespace MoonwellEditor.Objects;
 
@@ -210,7 +212,7 @@ public sealed partial class ObjectsPart
     {
         try
         {
-            return OtherTexts.Where(name => _map.Store.IsArchive || !name.Contains('\\'))
+            return SoundNames(number) || OtherTexts.Where(name => _map.Store.IsArchive || !name.Contains('\\'))
                 .Select(_map.Now).OfType<byte[]>()
                 .SelectMany(bytes => TriggerString().Matches(Encoding.Latin1.GetString(bytes)))
                 .Any(match => WtsFile.TriggerString(match.Value) == number);
@@ -218,6 +220,28 @@ public sealed partial class ObjectsPart
         catch (RefusedException)
         {
             // One that another program holds.
+            return true;
+        }
+    }
+
+    // Sounds store their dialogue text and speaker as entry numbers in war3map.w3s rather than as TRIGSTR_n text.
+    private bool SoundNames(int number)
+    {
+        if (_map.Now(MapSounds.FileName) is not { } bytes)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var stream = new MemoryStream(bytes, writable: false);
+            using var reader = new BinaryReader(stream);
+            var file = reader.ReadMapSounds();
+            return file.FormatVersion >= MapSoundsFormatVersion.v2
+                && file.Sounds.Any(sound => sound.DialogueTextKey == number || sound.DialogueSpeakerNameKey == number);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
             return true;
         }
     }
