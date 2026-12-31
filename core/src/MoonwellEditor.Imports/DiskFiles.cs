@@ -39,7 +39,7 @@ internal static class DiskFiles
 
         void Add(DirectoryInfo from, string inside)
         {
-            foreach (var entry in from.EnumerateFileSystemInfos().Where(entry => !entry.Name.StartsWith('.')))
+            foreach (var entry in from.EnumerateFileSystemInfos().Where(entry => !entry.Name.StartsWith('.') && !MissingFiles.IsLink(entry)))
             {
                 if (entry is DirectoryInfo sub)
                 {
@@ -70,7 +70,7 @@ internal static class DiskFiles
     public static string? Write(string folder, string path, byte[] bytes)
     {
         // A map from elsewhere can name a file anything, also one outside the folder.
-        if (!ImportPath.IsSafe(path))
+        if (!ImportPath.IsSafe(path) || MissingFiles.HasLink(folder, path))
         {
             return Texts.Get("imports.badPath", ("path", path));
         }

@@ -44,11 +44,39 @@ public static class MissingFiles
     /// <summary>What an archive has a file's name as; null for a name that none in it can have.</summary>
     internal static ulong? HashOf(string name) => CanArchiveHold(name) ? MpqHash.GetHashedFileName(name) : null;
 
+    /// <summary>Whether an entry is a symbolic link or directory junction (not a cloud-storage placeholder).</summary>
+    public static bool IsLink(FileSystemInfo entry) =>
+        (entry.Attributes & FileAttributes.ReparsePoint) != 0 && entry.LinkTarget != null;
+
+    /// <summary>Whether any existing path component below <paramref name="folder"/> along <paramref name="name"/> is a link.</summary>
+    public static bool HasLink(string folder, string name)
+    {
+        var at = folder;
+        foreach (var part in name.Split('\\'))
+        {
+            at = Path.Combine(at, part);
+            try
+            {
+                if (IsLink(Directory.Exists(at) ? new DirectoryInfo(at) : new FileInfo(at)))
+                {
+                    return true;
+                }
+            }
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The full path of a file below a folder; null for a name that no file there can have, or that leads out of it.</summary>
     internal static string? PathIn(string folder, string name)
     {
         var parts = name.Split('\\');
         return parts.All(part => part.Length > 0 && part is not ("." or "..") && part.IndexOfAny(Path.GetInvalidFileNameChars()) < 0)
+            && !HasLink(folder, name)
             ? Path.Combine([folder, .. parts])
             : null;
     }

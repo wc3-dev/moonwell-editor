@@ -59,4 +59,65 @@ public sealed class MapFolderTests
             Directory.Delete(path, true);
         }
     }
+
+    [Fact]
+    public void Junctions_inside_a_map_folder_are_neither_followed_nor_written_through()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var root = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Files.Tests", Guid.NewGuid().ToString("N"));
+        var mapPath = Path.Combine(root, "map");
+        var outside = Path.Combine(root, "outside");
+        var junction = Path.Combine(mapPath, "out");
+        var loop = Path.Combine(mapPath, "loop");
+        Directory.CreateDirectory(mapPath);
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "secret.txt"), "secret");
+        try
+        {
+            CreateJunction(junction, outside);
+            var map = MapFolder.Open(mapPath);
+
+            Assert.Empty(map.Sizes());
+            Assert.Null(map.Read(@"out\secret.txt"));
+            Assert.False(map.Has(@"out\secret.txt"));
+            Assert.Equal("missing", map.Stamp(@"out\secret.txt"));
+            Assert.Throws<ArgumentException>(() => map.Write([(@"out\secret.txt", [1, 2])]));
+            Assert.Equal("secret", File.ReadAllText(Path.Combine(outside, "secret.txt")));
+
+            // Cyclic junction pointing back to the map folder must not recurse infinitely.
+            CreateJunction(loop, mapPath);
+            Assert.Empty(map.Sizes());
+        }
+        finally
+        {
+            if (Directory.Exists(loop))
+            {
+                Directory.Delete(loop);
+            }
+
+            if (Directory.Exists(junction))
+            {
+                Directory.Delete(junction);
+            }
+
+            Directory.Delete(root, true);
+        }
+
+        static void CreateJunction(string link, string target)
+        {
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                Arguments = $"/c mklink /J \"{link}\" \"{target}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            })!;
+            process.WaitForExit();
+            Assert.Equal(0, process.ExitCode);
+        }
+    }
 }

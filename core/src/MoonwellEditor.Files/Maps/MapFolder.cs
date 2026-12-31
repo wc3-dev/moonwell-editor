@@ -55,7 +55,7 @@ public sealed partial class MapFolder : IMapStore
 
         void Add(DirectoryInfo folder, string inside)
         {
-            foreach (var entry in folder.EnumerateFileSystemInfos().Where(entry => !entry.Name.StartsWith('.')))
+            foreach (var entry in folder.EnumerateFileSystemInfos().Where(entry => !entry.Name.StartsWith('.') && !MissingFiles.IsLink(entry)))
             {
                 if (entry is FileInfo file)
                 {
