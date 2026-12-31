@@ -10,7 +10,7 @@ import {
   part,
 } from "../bridge/index.ts";
 import { sendTyped, Underway } from "../controls/index.ts";
-import { openIn, parametersOf } from "../functions/index.ts";
+import { openIn, parametersOf, withInner } from "../functions/index.ts";
 import type { OpenInTrigger, TriggerEditor } from "./editor.svelte.ts";
 import { functionWith, placeBeside, spotOf } from "./functions.ts";
 import { type ListKind, Writing, type WritingPlace } from "./here.svelte.ts";
@@ -406,18 +406,22 @@ export class FunctionActions {
     if (asksInside && inside) {
       here.filling ??= { known: [], within: here.parameter.path };
       this.openBeside(inside.path, text);
-    } else if (here.filling && way !== "away") this.step(1, way, text);
-    else this.closeParameter();
+    } else if (here.filling && way !== "away") {
+      this.step(1, way, text, way === "tab" && value?.kind !== "value");
+    } else this.closeParameter();
   }
 
-  /** Goes to the value before or after the one that is open. After the last comes a new line. */
-  step(by: 1 | -1, way: Way = "tab", text = ""): void {
+  /**
+   * Goes to the value before or after the one that is open, as they are read. After the last comes a new line.
+   * @param inner Whether the values that the open one is made of come after it, or are passed as they are.
+   */
+  step(by: 1 | -1, way: Way = "tab", text = "", inner = way === "tab"): void {
     const { here } = this.#editor;
     const function_ = this.#holder;
     const open = here.parameter;
     if (!function_ || !open) return;
     if (way === "tab") here.filling = { known: here.filling?.known ?? [], within: null };
-    const next = this.#beside(function_, open.path, by);
+    const next = this.#beside(function_, open.path, by, inner);
     if (next) this.openBeside(next, text);
     else if (by < 0) return;
     else if (here.filling?.within === null) {
@@ -427,24 +431,19 @@ export class FunctionActions {
     } else this.closeParameter();
   }
 
-  /** The value beside one in the same function, else beside what that is in. One that a new line knows is passed. */
-  #beside(function_: FunctionView, path: string, by: 1 | -1): string | null {
+  /** The value read right before or after one, whatever it is in. One that a new line knows is passed, with all that is in it. */
+  #beside(function_: FunctionView, path: string, by: 1 | -1, inner: boolean): string | null {
     const { known = [], within = null } = this.#editor.here.filling ?? {};
-    const steps = path.split("/");
-    for (; steps.length > 0; steps.pop()) {
-      const at = steps.join("/");
-      if (at === within) return null;
-      const holder = openIn(function_, at)?.function;
-      const all = holder ? parametersOf(holder) : [];
-      const isPassed = (index: number) => steps.length === 1 && known.includes(index);
-      const open = all.findIndex((each) => each.path === `${function_.path}/${at}`);
-      // An array's index has none beside it.
-      if (open < 0) continue;
-      const others = by > 0 ? all.slice(open + 1) : all.slice(0, open).reverse();
-      const next = others.find((each) => !isPassed(indexOf(each.path)));
-      if (next) return next.path;
-    }
-    return null;
+    // An undo can have taken away what was in it.
+    const open = openIn(function_, path)?.held.path;
+    const unknown = parametersOf(function_).filter((each) => !known.includes(indexOf(each.path)));
+    const all = withInner(unknown).map((each) => each.path);
+    const at = open === undefined ? -1 : all.indexOf(open);
+    if (at < 0) return null;
+    const others = by > 0 ? all.slice(at + 1) : all.slice(0, at).reverse();
+    const next = others.find((each) => inner || !each.startsWith(`${open}/`));
+    const isWithin = within === null || next?.startsWith(`${function_.path}/${within}/`);
+    return (isWithin && next) || null;
   }
 }
 

@@ -260,6 +260,9 @@ the page asks the development host for few at a time.
 - **The renderer can be made again at any time.** The graphics card may take the canvas's context away, and a map that is read
   again, or looks another way, needs another. `GlHost` then makes a new `MapRenderer` from the view's `Shown`, so everything it
   draws has to be in there.
+- **A graphics card that is lost twice within two minutes** has too much to do. The terrain page then sets the graphics mode to Classic, in the
+  user's settings too, and says so over the map (`terrain/card.svelte.ts`). The browser itself would give the page no WebGL any more
+  from the second time on: the window has it not do that (`PageView` in the app).
 - **It lives as long as the page does.** `attach` puts its canvas in an element, and it draws only while it is in one. What it
   has loaded stays, so coming back from another page shows the map at once.
 
@@ -551,7 +554,8 @@ written and its names looked up, and what a parameter can be set to, so the page
   is in the list and what the typed text finds. `TriggerEditor.parameter` is the one that is open with those around it. When an undo
   takes the function away that it was one of, it is the one around it. The value or line that is open goes with the function that it is
   in or under (`dropGone`), and the lines have the keys then, unless the user has gone to something else. While values are filled in
-  one after the other, `Here.filling` says which are passed and where it ends. A text can be empty on purpose, and is offered so: one
+  one after the other, `Here.filling` says which are passed and where it ends. Tab goes to every value in the order they are read, each
+  before those that it is made of, and Enter takes a value with all that is in it. A text can be empty on purpose, and is offered so: one
   that holds nothing keeps the triggers out of the script.
 - **A new line is written in the trigger** (`WriteLine.svelte`), and `Here.writing` is where it goes. The core reads what is typed and
   says what it can mean (`meanings`), each with its values, and that goes back as it is when the user takes it. The next line or value

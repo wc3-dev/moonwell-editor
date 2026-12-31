@@ -751,7 +751,9 @@ everything goes by the ids.
   is offered.
 - **What there is where a parameter stands is ready for it** (`AtHand`, `ReadyValues`): what the events tell, what the actions before
   it made, and what the loops around it go over, each made into the type that is asked for. The game's file does not say which event
-  tells what, only hints to read, so `EventValues` has it by the events' names. An event that is not there is not known: then nothing
+  tells what, only hints to read, so `EventValues` has it by the events' names. Many events have a name of their own for the triggering
+  unit, such as the dying unit (`AlsoTold`). A unit's own field offers it with the rest, and what is made of it is marked `Rare`, as it
+  is there by the triggering unit already: the page shows that to who types it. An event that is not there is not known: then nothing
   is said to be empty. A test checks that each such value can be set.
 - **A line of a few words becomes a function** (`Shorthand`): `add 50 gold killing owner`. It tries the functions whose titles,
   sentences and other names (`OftenUsed`) have some of the words, gives the rest of the words to their parameters by what each takes,

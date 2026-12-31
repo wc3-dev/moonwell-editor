@@ -590,6 +590,66 @@ describe("a value made of others", () => {
     await waitFor(() => expect(box()?.getAttribute("aria-label")).toBe("Unit"));
   });
 
+  describe("and gone through", () => {
+    const killer = parameterOf("0/p0/p0", { name: "Unit", text: "Killing unit" });
+    const owner = parameterOf("0/p0", {
+      name: "Player",
+      text: "(Owner of Killing unit)",
+      kind: "function",
+      value: "GetOwningPlayer",
+      function: functionOf("0/p0", "Owner of", { kind: "call", parameters: [killer] }),
+    });
+    const index = parameterOf("0/p1/i", { name: "", text: "3", kind: "value", typed: "3" });
+    const heroes = { text: "Heroes[3]", kind: "variable", value: "Heroes", index } as const;
+    const hero = parameterOf("0/p1", { name: "Hero", ...heroes });
+    const point = parameterOf("0/p2", { name: "Point", text: "Spot" });
+    const opens = (name: string) => waitFor(() => expect(box()?.ariaLabel).toBe(name));
+
+    it("has Tab open it, then what is in it, then the next one, and Shift Tab go back the same way", async () => {
+      const { sent } = await showValues([owner, hero, point], units, "Owner of Killing unit");
+      expect(box()?.ariaLabel).toBe("Player");
+      for (const name of ["Unit", "Hero", "Index", "Point"]) {
+        await key("Tab");
+        await opens(name);
+      }
+      for (const name of ["Index", "Hero", "Unit", "Player"]) {
+        await key("Tab", { shiftKey: true });
+        await opens(name);
+      }
+      // There is none before the first.
+      await key("Tab", { shiftKey: true });
+      await opens("Player");
+      expect(sent()).toEqual([]);
+    });
+
+    it("has Tab go into one that was ready as a whole, and Enter pass what is in it", async () => {
+      const unit: GivenValue = { kind: "function", value: "GetKillingUnitBJ", inside: null };
+      const value: GivenValue = { kind: "function", value: "GetOwningPlayer", inside: [unit] };
+      const ready = [
+        { value, text: "Owner of (Killing unit)", from: "event", rare: false },
+      ] as const;
+      const empty = parameterOf("0/p0", { name: "Player", text: "Player" });
+      for (const [pressed, next] of [
+        ["Tab", "Unit"],
+        ["Enter", "Point"],
+      ] as const) {
+        const page = await showValues([empty, { ...point, path: "0/p1" }], { ready: [...ready] });
+        // There and back, so that the values are filled in one after the other.
+        await key("Tab");
+        await opens("Point");
+        await key("Tab", { shiftKey: true });
+        await opens("Player");
+        await waitFor(() => expect(lit()).toBe("Owner of (Killing unit)"));
+        page.becomes(owner, { ...point, path: "0/p1" });
+        await type("owner");
+        await key(pressed);
+        await opens(next);
+        expect(page.sent()).toMatchObject([{ path: "0/p0", value: "GetOwningPlayer" }]);
+        cleanup();
+      }
+    });
+  });
+
   it("asks for what is in it once it is set, and then ends", async () => {
     const { sent, becomes } = await showValues();
     await type("unit of");

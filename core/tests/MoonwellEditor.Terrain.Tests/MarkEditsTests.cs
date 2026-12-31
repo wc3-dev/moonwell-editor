@@ -130,20 +130,20 @@ public sealed class MarkEditsTests
         int Set(SetRegionArgs args) => map.Do(edit => MarkEdits.Set(edit, args));
         var weathers = map.State.Types.Weathers();
         Assert.Contains(weathers, weather => weather is { Id: "RAhr", Name: "Ashenvale Rain (Heavy)" });
-        Assert.DoesNotContain(weathers, weather => weather.Id == "RAls");
+        Assert.All(["RAhs", "RAls", "RLhs", "RLls"], rain => Assert.Contains(weathers, weather => weather.Id == rain));
         Assert.Equal(
             TerrainError.NoType,
-            Assert.Throws<RefusedException>(() => Set(new SetRegionArgs(1, Weather: "RAls"))).Code);
+            Assert.Throws<RefusedException>(() => Set(new SetRegionArgs(1, Weather: "RAxx"))).Code);
         var sounds = map.Terrain.Sounds();
         Assert.All(sounds, sound => Assert.StartsWith("gg_snd_", sound));
         Assert.NotEmpty(sounds);
 
-        Set(new SetRegionArgs(1, Color: 0x102030, Weather: "RAhr", Sound: sounds[0]));
+        Set(new SetRegionArgs(1, Color: 0x102030, Weather: "RAls", Sound: sounds[0]));
 
         map.Map.Save();
         var saved = RegionMark.Of(new Numbered<War3Net.Build.Environment.Region>(
             map.Saved("war3map.w3r", reader => reader.ReadMapRegions()).Regions))[0];
-        Assert.Equal((0x102030, "RAhr", sounds[0]), (saved.Color, saved.Weather, saved.Sound));
+        Assert.Equal((0x102030, "RAls", sounds[0]), (saved.Color, saved.Weather, saved.Sound));
         Set(new SetRegionArgs(1, Weather: "", Sound: ""));
         Assert.Equal(("", ""), (RegionMark.Of(map.State.Regions)[0].Weather, RegionMark.Of(map.State.Regions)[0].Sound));
     }

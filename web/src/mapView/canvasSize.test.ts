@@ -5,6 +5,7 @@ import { ModelView } from "./modelView.ts";
 
 const steers = {
   moved: () => {},
+  lost: () => {},
   touchpad: () => false,
   flySpeed: () => 1000,
   setFlySpeed: () => {},

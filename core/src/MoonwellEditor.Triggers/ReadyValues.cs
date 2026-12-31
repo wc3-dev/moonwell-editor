@@ -59,7 +59,10 @@ internal sealed class ReadyValues(TriggerCatalog catalog)
     /// <param name="way">The function that gives it.</param>
     public static bool IsPlain(string way) => way is "GetOwningPlayer" or "GetUnitLoc" or "GetRectCenter" or "GetForceOfPlayer" or "GetItemLoc";
 
-    /// <summary>What there is, as values of a type; those that are seldom meant are marked as such.</summary>
+    /// <summary>
+    /// What there is, as values of a type; those that are seldom meant are marked as such. So is what is made of the triggering unit by
+    /// another name of it, which is there by its own already.
+    /// </summary>
     /// <param name="type">The type of the parameter.</param>
     /// <param name="hands">What there is where it stands.</param>
     public IEnumerable<(GivenValue Value, ReadyFrom From, bool Rare)> Of(string type, IReadOnlyList<Hand> hands)
@@ -68,7 +71,7 @@ internal sealed class ReadyValues(TriggerCatalog catalog)
         {
             foreach (var (at, value) in From(Call(hand.Name), hand.Type, type).Index())
             {
-                yield return (value, hand.From, at > 0);
+                yield return (value, hand.From, at > 0 || (hand.Also && value.Inside != null));
             }
         }
 
@@ -76,7 +79,7 @@ internal sealed class ReadyValues(TriggerCatalog catalog)
         {
             foreach (var (at, value) in KindsOf(Call(hand.Name), hand.Type).Index())
             {
-                yield return (value, hand.From, at > 1);
+                yield return (value, hand.From, at > 1 || hand.Also);
             }
         }
 
