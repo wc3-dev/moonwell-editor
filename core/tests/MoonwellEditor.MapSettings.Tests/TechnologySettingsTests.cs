@@ -32,6 +32,16 @@ public sealed class TechnologySettingsTests : IDisposable
         Assert.Empty(_map.Technology.View().Custom);
     }
 
+    [Fact]
+    public void Abilities_come_before_the_rest()
+    {
+        _map.Technology.Set(new SetTechArgs(TechnologyKind.Techtree, ["hfoo"], [0], Available: false));
+        _map.Technology.Set(new SetTechArgs(TechnologyKind.Abilities, ["AHhb"], [0], Available: false));
+        _map.Technology.Set(new SetTechArgs(TechnologyKind.Techtree, ["Hpal"], [0], Available: false));
+
+        Assert.Equal(["AHhb", "hfoo", "Hpal"], _map.Technology.View().Unavailable.Select(tech => tech.Id));
+    }
+
     [InstallFact]
     public void The_levels_of_an_upgrade_go_along_with_one_another()
     {

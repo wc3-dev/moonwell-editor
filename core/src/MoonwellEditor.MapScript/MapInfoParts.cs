@@ -1,5 +1,6 @@
 using Moonwell.MapFiles;
 using MoonwellEditor.Files;
+using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Info;
 using War3Net.Build.Providers;
@@ -86,6 +87,9 @@ internal sealed class SurroundingsPart : PlacedPart
         var info = files.Info;
         var light = info.LightEnvironment == 0 ? info.Tileset : info.LightEnvironment;
         var own = files.Lights;
+
+        // World Editor has the paths of one light with other slashes than those of the rest.
+        string Model(string path) => light == Tileset.Misc ? path.Replace('\\', '/') : path;
         string Line(string native, params string[] texts) =>
             MainLines.Call(files, native, [.. texts.Select(JassLiteral.String)]);
         return new Content
@@ -94,8 +98,8 @@ internal sealed class SurroundingsPart : PlacedPart
             [
                 Line(
                     "SetDayNightModels",
-                    own is { TerrainCustomLightOn: true } ? own.TerrainModelPath : LightEnvironmentProvider.GetTerrainLightEnvironmentModel(light),
-                    own is { UnitCustomLightOn: true } ? own.UnitModelPath : LightEnvironmentProvider.GetUnitLightEnvironmentModel(light)),
+                    own is { TerrainCustomLightOn: true } ? own.TerrainModelPath : Model(LightEnvironmentProvider.GetTerrainLightEnvironmentModel(light)),
+                    own is { UnitCustomLightOn: true } ? own.UnitModelPath : Model(LightEnvironmentProvider.GetUnitLightEnvironmentModel(light))),
                 Line("SetAmbientDaySound", SoundEnvironmentProvider.GetAmbientDaySound(info.Tileset)),
                 Line("SetAmbientNightSound", SoundEnvironmentProvider.GetAmbientNightSound(info.Tileset)),
             ],

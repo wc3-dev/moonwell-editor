@@ -29,10 +29,11 @@ internal static class SettingValues
     /// <param name="meta">World Editor's own type for it, or one of those here.</param>
     /// <param name="choices">Its list; null for none.</param>
     /// <param name="value">What was typed.</param>
+    /// <param name="before">What it was, as the file has it. A number that a list keeps stays as it was written.</param>
     /// <exception cref="RefusedException">
     /// <see cref="ObjectsError.NotNumber"/>, <see cref="ObjectsError.BadValue"/> or <see cref="ObjectsError.BadText"/>.
     /// </exception>
-    public static string Parse(string label, FieldType type, string? meta, ChoiceList? choices, string value)
+    public static string Parse(string label, FieldType type, string? meta, ChoiceList? choices, string value, string before = "")
     {
         switch (type)
         {
@@ -57,7 +58,9 @@ internal static class SettingValues
 
         if (IsNumbers(meta))
         {
-            return value.Trim().Length == 0 ? "" : string.Join(',', value.Split(',').Select(each => meta == "intList" ? Whole(label, each) : Number(label, meta, each)));
+            var kept = meta == "unrealList" ? before.Split(',') : [];
+            return value.Trim().Length == 0 ? "" : string.Join(',', value.Split(',').Select(each => each.Trim()).Select(each =>
+                kept.Contains(each) ? each : meta == "intList" ? Whole(label, each) : Number(label, meta, each)));
         }
 
         if (meta == Color && !IsColor(value))
@@ -92,12 +95,16 @@ internal static class SettingValues
             : null;
     }
 
-    /// <summary>What World Editor has against a value that the map sets; null for nothing. It is kept all the same.</summary>
-    public static string? Warning(double? min, double? max, int? maxLength, bool canBeEmpty, FieldType type, string? meta, string value)
+    /// <summary>
+    /// What World Editor has against a value that the map sets; null for nothing. It is kept all the same. The numbers that the standard one
+    /// has too are never wrong. World Editor takes no value for any of them, whatever its tables say (<c>canBeEmpty</c>).
+    /// </summary>
+    public static string? Warning(
+        double? min, double? max, int? maxLength, FieldType type, string? meta, string value, string standard)
     {
         List<string> warnings = [];
         var numbers = type is FieldType.Int or FieldType.Float || IsNumbers(meta)
-            ? value.Split(',').Select(each => double.TryParse(each, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : (double?)null).OfType<double>().ToList()
+            ? value.Split(',').Except(standard.Split(',')).Select(each => double.TryParse(each, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : (double?)null).OfType<double>().ToList()
             : [];
         if (max is { } most && numbers.Exists(number => number > most))
         {
@@ -112,11 +119,6 @@ internal static class SettingValues
         if (maxLength is { } length && value.Length > length)
         {
             warnings.Add(Texts.Get("limit.tooLong", ("limit", length)));
-        }
-
-        if (!canBeEmpty && value.Length == 0)
-        {
-            warnings.Add(Texts.Get("limit.empty"));
         }
 
         return warnings.Count == 0 ? null : string.Join(' ', warnings);
@@ -151,8 +153,8 @@ internal static class SettingValues
             ? Shown(number)
             : throw new RefusedException(ObjectsError.NotNumber, Texts.Get("error.notWhole", ("field", label), ("value", text)));
 
-    // World Editor writes a number of a table of damage with two decimals, a "real" with six and any other with as many as it needs, one at
-    // least.
+    // World Editor writes a number of a list or a table with two decimals, a "real" with six and any other with as many of six as it
+    // needs, one at least.
     private static string Number(string label, string? meta, string text)
     {
         if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) || !float.IsFinite(number))
@@ -162,11 +164,16 @@ internal static class SettingValues
 
         return meta switch
         {
-            "defenseTable" or "attackTable" => number.ToString("0.00", CultureInfo.InvariantCulture),
-            "real" => number.ToString("0.000000", CultureInfo.InvariantCulture),
-            "unreal" or "unrealList" when MathF.Abs(number) < 1e15f => ((decimal)number).ToString("0.0###########", CultureInfo.InvariantCulture),
+            "defenseTable" or "attackTable" or "unrealList" => With(2, "0.00"),
+            "real" => With(6, "0.000000"),
+            "unreal" => With(6, "0.0#####"),
             _ => Shown(number),
         };
+
+        // By the number that the text comes to, which is seldom just what was typed, and to the even one from halfway, as in C.
+        string With(int decimals, string format) => MathF.Abs(number) < 1e15f
+            ? Math.Round((decimal)(double)number, decimals, MidpointRounding.ToEven).ToString(format, CultureInfo.InvariantCulture)
+            : number.ToString(format, CultureInfo.InvariantCulture);
     }
 
     // A line of a file ends with a zero in some, and none has half a letter.

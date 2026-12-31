@@ -33,7 +33,6 @@ public sealed record SettingData(
 /// <param name="Max">The most value World Editor takes, for each number of a list; null for none.</param>
 /// <param name="MaxLength">The most characters World Editor takes; null for a value that is no text.</param>
 /// <param name="InStrings">Whether World Editor keeps it with the map's strings, and only the number of its entry in the file.</param>
-/// <param name="CanBeEmpty">Whether it can have no value.</param>
 /// <param name="Value">The game's value; empty when it has none.</param>
 /// <param name="SetValues">The values that are others in one of the balance sets, by set (<c>custom_v1</c>).</param>
 public sealed record SettingField(
@@ -51,7 +50,6 @@ public sealed record SettingField(
     double? Max,
     int? MaxLength,
     bool InStrings,
-    bool CanBeEmpty,
     string Value,
     IReadOnlyDictionary<string, string> SetValues)
 {

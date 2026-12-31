@@ -43,7 +43,7 @@ public sealed class FileSheetTests : IDisposable
             new NewValue("RallyZOffset", 0, "222.25"),
             new NewValue("DefenseArmor", 0, "0.05"),
             new NewValue("TWN1.DependencyOr", 0, "ogre,etol,unpl"),
-            new NewValue("TWN1.Name", 0, "Some Hall"),
+            new NewValue("TWN1.Name", 0, "Some \"Hall\", or two"),
             new NewValue("GlobalExperience", 0, "1"),
         ]);
         _map.Set(SettingSheet.PostProcessing, "ASSAO.Radius", "55.5");
@@ -56,7 +56,7 @@ public sealed class FileSheetTests : IDisposable
         Assert.Equal(
             """
             [Misc]
-            DamageBonusNormal=1.00,2.13,1.00,0.70,1.00,1.00,0.05,1.00
+            DamageBonusNormal=1.00,2.12,1.00,0.70,1.00,1.00,0.05,1.00
             DefenseArmor=0.05
             GlobalExperience=1
             HeroFactorXP=80,70,60,50
@@ -65,7 +65,7 @@ public sealed class FileSheetTests : IDisposable
 
             [TWN1]
             DependencyOr=ogre,etol,unpl
-            Name=Some Hall
+            Name=Some "Hall", or two
 
 
             """.ReplaceLineEndings("\n"),
@@ -122,6 +122,37 @@ public sealed class FileSheetTests : IDisposable
         Assert.Equal("Money", _map.Field(SettingSheet.Interface, "FrameDef.GOLD").Value);
     }
 
+    // As World Editor 3.0.1 writes them.
+    [InstallTheory]
+    [InlineData("UpkeepGoldTax", "0.35,1.5,0.30, .125", "0.35,1.50,0.30,0.12")]
+    [InlineData("TWN1.XPFactor", "0,1.5,1", "0,1.50,1.00")]
+    [InlineData("TWN4.XPFactor", "0,1.5", "0.00,1.50")]
+    [InlineData("UpkeepUsage", "55, 7", "55,7")]
+    [InlineData("DamageBonusHero", "1.005,1.015,0,0,0,0,0,0", "1.00,1.01,0.00,0.00,0.00,0.00,0.00,0.00")]
+    [InlineData("AICallForHelp", "899.877", "899.877014")]
+    [InlineData("AgiAttackSpeedBonus", "0.353", "0.353")]
+    [InlineData("DecayTime", "3", "3.0")]
+    [InlineData("RallyZOffset", "199.876", "199.876007")]
+    public void A_number_has_the_decimals_that_World_Editor_gives_it_and_one_that_a_list_had_stays(string field, string typed, string written)
+    {
+        using var map = new SettingsMap(install: true);
+        map.Set(SettingSheet.Constants, field, typed);
+        map.Save();
+
+        Assert.Contains($"\n{field.Split('.')[^1]}={written}\n", map.Text("war3mapMisc.txt"), StringComparison.Ordinal);
+    }
+
+    [InstallFact]
+    public void The_numbers_that_the_standard_list_has_are_within_the_limits()
+    {
+        using var map = new SettingsMap(install: true);
+        map.Set(SettingSheet.Constants, "UpkeepUsage", "55,80,10000,10000");
+        Assert.Null(map.Field(SettingSheet.Constants, "UpkeepUsage").Warning);
+
+        map.Set(SettingSheet.Constants, "UpkeepUsage", "55,80,20000,10000");
+        Assert.NotNull(map.Field(SettingSheet.Constants, "UpkeepUsage").Warning);
+    }
+
     [Fact]
     public void World_Editors_limits_are_told_and_not_kept_to()
     {
@@ -130,6 +161,9 @@ public sealed class FileSheetTests : IDisposable
         var field = _map.Field(SettingSheet.Constants, "MaxHeroLevel");
         Assert.Equal("20000", field.Value);
         Assert.StartsWith("Above World Editor's limit of ", field.Warning, StringComparison.Ordinal);
+
+        _map.Set(SettingSheet.Interface, "CommandButtonDisabledArtPath", "");
+        Assert.Null(_map.Field(SettingSheet.Interface, "CommandButtonDisabledArtPath").Warning);
     }
 
     [Fact]

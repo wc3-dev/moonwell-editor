@@ -1,3 +1,4 @@
+using System.Globalization;
 using MoonwellEditor.Terrain;
 using War3Net.Build.Audio;
 using War3Net.Build.Common;
@@ -119,6 +120,79 @@ public sealed class InfoSheetTests : IDisposable
         Assert.Equal(
             "\uFEFFSTRING 7\r\n{\r\nAfter\r\n}\r\n\r\nSTRING 8\r\n{\r\nOne\r\nTwo, \"three\"\r\n}\r\n\r\n", _map.Text("war3map.wts"));
         Assert.Equal("One\nTwo, \"three\"", _map.Field(SettingSheet.Description, "description").Value);
+    }
+
+    // As World Editor 3.0.1 has them in its boxes.
+    [Theory]
+    [InlineData(SettingSheet.Options, "maxZoomDistance", "1250", "3000")]
+    [InlineData(SettingSheet.Options, "fogHeightStart", "-100000", "100000")]
+    [InlineData(SettingSheet.Options, "fogOpacity", "0", "1")]
+    [InlineData(SettingSheet.PostProcessing, "ASSAO.HorizonAngleThreshold", "0.1", "0.8")]
+    [InlineData(SettingSheet.PostProcessing, "ASSAO.Radius", "0", "10000000")]
+    public void The_limits_of_World_Editor_itself_are_within_them(SettingSheet sheet, string field, string least, string most)
+    {
+        _map.Set(SettingSheet.Options, "maxZoom", "1");
+        _map.Set(SettingSheet.Options, "fog", "1");
+        foreach (var value in new[] { least, most })
+        {
+            _map.Set(sheet, field, value);
+            Assert.Null(_map.Field(sheet, field).Warning);
+        }
+
+        _map.Set(sheet, field, "-200000");
+        Assert.StartsWith("Below World Editor's limit of ", _map.Field(sheet, field).Warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_common_screen_has_the_last_crest_and_another_starts_without_one()
+    {
+        _map.Set(SettingSheet.LoadingScreen, "screen", "5");
+        _map.Set(SettingSheet.LoadingScreen, "crest", Shown(PlayerRaceHud.Orc));
+        _map.Set(SettingSheet.LoadingScreen, "screen", "2");
+        Assert.Equal(PlayerRaceHud.Orc, _map.Info.RaceHud);
+
+        _map.Sheets.Reset(SettingSheet.LoadingScreen);
+        Assert.Equal((-1, PlayerRaceHud.Forsaken), (_map.Info.LoadingScreenBackgroundNumber, _map.Info.RaceHud));
+
+        _map.Set(SettingSheet.LoadingScreen, "screenFile", @"war3mapImported\Screen.mdx");
+        Assert.Equal(PlayerRaceHud.Selectable, _map.Info.RaceHud);
+
+        static string Shown(PlayerRaceHud crest) => ((int)crest).ToString(CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
+    public void The_waters_own_color_lets_all_through_once_it_is_put_back()
+    {
+        _map.Set(SettingSheet.Water, "waterOverride", "1");
+        _map.Set(SettingSheet.Water, "waterOverrideColor", "#c08040");
+        Assert.Equal(255, _map.Info.HDWaterOverrideColor.A);
+
+        _map.Sheets.Reset(SettingSheet.Water);
+        Assert.Equal(0, _map.Info.HDWaterOverrideColor.ToArgb());
+    }
+
+    [Theory]
+    [InlineData("A", "\"Environment\\\\DNC\\\\DNCAshenvale\\\\")]
+    [InlineData("M", "\"Environment/DNC/DNCLordaeron/")]
+    public void A_light_has_its_path_as_World_Editor_writes_it(string light, string start)
+    {
+        _map.Set(SettingSheet.Options, "lightEnvironment", light);
+        _map.Save();
+        Assert.Contains($"SetDayNightModels( {start}", _map.Text("war3map.j"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_text_that_is_emptied_names_no_entry()
+    {
+        _map.Put("war3map.wts", "STRING 7\r\n{\r\nBefore\r\n}\r\n");
+        _map.PutInfo(info => info.MapName = "TRIGSTR_007");
+
+        _map.Set(SettingSheet.Description, "name", "");
+        Assert.Equal("", _map.Info.MapName);
+
+        Assert.True(_map.Map.Undo());
+        Assert.Equal("Before", _map.Field(SettingSheet.Description, "name").Value);
+        Assert.False(_map.Map.State().Dirty);
     }
 
     [Theory]

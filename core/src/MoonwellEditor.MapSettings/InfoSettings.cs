@@ -21,11 +21,14 @@ internal static class InfoSettings
     /// <summary>What the choice of a loading screen is for one from a file.</summary>
     public const string ScreenFile = "file";
 
-    /// <summary>The camera's zoom that World Editor has in each box for one.</summary>
+    /// <summary>The camera's zoom that World Editor has in each box for one, and the least it takes there.</summary>
     public const int Zoom = 1250;
 
     /// <summary>Where linear fog starts and ends in World Editor's boxes.</summary>
     public const float LinearFog = 10000;
+
+    // How far away or up World Editor lets the fog be.
+    private const double Far = 100000;
 
     private const string None = "";
     private const string White = "#ffffff";
@@ -145,23 +148,20 @@ internal static class InfoSettings
                 info => Shown((int)info.FogStyle),
                 (info, value) => info.FogStyle = (FogStyle)IntOf(value)) { Choice = SettingChoices.FogStyle }),
             OfFog(Tint("fogColor", Texts.Get("mapSettings.fogColor"), info => info.FogColor, (info, color) => info.FogColor = color)),
-            OfFog(Real("fogStart", Texts.Get("mapSettings.fogStart"), 3000, info => info.FogStartZ, (info, value) => info.FogStartZ = value)),
-            OfFog(Real("fogEnd", Texts.Get("mapSettings.fogEnd"), 5000, info => info.FogEndZ, (info, value) => info.FogEndZ = value)),
-            OfFog(Real("fogDensity", Texts.Get("mapSettings.fogDensity"), 0.5f, info => info.FogDensity, (info, value) => info.FogDensity = value)),
+            OfFog(Real("fogStart", Texts.Get("mapSettings.fogStart"), 3000, info => info.FogStartZ, (info, value) => info.FogStartZ = value, 0, Far)),
+            OfFog(Real("fogEnd", Texts.Get("mapSettings.fogEnd"), 5000, info => info.FogEndZ, (info, value) => info.FogEndZ = value, 0, Far)),
+            OfFog(Real("fogDensity", Texts.Get("mapSettings.fogDensity"), 0.5f, info => info.FogDensity, (info, value) => info.FogDensity = value, 0, 100)),
             OfLateFog(new InfoSetting(
                 "fogOverSky",
                 Texts.Get("mapSettings.fogOverSky"),
                 FieldType.Bool,
                 info => info.FogDrawFogOverSky == 0 ? "0" : "1",
                 (info, value) => info.FogDrawFogOverSky = IntOf(value))),
-            OfLateFog(Real("fogHeightStart", Texts.Get("mapSettings.fogHeightStart"), 0, info => info.FogHeightStart, (info, value) => info.FogHeightStart = value)),
-            OfLateFog(Real("fogHeightEnd", Texts.Get("mapSettings.fogHeightEnd"), 0, info => info.FogHeightEnd, (info, value) => info.FogHeightEnd = value)),
-            OfLateFog(Real("fogLinearStart", Texts.Get("mapSettings.fogLinearStart"), LinearFog, info => info.FogLinearStart, (info, value) => info.FogLinearStart = value)),
-            OfLateFog(Real("fogLinearEnd", Texts.Get("mapSettings.fogLinearEnd"), LinearFog, info => info.FogLinearEnd, (info, value) => info.FogLinearEnd = value)),
-            OfLateFog(Real("fogOpacity", Texts.Get("mapSettings.fogOpacity"), 1, info => info.FogMaxOpacity, (info, value) => info.FogMaxOpacity = value) with
-            {
-                Min = 0, Max = 1,
-            })),
+            OfLateFog(Real("fogHeightStart", Texts.Get("mapSettings.fogHeightStart"), 0, info => info.FogHeightStart, (info, value) => info.FogHeightStart = value, -Far, Far)),
+            OfLateFog(Real("fogHeightEnd", Texts.Get("mapSettings.fogHeightEnd"), 0, info => info.FogHeightEnd, (info, value) => info.FogHeightEnd = value, -Far, Far)),
+            OfLateFog(Real("fogLinearStart", Texts.Get("mapSettings.fogLinearStart"), LinearFog, info => info.FogLinearStart, (info, value) => info.FogLinearStart = value, 0, Far)),
+            OfLateFog(Real("fogLinearEnd", Texts.Get("mapSettings.fogLinearEnd"), LinearFog, info => info.FogLinearEnd, (info, value) => info.FogLinearEnd = value, 0, Far)),
+            OfLateFog(Real("fogOpacity", Texts.Get("mapSettings.fogOpacity"), 1, info => info.FogMaxOpacity, (info, value) => info.FogMaxOpacity = value, 0, 1))),
         .. In(
             Texts.Get("mapSettings.camera"),
             Flag("defaultZoom", Texts.Get("mapSettings.defaultZoom"), MapFlags.ForceDefaultCameraZoom) with { From = WithZoom },
@@ -192,7 +192,7 @@ internal static class InfoSettings
                 Default = White, From = WithEnvironment, Counts = info => info.MapFlags.HasFlag(MapFlags.HasWaterTintingColor),
             },
             Flag("waterOverride", Texts.Get("mapSettings.waterOverride"), MapFlags.HasWaterColorHD, MapFlags.HasWaterTintingColor) with { From = InfoFormat.Latest },
-            Tint("waterOverrideColor", Texts.Get("mapSettings.waterOverrideColor"), info => info.HDWaterOverrideColor, (info, color) => info.HDWaterOverrideColor = color) with
+            Tint("waterOverrideColor", Texts.Get("mapSettings.waterOverrideColor"), info => info.HDWaterOverrideColor, (info, color) => info.HDWaterOverrideColor = OfFlag(info, MapFlags.HasWaterColorHD, color)) with
             {
                 From = InfoFormat.Latest, Counts = info => info.MapFlags.HasFlag(MapFlags.HasWaterColorHD),
             }),
@@ -222,11 +222,7 @@ internal static class InfoSettings
                 Texts.Get("mapSettings.screenFile"),
                 FieldType.String,
                 info => info.LoadingScreenPath ?? "",
-                (info, path) =>
-                {
-                    info.LoadingScreenPath = path;
-                    info.LoadingScreenBackgroundNumber = path.Length > 0 ? NoScreen : info.LoadingScreenBackgroundNumber;
-                }) { Asset = AssetKind.Model, Default = "", From = WithEnvironment },
+                (info, path) => SetScreen(info, path.Length > 0 ? NoScreen : info.LoadingScreenBackgroundNumber, path)) { Asset = AssetKind.Model, Default = "", From = WithEnvironment },
             Text("screenTitle", Texts.Get("mapSettings.screenTitle"), 32, info => info.LoadingScreenTitle, (info, text) => info.LoadingScreenTitle = text),
             Text("screenSubtitle", Texts.Get("mapSettings.screenSubtitle"), 48, info => info.LoadingScreenSubtitle, (info, text) => info.LoadingScreenSubtitle = text),
             Text("screenText", Texts.Get("mapSettings.screenText"), 2048, info => info.LoadingScreenText, (info, text) => info.LoadingScreenText = text) with { Meta = Lines },
@@ -235,14 +231,14 @@ internal static class InfoSettings
                 Texts.Get("mapSettings.crest"),
                 FieldType.Choice,
                 info => Shown((int)info.RaceHud),
-                (info, value) => info.RaceHud = (PlayerRaceHud)IntOf(value))
+                (info, value) => info.RaceHud = HasCommonScreen(info) ? info.RaceHud : (PlayerRaceHud)IntOf(value))
             {
                 Choice = SettingChoices.Crest,
                 Default = Shown((int)PlayerRaceHud.Selectable),
                 From = InfoFormat.Latest,
 
                 // The game's common screen has none.
-                Counts = info => ScreenOf(info) != Shown(NoScreen),
+                Counts = info => !HasCommonScreen(info),
             }),
         .. In(
             Texts.Get("mapSettings.prologue"),
@@ -272,11 +268,18 @@ internal static class InfoSettings
         info => info.MapFlags.HasFlag(flag) ? "1" : "0",
         (info, value) => info.MapFlags = value == "1" ? (info.MapFlags | flag) & ~off : info.MapFlags & ~flag);
 
-    private static InfoSetting Real(string id, string label, float standard, Func<MapInfo, float> get, Action<MapInfo, float> set) =>
-        new(id, label, FieldType.Float, info => Shown(get(info)), (info, value) => set(info, FloatOf(value))) { Default = Shown(standard) };
+    private static InfoSetting Real(string id, string label, float standard, Func<MapInfo, float> get, Action<MapInfo, float> set, double least, double most) =>
+        new(id, label, FieldType.Float, info => Shown(get(info)), (info, value) => set(info, FloatOf(value)))
+        {
+            Default = Shown(standard), Min = least, Max = most,
+        };
 
     private static InfoSetting Tint(string id, string label, Func<MapInfo, Color> get, Action<MapInfo, Color> set) =>
         new(id, label, FieldType.String, info => Shown(get(info)), (info, value) => set(info, ColorOf(value))) { Default = Black, Meta = SettingValues.Color };
+
+    // World Editor has the standard color of one that is off as one that lets all through.
+    private static Color OfFlag(MapInfo info, MapFlags flag, Color color) =>
+        info.MapFlags.HasFlag(flag) ? color : System.Drawing.Color.FromArgb(0, color);
 
     private static InfoSetting Percent(string id, string label, int standard, Func<MapInfo, int> get, Action<MapInfo, int> set) =>
         new(id, label, FieldType.Int, info => Shown(get(info)), (info, value) => set(info, IntOf(value)))
@@ -287,7 +290,7 @@ internal static class InfoSettings
     private static InfoSetting ZoomOf(string id, string label, MapFlags flag, Func<MapInfo, int> get, Action<MapInfo, int> set) =>
         new(id, label, FieldType.Int, info => Shown(get(info)), (info, value) => set(info, IntOf(value)))
         {
-            Default = Shown(Zoom), Min = 0, Max = 9999, From = WithZoom, Counts = info => info.MapFlags.HasFlag(flag),
+            Default = Shown(Zoom), Min = Zoom, Max = 3000, From = WithZoom, Counts = info => info.MapFlags.HasFlag(flag),
         };
 
     private static InfoSetting OfFog(InfoSetting setting) =>
@@ -321,6 +324,16 @@ internal static class InfoSettings
             return;
         }
 
-        (info.LoadingScreenBackgroundNumber, info.LoadingScreenPath) = (IntOf(value), "");
+        SetScreen(info, IntOf(value), "");
     }
+
+    // World Editor gives a map with the common screen the last of the crests, which none then shows. Another screen starts without one.
+    private static void SetScreen(MapInfo info, int number, string path)
+    {
+        var had = HasCommonScreen(info);
+        (info.LoadingScreenBackgroundNumber, info.LoadingScreenPath) = (number, path);
+        info.RaceHud = HasCommonScreen(info) ? PlayerRaceHud.Forsaken : had ? PlayerRaceHud.Selectable : info.RaceHud;
+    }
+
+    private static bool HasCommonScreen(MapInfo info) => ScreenOf(info) == Shown(NoScreen);
 }

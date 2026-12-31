@@ -151,7 +151,7 @@ internal sealed class Sheets(OpenMap map)
             setting.Default,
             changed,
             false,
-            changed ? SettingValues.Warning(setting.Min, setting.Max, setting.MaxLength, true, setting.Type, setting.Meta, value) : null,
+            changed ? SettingValues.Warning(setting.Min, setting.Max, setting.MaxLength, setting.Type, setting.Meta, value, setting.Default) : null,
             null,
             setting.Asset,
             setting.Meta,
@@ -176,7 +176,7 @@ internal sealed class Sheets(OpenMap map)
             standard,
             had != null,
             false,
-            had == null ? null : SettingValues.Warning(field.Min, field.Max, field.MaxLength, field.CanBeEmpty, field.Type, field.Meta, value),
+            had == null ? null : SettingValues.Warning(field.Min, field.Max, field.MaxLength, field.Type, field.Meta, value, standard),
             null,
             field.Asset,
             field.Meta,
@@ -187,28 +187,24 @@ internal sealed class Sheets(OpenMap map)
 
     private string FromFile(SettingField field, string had) =>
         field.Meta == FileSettings.TrueOrFalse ? had.Equals("true", StringComparison.OrdinalIgnoreCase) ? "1" : "0"
-        : field.Type == FieldType.String ? map.Strings.Shown(had)
+        : field.InStrings ? map.Strings.Shown(had)
         : had;
 
     private SettingsText Set(Edit edit, SettingsText file, SettingField field, string? typed)
     {
         var key = new SettingKey(field.Section, field.Key);
         var standard = field.ValueIn(map.Options?.Values);
-        var value = typed == null ? standard : SettingValues.Parse(field.Label, field.Type, field.Meta, ChoicesOf(field), typed);
+        var value = typed == null ? standard : SettingValues.Parse(
+            field.Label, field.Type, field.Meta, ChoicesOf(field), typed, file.Get(key) ?? standard);
         if (SettingValues.Same(field.Type, field.Meta, value, standard))
         {
             return file.With(key, null);
         }
 
         return file.With(key, field.Meta == FileSettings.TrueOrFalse ? value == "1" ? "true" : "false"
-            : field.InStrings ? SettingStrings.Put(map, edit, file.Get(key) ?? "", value, own: IsOwn(field, value))
+            : field.InStrings ? SettingStrings.Put(map, edit, file.Get(key) ?? "", value)
             : value.ReplaceLineEndings(" "));
     }
-
-    // A text with a comma is several to the game, and one with a line's end ends there. World Editor has the few of the constants in the
-    // file itself.
-    private static bool IsOwn(SettingField field, string value) =>
-        field.Section is not ("CustomSkin" or "FrameDef" or "Errors" or "Categories") && !value.AsSpan().ContainsAny(",\r\n\"");
 
     private ChoiceList? ChoicesOf(SettingField field) =>
         field is { Type: FieldType.Choice, Choice: { } key } ? Choices(null).GetValueOrDefault(key) : null;

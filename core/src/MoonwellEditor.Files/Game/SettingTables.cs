@@ -48,7 +48,8 @@ internal sealed partial class SettingTables(GameTables tables, Func<string, stri
 
     /// <summary>Makes the settings.</summary>
     public SettingData Settings() => new(
-        Categorized([.. Rows("units/miscmetadata.slk", Constants())]),
+        // World Editor has the few texts of the constants in the file itself, whatever the table says, and shows an entry's name as it is.
+        Categorized([.. Rows("units/miscmetadata.slk", Constants()).Select(field => field with { InStrings = false })]),
         Categorized([.. Rows("ui/skinmetadata.slk", Interface())]),
         Read("PostProcessingConfig.txt", null).ToDictionary(pair => $"{pair.Key.Section}.{pair.Key.Key}", pair => pair.Value, StringComparer.OrdinalIgnoreCase));
 
@@ -182,7 +183,6 @@ internal sealed partial class SettingTables(GameTables tables, Func<string, stri
                     : Cell("maxVal").Length > 0 ? NameLength
                     : PathLength,
                 Cell("stringExt") == "1",
-                Cell("canBeEmpty") == "1",
                 common,
                 values.Keys.Where(set => Of(set) != common).ToDictionary(set => set, Of, StringComparer.Ordinal));
         }

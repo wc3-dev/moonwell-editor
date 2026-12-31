@@ -874,6 +874,20 @@ describe("the fields of the map's settings", () => {
     await waitFor(() => expect(sent(page)).toEqual(["Misc.DamageBonusNormal 1.00,2.5,0"]));
   });
 
+  it("keep a number of a table that was typed right before another", async () => {
+    const page = await constants([table], { choices: { defenseTypes: types } });
+    await type("2.5", "Normal: Medium");
+    sendTyped();
+    await type("3", "Normal: Large");
+    sendTyped();
+    await waitFor(() =>
+      expect(sent(page)).toEqual([
+        "Misc.DamageBonusNormal 1.00,2.5,0",
+        "Misc.DamageBonusNormal 1.00,2.5,3",
+      ]),
+    );
+  });
+
   it("mark the number of a table that was refused, and no other", async () => {
     const page = await constants([table], { choices: { defenseTypes: types } });
     page.reply = async () => "Not a number.";

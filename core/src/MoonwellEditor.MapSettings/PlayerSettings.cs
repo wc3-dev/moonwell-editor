@@ -66,8 +66,8 @@ internal sealed class PlayerSettings(OpenMap map)
                     [.. info.Players.Select(player => player.Id).Where(number => force.Players[number]).Order()],
                     [.. Shares.Where(share => force.Flags.HasFlag(share.Flag)).Select(share => share.Share)])),
             ],
-            PrioritiesOf(info, player => (player.AllyLowPriorityFlags, player.AllyHighPriorityFlags)),
-            info.FormatVersion < WithEnemies ? [] : PrioritiesOf(info, player => (player.EnemyLowPriorityFlags, player.EnemyHighPriorityFlags)));
+            AllyPrioritiesOf(info),
+            EnemyPrioritiesOf(info));
     }
 
     /// <summary>Changes players.</summary>
@@ -184,8 +184,7 @@ internal sealed class PlayerSettings(OpenMap map)
             Put(high, other, priority == MapPriority.High);
         }
 
-        var any = info.Players.Exists(player =>
-            (player.AllyLowPriorityFlags | player.AllyHighPriorityFlags | player.EnemyLowPriorityFlags | player.EnemyHighPriorityFlags) != 0);
+        var any = AllyPrioritiesOf(info).Count + EnemyPrioritiesOf(info).Count > 0;
         info.MapFlags = any ? info.MapFlags | MapFlags.ModifyAllyPriorities : info.MapFlags & ~MapFlags.ModifyAllyPriorities;
     });
 
@@ -222,6 +221,12 @@ internal sealed class PlayerSettings(OpenMap map)
         _ => PlayerRaceHud.Selectable,
     };
 
+    private static List<StartPriority> AllyPrioritiesOf(MapInfo info) =>
+        PrioritiesOf(info, player => (player.AllyLowPriorityFlags, player.AllyHighPriorityFlags));
+
+    private static List<StartPriority> EnemyPrioritiesOf(MapInfo info) =>
+        info.FormatVersion < WithEnemies ? [] : PrioritiesOf(info, player => (player.EnemyLowPriorityFlags, player.EnemyHighPriorityFlags));
+
     private static List<StartPriority> PrioritiesOf(MapInfo info, Func<PlayerData, (Bitmask32 Low, Bitmask32 High)> flags) =>
     [
         .. from player in info.Players
@@ -257,10 +262,17 @@ internal sealed class PlayerSettings(OpenMap map)
 
     private ForceData NewForce(Edit edit, MapInfo info, Bitmask32 players) => new()
     {
-        Name = Named(edit, "", Texts.Get("mapSettings.forceName", ("number", info.Forces.Count + 1))),
+        Name = Named(edit, "", FreeName(info)),
         Flags = ForceFlags.Allied | ForceFlags.ShareVision,
         Players = players,
     };
+
+    // The first that no other force has, as World Editor takes it.
+    private string FreeName(MapInfo info)
+    {
+        var taken = info.Forces.Select(force => map.Strings.Shown(force.Name ?? "")).ToHashSet(StringComparer.Ordinal);
+        return Enumerable.Range(1, taken.Count + 1).Select(number => Texts.Get("mapSettings.forceName", ("number", number))).First(name => !taken.Contains(name));
+    }
 
     private string Named(Edit edit, string? had, string name) =>
         SettingStrings.Put(map, edit, had ?? "", SettingValues.Parse(Texts.Get("mapSettings.nameField"), Files.Game.FieldType.String, null, null, name));
@@ -311,11 +323,20 @@ internal sealed class PlayerSettings(OpenMap map)
         }
     }
 
-    // They stand in the order of their numbers. One that is in no force goes into the first.
+    // They stand in the order of their numbers. One that is in no force goes into the first. The others' start locations mean nothing to
+    // one yet: World Editor leaves whatever was in memory where there is no player, and takes it out too as one comes.
     private PlayerData Add(Edit edit, MapInfo info, int number, string name)
     {
         var player = New(number);
         player.Name = Named(edit, "", name);
+        foreach (var other in info.Players)
+        {
+            foreach (var mask in (Bitmask32[])[other.AllyLowPriorityFlags, other.AllyHighPriorityFlags, other.EnemyLowPriorityFlags, other.EnemyHighPriorityFlags])
+            {
+                Put(mask, number, false);
+            }
+        }
+
         info.Players.Insert(info.Players.TakeWhile(other => other.Id < number).Count(), player);
         Need(edit, info);
         if (!info.Forces.Exists(force => force.Players[number]))

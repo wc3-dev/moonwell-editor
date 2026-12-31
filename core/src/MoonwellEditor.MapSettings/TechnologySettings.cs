@@ -106,7 +106,10 @@ internal sealed class TechnologySettings(OpenMap map)
             }
         }
 
-        info.TechData.RemoveAll(tech => tech.Players == 0);
+        // World Editor has the abilities before the rest.
+        List<TechData> left = [.. info.TechData.Where(tech => tech.Players != 0).OrderBy(tech => !IsAbility(tech.Id))];
+        info.TechData.Clear();
+        info.TechData.AddRange(left);
         info.MapFlags |= Flags.Single(each => each.Kind == args.Kind).Flag;
     });
 

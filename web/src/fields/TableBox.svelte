@@ -18,6 +18,17 @@ type Props = {
 let { field, list, problem, set, dropped }: Props = $props();
 
 const numbers = $derived(numbersOf(field.value, list.entries.length));
+
+// The number that is on its way: another one goes in beside it, so it waits for what comes of that.
+let underway: Promise<unknown> | null = null;
+async function setAt(at: number, typed: string): Promise<boolean> {
+  while (underway) await underway;
+  last = at;
+  const answer = set(numbers.with(at, typed).join(","));
+  underway = answer.catch(() => {}).then(() => (underway = null));
+  return answer;
+}
+
 /** Which of the numbers was set last: what is wrong is wrong with that one. */
 let last = $state(0);
 const isWrong = (at: number) => (problem !== "" && at === last) || field.warning !== null;
@@ -35,10 +46,7 @@ const isWrong = (at: number) => (problem !== "" && at === last) || field.warning
         class={typeLook({ wrong: isWrong(at), changed: field.changed })}
         wrong={isWrong(at)}
         data-field={at === 0 ? `${field.id}:${field.level}` : undefined}
-        set={(typed) => {
-          last = at;
-          return set(numbers.with(at, typed).join(","));
-        }}
+        set={(typed) => setAt(at, typed)}
         {dropped}
       />
     </span>

@@ -497,7 +497,8 @@ What the page sends bit by bit, as a brush's stroke or things placed in one drag
 - **What there is of the constants and the interface the game says** (`SettingTables`, Files): a row of `units/miscmetadata.slk` and
   `ui/skinmetadata.slk` each, with its type, its limits and its category. All 233 and 876 were compared with what World Editor lists, and so were
   their standard values. The constants have those of the map's data set, and change with it (`IMapPart.OptionsChanged`).
-- **World Editor's limits are told and not kept to,** as with an object's fields: the game takes other values too.
+- **World Editor's limits are told and not kept to,** as with an object's fields: the game takes other values too. So are more decimals than
+  the two or three of its boxes. It keeps both when it saves such a map again.
 - **The settings in `war3map.w3i` are the terrain's,** which holds the map's info (`TerrainPart.EditInfo`). So one undo goes over both, and a
   save writes the info once.
 - **A map in an older format of the info gets the latest one** once it is given a setting that its own has no place for (`InfoFormat`). All others
@@ -506,7 +507,7 @@ What the page sends bit by bit, as a brush's stroke or things placed in one drag
   Editor greys those out. The prologue screen, which World Editor's dialogs have no more, is among the loading screen's for a map that has one.
 - **Texts stand in the map's strings** (`SettingStrings`), as World Editor puts them, with `TRIGSTR_` and the number in the file. An entry is
   changed in its place, unless something else has the same one. Which texts of the interface do is said by the table (`stringExt`): a path
-  stands in the file itself.
+  stands in the file itself. So do the few texts of the constants, whatever their table says: World Editor shows an entry's name there as it is.
 - **The text files are written as World Editor writes them** (`SettingsText`): UTF-8 without a mark, a line feed after each line, sections and
   keys in the order of their small letters, so `_` comes before letters, and a blank line after each section. What nobody knows stays, but for
   comments, which World Editor drops too. A file with nothing in it is taken out.

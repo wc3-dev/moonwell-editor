@@ -35,37 +35,37 @@ internal static class FileSettings
         return
         [
             On("Bloom", bloom),
-            Real("Bloom", "BaseIntensity", Texts.Get("mapSettings.baseIntensity"), bloom, "1"),
-            Real("Bloom", "BaseSaturation", Texts.Get("mapSettings.baseSaturation"), bloom, "1"),
-            Real("Bloom", "BloomIntensity", Texts.Get("mapSettings.intensity"), bloom, "0.9"),
-            Real("Bloom", "BloomSaturation", Texts.Get("mapSettings.saturation"), bloom, "1"),
-            Real("Bloom", "BloomThreshold", Texts.Get("mapSettings.threshold"), bloom, "0.72"),
-            Real("Bloom", "BlurAmount", Texts.Get("mapSettings.blurAmount"), bloom, "3.75"),
-            Whole("Bloom", "BlurSampleCount", Texts.Get("mapSettings.blurSamples"), bloom, "12"),
-            Real("PortraitBloom", "BaseIntensity", Texts.Get("mapSettings.baseIntensity"), portrait, "1"),
-            Real("PortraitBloom", "BaseSaturation", Texts.Get("mapSettings.baseSaturation"), portrait, "1"),
-            Real("PortraitBloom", "BloomIntensity", Texts.Get("mapSettings.intensity"), portrait, "1.18"),
-            Real("PortraitBloom", "BloomSaturation", Texts.Get("mapSettings.saturation"), portrait, "1.3"),
-            Real("PortraitBloom", "BloomThreshold", Texts.Get("mapSettings.threshold"), portrait, "0.71"),
-            Real("PortraitBloom", "BlurAmount", Texts.Get("mapSettings.blurAmount"), portrait, "1.5"),
+            Real("Bloom", "BaseIntensity", Texts.Get("mapSettings.baseIntensity"), bloom, "1", 0, 20),
+            Real("Bloom", "BaseSaturation", Texts.Get("mapSettings.baseSaturation"), bloom, "1", 0, 20),
+            Real("Bloom", "BloomIntensity", Texts.Get("mapSettings.intensity"), bloom, "0.9", 0, 20),
+            Real("Bloom", "BloomSaturation", Texts.Get("mapSettings.saturation"), bloom, "1", 0, 20),
+            Real("Bloom", "BloomThreshold", Texts.Get("mapSettings.threshold"), bloom, "0.72", 0, 5),
+            Real("Bloom", "BlurAmount", Texts.Get("mapSettings.blurAmount"), bloom, "3.75", 0, 20),
+            Whole("Bloom", "BlurSampleCount", Texts.Get("mapSettings.blurSamples"), bloom, "12", 0, 15),
+            Real("PortraitBloom", "BaseIntensity", Texts.Get("mapSettings.baseIntensity"), portrait, "1", 0, 20),
+            Real("PortraitBloom", "BaseSaturation", Texts.Get("mapSettings.baseSaturation"), portrait, "1", 0, 20),
+            Real("PortraitBloom", "BloomIntensity", Texts.Get("mapSettings.intensity"), portrait, "1.18", 0, 20),
+            Real("PortraitBloom", "BloomSaturation", Texts.Get("mapSettings.saturation"), portrait, "1.3", 0, 20),
+            Real("PortraitBloom", "BloomThreshold", Texts.Get("mapSettings.threshold"), portrait, "0.71", 0, 5),
+            Real("PortraitBloom", "BlurAmount", Texts.Get("mapSettings.blurAmount"), portrait, "1.5", 0, 20),
             On("Tonemap", tone),
-            Real("Tonemap", "Exposure", Texts.Get("mapSettings.exposure"), tone, "1"),
+            Real("Tonemap", "Exposure", Texts.Get("mapSettings.exposure"), tone, "1", 0, 5),
             On("ASSAO", occlusion) with { Value = Standard("ASSAO", "Enabled", "1") },
-            Real("ASSAO", "Radius", Texts.Get("mapSettings.radius"), occlusion, "40"),
-            Real("ASSAO", "ShadowMultiplier", Texts.Get("mapSettings.shadowMultiplier"), occlusion, "1.2"),
-            Real("ASSAO", "ShadowPower", Texts.Get("mapSettings.shadowPower"), occlusion, "5"),
-            Real("ASSAO", "ShadowClamp", Texts.Get("mapSettings.shadowClamp"), occlusion, "1"),
-            Real("ASSAO", "HorizonAngleThreshold", Texts.Get("mapSettings.horizonAngle"), occlusion, "0.5"),
-            Real("ASSAO", "FadeOutFrom", Texts.Get("mapSettings.fadeOutFrom"), occlusion, "1300"),
-            Real("ASSAO", "FadeOutTo", Texts.Get("mapSettings.fadeOutTo"), occlusion, "0"),
-            Real("ASSAO", "AdaptiveQualityLimit", Texts.Get("mapSettings.adaptiveQuality"), occlusion, "0.45"),
-            Real("ASSAO", "Sharpness", Texts.Get("mapSettings.sharpness"), occlusion, "1"),
-            Real("ASSAO", "TemporalSupersamplingAngleOffset", Texts.Get("mapSettings.samplingAngle"), occlusion, "0"),
-            Real("ASSAO", "TemporalSupersamplingRadiusOffset", Texts.Get("mapSettings.samplingRadius"), occlusion, "0.5"),
-            Real("ASSAO", "DetailShadowStrength", Texts.Get("mapSettings.detailShadow"), occlusion, "1"),
-            Real("ASSAO", "PortraitDetailShadowStrength", Texts.Get("mapSettings.portraitDetailShadow"), occlusion, "5"),
-            Whole("ASSAO", "BlurPassCount", Texts.Get("mapSettings.blurPasses"), occlusion, "2"),
-            Whole("ASSAO", "QualityLevel", Texts.Get("mapSettings.quality"), occlusion, "3"),
+            Real("ASSAO", "Radius", Texts.Get("mapSettings.radius"), occlusion, "40", 0),
+            Real("ASSAO", "ShadowMultiplier", Texts.Get("mapSettings.shadowMultiplier"), occlusion, "1.2", 0, 5),
+            Real("ASSAO", "ShadowPower", Texts.Get("mapSettings.shadowPower"), occlusion, "5", 0.5, 5),
+            Real("ASSAO", "ShadowClamp", Texts.Get("mapSettings.shadowClamp"), occlusion, "1", 0, 1),
+            Real("ASSAO", "HorizonAngleThreshold", Texts.Get("mapSettings.horizonAngle"), occlusion, "0.5", 0, 0.8),
+            Real("ASSAO", "FadeOutFrom", Texts.Get("mapSettings.fadeOutFrom"), occlusion, "1300", 0),
+            Real("ASSAO", "FadeOutTo", Texts.Get("mapSettings.fadeOutTo"), occlusion, "0", 0),
+            Real("ASSAO", "AdaptiveQualityLimit", Texts.Get("mapSettings.adaptiveQuality"), occlusion, "0.45", 0, 1),
+            Real("ASSAO", "Sharpness", Texts.Get("mapSettings.sharpness"), occlusion, "1", 0, 1),
+            Real("ASSAO", "TemporalSupersamplingAngleOffset", Texts.Get("mapSettings.samplingAngle"), occlusion, "0", 0, 3.14),
+            Real("ASSAO", "TemporalSupersamplingRadiusOffset", Texts.Get("mapSettings.samplingRadius"), occlusion, "0.5", 0, 2),
+            Real("ASSAO", "DetailShadowStrength", Texts.Get("mapSettings.detailShadow"), occlusion, "1", 0, 5),
+            Real("ASSAO", "PortraitDetailShadowStrength", Texts.Get("mapSettings.portraitDetailShadow"), occlusion, "5", 0, 5),
+            Whole("ASSAO", "BlurPassCount", Texts.Get("mapSettings.blurPasses"), occlusion, "2", 0, 6),
+            Whole("ASSAO", "QualityLevel", Texts.Get("mapSettings.quality"), occlusion, "3", -1, 3),
         ];
 
         string Standard(string section, string key, string known) => standard.GetValueOrDefault($"{section}.{key}", known);
@@ -73,11 +73,11 @@ internal static class FileSettings
         SettingField On(string section, string category) =>
             Of(section, "Enabled", Texts.Get("mapSettings.on"), category, FieldType.Bool, "", Standard(section, "Enabled", "0"));
 
-        SettingField Whole(string section, string key, string label, string category, string known) =>
-            Of(section, key, label, category, FieldType.Int, "int", Standard(section, key, known));
+        SettingField Whole(string section, string key, string label, string category, string known, double least, double? most = null) =>
+            Of(section, key, label, category, FieldType.Int, "int", Standard(section, key, known)) with { Min = least, Max = most };
 
-        SettingField Real(string section, string key, string label, string category, string known) =>
-            Of(section, key, label, category, FieldType.Float, "real", Standard(section, key, known));
+        SettingField Real(string section, string key, string label, string category, string known, double least, double? most = null) =>
+            Of(section, key, label, category, FieldType.Float, "real", Standard(section, key, known)) with { Min = least, Max = most };
     }
 
     private static SettingField Of(string section, string key, string label, string category, FieldType type, string meta, string standard) => new(
@@ -95,7 +95,6 @@ internal static class FileSettings
         null,
         null,
         InStrings: false,
-        CanBeEmpty: true,
         standard,
         new Dictionary<string, string>());
 }

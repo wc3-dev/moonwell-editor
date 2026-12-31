@@ -76,6 +76,9 @@ public sealed class PlayerSettingsTests : IDisposable
         Assert.Contains("SetPlayerTeam( Player(3), 1 )", Script, StringComparison.Ordinal);
         Assert.Contains("SetPlayerAllianceStateFullControlBJ( Player(2), Player(3), true )", Script, StringComparison.Ordinal);
 
+        _map.Players.AddForce();
+        Assert.Equal(["Force 1", "Others", "Force 2"], _map.Players.View().Forces.Select(force => force.Name));
+        _map.Players.RemoveForce(2);
         _map.Players.RemoveForce(1);
         Assert.Equal([0, 1, 2, 3], Assert.Single(_map.Players.View().Forces).Players);
         Assert.Equal(ObjectsError.BadValue, Assert.Throws<RefusedException>(() => _map.Players.RemoveForce(0)).Code);
@@ -103,6 +106,23 @@ public sealed class PlayerSettingsTests : IDisposable
         _map.Players.Set(new SetPrioritiesArgs(false, [.. view.AllyPriorities.Select(each => each with { Priority = MapPriority.None })]));
         _map.Players.Set(new SetPrioritiesArgs(true, [new StartPriority(1, 0, MapPriority.None)]));
         Assert.False(_map.Info.MapFlags.HasFlag(MapFlags.ModifyAllyPriorities));
+
+        // World Editor leaves what was in memory where there is no player.
+        _map.PutInfo(info => info.Players[0].AllyLowPriorityFlags[20] = true);
+        _map.Players.Set(new SetPrioritiesArgs(false, [new StartPriority(0, 1, MapPriority.None)]));
+        Assert.False(_map.Info.MapFlags.HasFlag(MapFlags.ModifyAllyPriorities));
+    }
+
+    [Fact]
+    public void Nobody_has_a_priority_for_a_player_who_is_new()
+    {
+        _map.Players.Set([.. Enumerable.Range(0, 3).Select(number => new PlayerChange(number, Controller: MapPlayerController.User))]);
+        _map.Players.Set(new SetPrioritiesArgs(false, [new StartPriority(0, 1, MapPriority.Low), new StartPriority(0, 2, MapPriority.High)]));
+
+        _map.Players.Set([new PlayerChange(2, Controller: MapPlayerController.None)]);
+        _map.Players.Set([new PlayerChange(2, Controller: MapPlayerController.User)]);
+
+        Assert.Equal([new StartPriority(0, 1, MapPriority.Low)], _map.Players.View().AllyPriorities);
     }
 
     [Fact]
