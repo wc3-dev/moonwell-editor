@@ -81,6 +81,15 @@ public sealed class SharedTextsTests
         Assert.Equal("Knight", EntryAfterARename(files, number: 0));
     }
 
+    [Fact]
+    public void A_sounds_file_with_an_unknown_format_version_keeps_the_entry_and_lets_the_edit_succeed()
+    {
+        using var files = Named();
+        File.WriteAllBytes(Path.Combine(files.Folder, MapSounds.FileName), BitConverter.GetBytes(999));
+
+        Assert.Equal("Guard", EntryAfterARename(files));
+    }
+
     private static void WriteSounds(TempMap files, MapSoundsFormatVersion version, Sound sound)
     {
         using var bytes = new MemoryStream();

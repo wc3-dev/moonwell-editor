@@ -240,7 +240,7 @@ public sealed partial class ObjectsPart
             return file.FormatVersion >= MapSoundsFormatVersion.v2
                 && file.Sounds.Any(sound => sound.DialogueTextKey == number || sound.DialogueSpeakerNameKey == number);
         }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or EndOfStreamException)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             return true;
         }
