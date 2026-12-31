@@ -2,3 +2,6 @@
 Art=ReplaceableTextures\CommandButtons\BTNClawsOfAttack.blp
 
 // manual of health
+
+[TWN1]
+DependencyOr=htow,ogre,etol,unpl

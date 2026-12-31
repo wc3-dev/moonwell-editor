@@ -691,6 +691,8 @@ describe("the page", () => {
       dirty: changes > 0,
       canUndo: false,
       canRedo: false,
+      title: null,
+      options: null,
       parts: { triggers: { version: 1, changes } },
     });
     const texts = [0, 1, 3].map((changes) => subject.changed?.(state(changes)));

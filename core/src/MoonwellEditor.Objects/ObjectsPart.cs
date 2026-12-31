@@ -85,13 +85,22 @@ public sealed partial class ObjectsPart : IMapPart
     public void Saved()
     {
         _saved = Describe();
+        ChangedBySave = OptionsChanged();
+    }
+
+    /// <summary>Has the values and the objects of the tables that the game reads now.</summary>
+    /// <inheritdoc/>
+    public bool OptionsChanged()
+    {
         var sets = SetsOf(_map.Options);
-        ChangedBySave = sets != (_valueSet, _objectSet);
-        if (ChangedBySave)
+        if (sets == (_valueSet, _objectSet))
         {
-            (_valueSet, _objectSet) = sets;
-            _standardUsers = UsersOfNow();
+            return false;
         }
+
+        (_valueSet, _objectSet) = sets;
+        _standardUsers = UsersOfNow();
+        return true;
     }
 
     /// <summary>Whether the last save made the game read other tables, as the map is a melee map no longer or again.</summary>
@@ -220,8 +229,16 @@ public sealed partial class ObjectsPart : IMapPart
         return NameOf(kind, id, standard, found);
     }
 
+    /// <summary>How many levels an object has, 0 for one of a kind without.</summary>
+    /// <exception cref="RefusedException"><see cref="ObjectsError.NoObject"/>.</exception>
+    public int LevelsOf(ObjectKind kind, string id)
+    {
+        var (found, standard) = Locate(kind, id);
+        return ResolverOf(kind).Levels(standard, found);
+    }
+
     /// <summary>
-    /// The same of a standard object as the game has it, whatever the map changes of it. An object that is based on it and has no name
+    /// The name of a standard object as the game has it, whatever the map changes of it. An object that is based on it and has no name
     /// of its own has this one.
     /// </summary>
     public string? StandardNameOf(ObjectKind kind, string id) =>

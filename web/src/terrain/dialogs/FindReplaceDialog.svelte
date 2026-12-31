@@ -7,12 +7,12 @@ import { part, type ThingKind } from "../../bridge/index.ts";
 import { CheckRow, Choice, onlyIn, Row, Rows, SelectRow, t, tCount } from "../../controls/index.ts";
 import { kindLooks, type ObjectLists } from "../../lists/index.ts";
 import { objectKindOf } from "../looks.ts";
+import { type TypeList, typesOf, usesIn } from "../mapSettings/tilesetPlan.ts";
 import TypePick from "../parts/TypePick.svelte";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import { randomOf } from "../types.ts";
 import { Asking } from "./asking.svelte.ts";
 import EditDialog from "./EditDialog.svelte";
-import { type TypeList, typesOf, usesIn } from "./tilesetPlan.ts";
 
 type Props = { editor: TerrainEditor; lists: ObjectLists; onclose: () => void };
 
@@ -109,7 +109,6 @@ function replace(): Promise<boolean> {
     ready: from !== "" && to !== "" && from !== to,
     run: replace,
   }}
-  stays
   {onclose}
 >
   <div class="flex flex-col gap-2.5">

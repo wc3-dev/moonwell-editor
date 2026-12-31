@@ -97,7 +97,14 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
   const open = (path = "A", again = false) => {
     const part = { version, changes: 0 };
     const parts = { sounds: part, triggers: part, imports: part };
-    const state = { dirty: false, canUndo: false, canRedo: false, parts };
+    const state = {
+      dirty: false,
+      canUndo: false,
+      canRedo: false,
+      title: null,
+      options: null,
+      parts,
+    };
     const info = map.get("open")?.info;
     map.set("open", {
       id: idOf(path),
@@ -194,6 +201,7 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
     hasKey: () => false,
     visit: (place) => visited.push(place),
     show: () => {},
+    showSettings: () => {},
     shows: () => true,
     unfold: () => {},
     showObject: null,

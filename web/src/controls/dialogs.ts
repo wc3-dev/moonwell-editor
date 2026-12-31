@@ -1,5 +1,8 @@
-/** How many dialogs are open. While one is, it has the keys and none of the editor's commands runs. */
-let open = 0;
+/** What is said of a dialog: whether the editor's commands run while it is on top. */
+type Opened = { commands: boolean };
+
+/** The dialogs that are open, the last on top. */
+const open: Opened[] = [];
 
 /** The menus that are open, and the other panels that would lie over a dialog, by how each closes. */
 const menus = new Set<() => void>();
@@ -8,14 +11,18 @@ const panels = new Set<() => void>();
 /** Whether no key was pressed since a dialog or a menu opened or closed: one that is held may be what did it. */
 let spent = false;
 
-/** For a dialog: it opens, and what would lie over it closes. Returns the function to call when it closes. */
-export function dialogOpens(): () => void {
-  open++;
+/**
+ * For a dialog: it opens, and what would lie over it closes. Returns the function to call when it closes.
+ * @param commands Whether the editor's commands run while it is on top; else it has all keys.
+ */
+export function dialogOpens(commands = false): () => void {
+  const opened = { commands };
+  open.push(opened);
   closeMenus();
   for (const close of [...panels]) close();
   const closes = pressOpens();
   return () => {
-    open--;
+    open.splice(open.indexOf(opened), 1);
     closes();
   };
 }
@@ -55,7 +62,12 @@ export function pressOpens(): () => void {
 
 /** Whether a dialog is open. */
 export function dialogOpen(): boolean {
-  return open > 0;
+  return open.length > 0;
+}
+
+/** Whether the dialog on top has all keys, and none of the editor's commands runs. */
+export function dialogHasKeys(): boolean {
+  return open.at(-1)?.commands === false;
 }
 
 /**
@@ -65,7 +77,7 @@ export function dialogOpen(): boolean {
 function onHeld(event: KeyboardEvent): void {
   if (!event.repeat) {
     spent = false;
-    if (open === 0) window.removeEventListener("keydown", onHeld, true);
+    if (open.length === 0) window.removeEventListener("keydown", onHeld, true);
   } else if (spent || (event.key === "Enter" && !hasLines(event.target))) {
     event.preventDefault();
     event.stopPropagation();

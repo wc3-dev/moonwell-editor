@@ -17,8 +17,6 @@ public sealed class MapSubject(
     private readonly Event<OtherGame> _otherGame = new("otherGame");
     private OpenMap? _map;
 
-    // What the page was told of the open map last.
-    private MapInfo? _info;
     private Func<string?>? _startup = startup;
 
     // The map to open first while it is read ahead, until another is open.
@@ -46,7 +44,7 @@ public sealed class MapSubject(
         Command.Of<OpenArgs, MapInfo>("open", args => Open(args.Path, args.Discard)),
         Command.OfNullable<AskArgs, string>("ask", args => Ask(args.Archive)),
         Command.OfNullable("startup", TakeStartup),
-        Command.OfNullable("current", () => Current is { } map ? new CurrentMap(InfoNow(map), map.State()) : null),
+        Command.OfNullable("current", () => Current is { } map ? new CurrentMap(InfoOf(map), map.State()) : null),
         Command.Of("undo", () => Need().Undo()),
         Command.Of("redo", () => Need().Redo()),
         Command.Of("save", () => Need().Save()),
@@ -160,9 +158,8 @@ public sealed class MapSubject(
 
         if (IsAt(map.Store, place))
         {
-            // The save can give the map other options, as the mark of a melee map is part of them.
             var done = map.Save().Note;
-            return new SavedAs(InfoNow(map), done);
+            return new SavedAs(InfoOf(map), done);
         }
 
         var note = map.SaveAs(place);
@@ -267,8 +264,7 @@ public sealed class MapSubject(
     // What is to be told of it goes before where it stands: a page takes both at once.
     private MapInfo Use(OpenMap map, Action<CurrentMap>? tell = null)
     {
-        // It reads the disk too.
-        var info = _info = InfoOf(map);
+        var info = InfoOf(map);
         map.Changed += () => Tell(map);
         Volatile.Write(ref _map, map);
         Volatile.Write(ref _ahead, null);
@@ -308,38 +304,13 @@ public sealed class MapSubject(
 
     private static bool IsThere(IMapStore store) => store.IsArchive ? File.Exists(store.Path) : Directory.Exists(store.Path);
 
-    // The map stays open when its file is gone or another program has it, and a page that is loaded again has to show it then too.
-    private MapInfo InfoNow(OpenMap map)
-    {
-        try
-        {
-            if (IsThere(map.Store))
-            {
-                return _info = InfoOf(map);
-            }
-        }
-        catch (RefusedException)
-        {
-            // As below.
-        }
-
-        // A save can have given it others since.
-        return _info! with { Options = map.Options };
-    }
-
-    private static MapInfo InfoOf(OpenMap map)
-    {
-        var store = map.Store;
-        var (header, options) = MapFiles.OnDisk(() => (MapOptions.Header(store), MapOptions.Read(store)));
-        return new MapInfo(
-            Path.GetFileName(Path.TrimEndingDirectorySeparator(store.Path)),
-            store.Path,
-            store.IsArchive,
-            header is { } known ? map.Strings.Shown(known.Name) : null,
-            header?.Expansion,
-            options,
-            map.Problems);
-    }
+    // Nothing here is on the disk alone: the map stays open when its file is gone, and a page that is loaded again has to show it.
+    private static MapInfo InfoOf(OpenMap map) => new(
+        Path.GetFileName(Path.TrimEndingDirectorySeparator(map.Store.Path)),
+        map.Store.Path,
+        map.Store.IsArchive,
+        map.Expansion,
+        map.Problems);
 
     // A map that is read before it is asked for.
     private sealed class Ahead(string path)
@@ -387,16 +358,13 @@ public sealed record SavedAs(MapInfo Map, string Note);
 /// <param name="Discard">True to drop its unsaved edits.</param>
 public sealed record ReloadArgs(bool Discard = false);
 
-/// <summary>The map that was opened or read again.</summary>
+/// <summary>The map that was opened or read again. What an edit can change of it is in <see cref="MapState"/>.</summary>
 /// <param name="Name">The map folder's name, or the archive's file name (<c>Arena.w3x</c>).</param>
 /// <param name="Path">The map folder's or the archive file's full path.</param>
 /// <param name="Archive">True for an archive (<c>.w3x</c>, <c>.w3m</c>), false for a folder.</param>
-/// <param name="Title">The map's name from its info file (Scenario > Map Properties); null when it has none.</param>
 /// <param name="Expansion">True for a Frozen Throne map, false for a Reign of Chaos one; null when its info file does not say.</param>
-/// <param name="Options">Its game data option; null when its info file does not say.</param>
 /// <param name="Problems">What was wrong with its files.</param>
-public sealed record MapInfo(
-    string Name, string Path, bool Archive, string? Title, bool? Expansion, MapOptions? Options, IReadOnlyList<string> Problems);
+public sealed record MapInfo(string Name, string Path, bool Archive, bool? Expansion, IReadOnlyList<string> Problems);
 
 /// <summary>The data of another game is in use, which the open map is to be read again for.</summary>
 /// <param name="Map">

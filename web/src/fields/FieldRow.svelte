@@ -24,6 +24,13 @@ let { panel, field, aside, inset = false }: Props = $props();
 
 let problem = $state("");
 const editable = $derived(panel.editable && !aside);
+/** What there is to pick its file from; null for none. */
+const picks = $derived.by(() => {
+  if (field.meta === "musicFile") return "music";
+  if (field.asset === "icon" || field.asset === "model") return field.asset;
+  // World Editor has a list of pictures for those of the game's interface alone.
+  return field.asset === "texture" && panel.kind === null ? field.asset : null;
+});
 const button = $derived(buttonOf(field, panel.object?.fields ?? []));
 
 async function set(values: Parameters<FieldPanel["set"]>[0]): Promise<void> {
@@ -43,7 +50,7 @@ const turning = doubleClick(() => void set([{ field, value: turned(panel.newest(
   warning={field.warning}
   {...editable && field.type === "bool" ? turning : {}}
 >
-  {#if field.asset === "icon"}
+  {#if field.asset === "icon" || picks === "texture"}
     <!-- The icon the field names (mdlsvensson, 2026-10-27). -->
     <Picture path={field.value} />
   {/if}
@@ -60,7 +67,7 @@ const turning = doubleClick(() => void set([{ field, value: turned(panel.newest(
         ])}
     />
   {/if}
-  {#if editable && (field.asset === "icon" || field.asset === "model")}
-    <FilePicker {panel} {field} kind={field.asset} onpick={(value) => set([{ field, value }])} />
+  {#if editable && picks}
+    <FilePicker {panel} {field} kind={picks} onpick={(value) => set([{ field, value }])} />
   {/if}
 </Row>

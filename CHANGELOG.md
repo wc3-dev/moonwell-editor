@@ -4,6 +4,31 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 
 ## Unreleased
 
+### Added
+
+- **Map Settings**, in the File menu (Ctrl+.), with everything that World Editor's Scenario menu sets. They are a tab of the Settings window,
+  beside Preferences, with a menu at its left:
+  - the map's name, suggested players, description and author,
+  - its options, fog, camera zoom, water, weather, light and sound environment, graphics modes and data set,
+  - the loading screen with its texts, and the prologue screen of a map that has one,
+  - the players, with their names, races, controllers and fixed start locations; the forces with what each shares; and whom each
+    player is to start near or far from,
+  - the units, items, abilities and upgrades that each player can have. A whole folder, or all the rows you choose, can be set in one click,
+    and an upgrade level by level,
+  - the map's size and its tileset, which had a window each,
+  - the script language. A save writes the script again in the other language, as long as the map has no custom script of its own.
+- **Gameplay Constants**: all 233 of World Editor's, such as the experience heroes need, the damage tables, upkeep and the day's length.
+- **Game Interface**: all 876 of World Editor's texts, icons, pictures, models, sounds and music.
+- **Post processing**: all 32 values of World Editor's dialog.
+- All settings have a filter, "Changed only", favourites, copy and paste, undo, and a way back to the standard value, as the fields of the
+  Object Editor do. Icons, pictures, models and music are picked from the game's and the map's own.
+
+### Changed
+
+- Preferences is a tab of the Settings window. It has a menu at its left in place of tabs, and stays the same size whichever part shows.
+- The Map menu is the Tools menu, with Find and Replace, Cliff Levels and Heights, and Update Minimap. The item tables and random groups are
+  in the contents of the Terrain Editor, where they were too.
+
 ### Fixed
 
 - Things pasted together with their ground stand where the new ground allows it, and the preview shows so: a farm pasted with grass onto bricks is no longer left out, and a unit no longer lands on a cliff or in deep water that was there already.

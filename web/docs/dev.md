@@ -16,7 +16,7 @@ Each folder in `src/` is a module. What another module may use of it is what its
 | `mapView`      | Draws the map and what stands on it                                         | Bridge                                                                     |
 | `modelPreview` | One of the game's models, turning                                           | Controls, bridge, settings, map view                                       |
 | `values`       | The rows and boxes of values, for the fields and the inspectors             | Controls, bridge, lists                                                    |
-| `fields`       | An object's fields: what each is, and the boxes that edit them              | Controls, bridge, settings, lists, values, model preview                   |
+| `fields`       | The fields of an object or of the map's settings, and the boxes for them    | Controls, bridge, settings, lists, values, model preview                   |
 | `tooltips`     | An object's tooltip as the game shows it, and the editor of its texts       | Controls, bridge, settings, lists, fields                                  |
 | `objects`      | The object page: the tree, one object, and what is done with whole ones     | Controls, bridge, settings, lists, values, fields, model preview, tooltips |
 | `sounds`       | The sound page: the map's sounds, the files that can become one, playing    | Controls, bridge, settings, values                                         |
@@ -26,6 +26,7 @@ Each folder in `src/` is a module. What another module may use of it is what its
 | `functions`    | A function in words, and what a parameter of it can be set to               | Controls, bridge, lists                                                    |
 | `triggers`     | The trigger page: the tree, what is selected in it, and dialogs             | Controls, bridge, settings, lists, functions, scripts                      |
 | `ai`           | The AI page: the parts of an AI, its lists, and what can be added to them   | Controls, bridge, settings, lists, values, functions, scripts              |
+| `mapSettings`  | The map's settings in their window: fields, players, forces, technology     | Controls, bridge, settings, lists, values, fields                          |
 | `console`      | What is wrong with the map, and the shells, in xterm.js                     | Controls, bridge, settings                                                 |
 | `shell`        | Everything around the pages (below)                                         | Controls, bridge, settings                                                 |
 
@@ -68,6 +69,11 @@ how large, the status bar, the start page, the command palette, the settings, an
 subject. A subject is a function that takes the `Shell` and gives a `Subject`: its page, by the areas below, its commands, and
 what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls each one.
 
+- **The settings are one window** (`SettingsWindow`) with a tab for the preferences and one for each subject that has settings and no
+  page (`Subject.settings`), as those of the map (mdlsvensson, 2026-12-31). A subject opens it by `Shell.showSettings`. Its commands count
+  while its tab shows, with undo, redo and save. What goes to the settings counts on every tab, and nothing else does. That window lets
+  commands run with `commands`; any other dialog has all keys, also one that comes over it (`dialogHasKeys`).
+
 - **A command** has an id, a name, its keys, and what it does. Once a subject has it, it is in the palette and in the list of
   hotkeys, and its key works while the subject's page shows. The id is its name in the user's `hotkeys.json`, so it never
   changes, and it has to be in that file's schema. Commands are listed in the order they have there, and the first of two that
@@ -79,7 +85,8 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **A key that is held** runs its command again and again, but for what switches something on and off (`Command.once`).
 - **What the mouse does on a stage** is in the list of hotkeys too (`Subject.gestures`).
 - **The menus are made of the commands** (`Command.menu`). A test fails on a command that is in none, but for those that only set
-  the tool in hand. What changes the whole map counts on every page (`Subject.everywhere`).
+  the tool in hand, and those that go to one part of what another command shows, such as a section of the map's settings. What changes
+  the whole map counts on every page (`Subject.everywhere`): what is done to it is in the Tools menu, and what it is, in its settings.
 - **While another map opens** (`Shell.opening`), the core does what it is asked with that one, though the old one shows still. So the
   areas and the pages' dialogs take no key and no click then, and no command of a page can run (`EditorShell.canRun`). What was typed
   goes before.
@@ -123,6 +130,8 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   it does nothing more in what has the focus then (`controls/dialogs.ts`).
 - **The buttons of a dialog** go from the main one to the one that leaves it. `Dialog` has that last one itself, called Cancel unless
   `leave` says otherwise, and `actions` has only the others. A dialog with a red button opens with the focus on Cancel.
+- **Each tab of the settings** has a menu of its parts at the left (mdlsvensson, 2026-12-31). The arrow keys go through the menu, and the
+  window is as large whichever part shows.
 - **A panel under a button** (`Popover`) takes the focus from the button and gives it back. It leaves it in a text or a box that has it,
   such as the text that a colour is picked for.
 - **What is open over the page closes for what comes.** A command, by its key too, closes the menus and the lists of choices before it
@@ -488,7 +497,8 @@ thing (`Kit` is what they share):
 - **A notch of the wheel** is what Chromium says it is (`mapView/wheel.ts`): some wheels turn by parts of one, and how far the page is
   to scroll for one goes by the page's scale and by a setting of Windows. What turns by the wheel does so once for each whole one.
 - **The shelf** (`shelf/`) shows how the tools in hand are set and what they make, **the inspector** (`inspector/`) what is chosen,
-  and **the dialogs** (`dialogs/`) are for what changes the whole map. The shelf and the dialogs are made of the rows in `controls/`
+  and **the dialogs** (`dialogs/`) are for what is done to the whole map. Its size and its tileset are among the map's settings
+  (`mapSettings/`, which `editor.ts` hands on). The shelf and the dialogs are made of the rows in `controls/`
   and `parts/`, and the inspector of those in `values/`.
 - **The values of the things chosen** (`ChosenValues`) are for all of them at once. The core says which values they have and in
   which they differ (`terrain.properties`), as it would take a message for each otherwise. It names only values that count in the
@@ -632,6 +642,27 @@ condition that shows in `Condition`.
   it. To rename, replace or remove one is for the Files page.
 - **One thing at a time is done to the lines** (`Lines.#inTurn`), as their places are right only once the last edit shows. A line that is
   added waits for the one before it. A move does not wait, it is left out: so a key held down goes on when the last step shows.
+
+## The map's settings
+
+The map's settings have no page, but a tab in the window of the settings, which the File menu opens (mdlsvensson, 2026-12-31).
+`MapSettingsEditor` (`mapSettings/editor.svelte.ts`) is what that shows: one section of the settings (`sections.ts`). A section is a sheet of
+fields, one of players, forces, start priorities and the three kinds of technology, or one of the ground. An edit counts at once, as on a
+page, so there is nothing to confirm. Each section has a command of its own, in no menu.
+
+- **The map's size and its tileset are the terrain page's** (`terrain/mapSettings/`), as they are made of the map as it is drawn. They can take
+  ground away, so an edit of them waits for Apply (`GroundEdits`): also while another section shows, until the window closes. It is gone
+  once the map has another size or tileset than it was made from.
+- **A sheet shows as an object's fields do** (`Fields`): the core gives its settings in the same form (`HasFields`). What is said of a kind
+  of object, such as its favourites and hidden categories, is said of a sheet by its name. Its categories stand as they come.
+- **A sheet has lists of its own** (`FieldsHost.choices`) besides those of the game's data.
+- **Real numbers show with all their decimals** where three would leave some out: many constants are smaller than that.
+- **A long list is made in blocks** (`Later.svelte`), each once it comes near what shows. The Game Interface has 876 rows, which take half
+  a second at once. A block with a changed field is made from the start, for its mark beside the scroll bar.
+- **Players, forces and priorities are one answer of the core's** (`MapPlayers`), and the technology another (`Technology`).
+- **The technology is one table,** of the objects as the Object Editor's tree has them by the players. A cell of a folder counts what is in it
+  (`tally.ts`), and a click on it sets all of it as the filter leaves it. A click on a row that is chosen is for all rows that are.
+  A second click right after waits for the first, and goes on from what that made.
 
 ## The script editor
 

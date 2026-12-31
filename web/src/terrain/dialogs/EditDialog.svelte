@@ -11,26 +11,13 @@ type Props = {
   asking: Asking;
   /** Why what it is about could not be read; "" when it could. */
   problem?: string;
-  /** Its button; none for a dialog with a button for each thing it does. */
+  /** Its button; none for a dialog with a button for each thing it does. It stays open after an edit, and so has nothing to cancel. */
   action?: { name: string; ready: boolean; run: () => unknown };
-  /** Whether it stays open after an edit, and so has nothing to cancel. */
-  stays?: boolean;
-  large?: boolean;
   onclose: () => void;
   children: Snippet;
 };
 
-let {
-  title,
-  note,
-  asking,
-  problem = "",
-  action,
-  stays = false,
-  large = false,
-  onclose,
-  children,
-}: Props = $props();
+let { title, note, asking, problem = "", action, onclose, children }: Props = $props();
 
 const wrong = $derived(asking.refused || problem);
 </script>
@@ -46,11 +33,10 @@ const wrong = $derived(asking.refused || problem);
 <Dialog
   {title}
   {note}
-  {large}
   focus={false}
   oncancel={onclose}
   actions={action && buttons}
-  leave={action && stays ? t("dialog.close") : undefined}
+  leave={action && t("dialog.close")}
 >
   {@render children()}
   {#if wrong}<p class="mt-2 mb-0 text-warning" role="alert">{wrong}</p>{/if}

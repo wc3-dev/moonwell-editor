@@ -160,7 +160,7 @@ public static class MapStore
             names.Add(Kinds.SkinName(kind));
         }
 
-        names.Add("war3map.wts");
+        names.Add(WtsFile.FileName);
         return names;
     }
 }

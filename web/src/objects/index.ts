@@ -1,4 +1,4 @@
-import { editorIcons, type Shell, type Subject, t, view } from "../controls/index.ts";
+import { editorIcons, type PageSubject, type Shell, t, view } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import { commandsOf } from "./commands.ts";
 import { ObjectEditor } from "./editor.svelte.ts";
@@ -8,7 +8,7 @@ import ObjectsStage from "./ObjectsStage.svelte";
 import ObjectsToolbar from "./ObjectsToolbar.svelte";
 
 /** The map's objects as a subject: each kind's tree, and the fields of the object picked in it. */
-export function objects(shell: Shell, lists: ObjectLists): Subject {
+export function objects(shell: Shell, lists: ObjectLists): PageSubject {
   const editor = new ObjectEditor(shell, lists);
   return {
     page: {

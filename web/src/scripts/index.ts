@@ -1,4 +1,4 @@
-import { editorIcons, type Subject, t, view } from "../controls/index.ts";
+import { editorIcons, type PageSubject, t, view } from "../controls/index.ts";
 import { pageId, type ScriptEditor } from "./editor.svelte.ts";
 import ScriptsContents from "./ScriptsContents.svelte";
 import ScriptsStage from "./ScriptsStage.svelte";
@@ -12,7 +12,7 @@ export { SentTexts } from "./sentTexts.svelte.ts";
 export { SharedCode } from "./sharedCode.ts";
 
 /** The map's own script and those of its triggers as a subject, each at full size. The trigger editor opens the others. */
-export function scripts(editor: ScriptEditor): Subject {
+export function scripts(editor: ScriptEditor): PageSubject {
   return {
     page: {
       id: pageId,

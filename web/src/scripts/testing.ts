@@ -148,6 +148,7 @@ export class FakeTriggers {
       hasKey: ({ key, shiftKey }) => shiftKey && key === "A",
       visit: (_place: Place) => {},
       show: (page) => void this.shown.push(page),
+      showSettings: () => {},
       shows: () => true,
       unfold: () => {},
       showObject: null,
@@ -185,7 +186,7 @@ export class FakeTriggers {
   get #state() {
     const part = { version: this.#version, changes: 0 };
     const parts = { triggers: part, objects: part, terrain: part, sounds: part, imports: part };
-    return { dirty: false, canUndo: false, canRedo: false, parts };
+    return { dirty: false, canUndo: false, canRedo: false, title: null, options: null, parts };
   }
 
   #answer(command: string, args: unknown): Answer {

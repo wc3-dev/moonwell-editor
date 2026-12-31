@@ -1,10 +1,10 @@
 <script lang="ts">
 /**
- * Picks an icon or a model of the map's own or of the game's (mdlsvensson, 2026-10-27): a button that opens a search of them, the
- * map's first, the icons as a grid and the models as a list beside one of them turning. A field with a list of models gets the
+ * Picks an icon, another picture, a model or music of the map's own or of the game's (mdlsvensson, 2026-10-27): a button that opens a
+ * search of them, the map's first, the pictures as a grid and the models as a list beside one of them turning. A field with a list of models gets the
  * one picked in place of its first, and keeps the others. Any other path is typed in the box.
  */
-import { type AssetKind, errorText, type FieldView, part } from "../bridge/index.ts";
+import { errorText, type FieldView, part } from "../bridge/index.ts";
 import { editorIcons, IconButton, icons, Popover, t } from "../controls/index.ts";
 import { Picture } from "../lists/index.ts";
 import { ModelPreview } from "../modelPreview/index.ts";
@@ -17,6 +17,7 @@ import {
   mapPaths,
   modelFile,
   modelsFor,
+  type Pickable,
   pathKey,
   searchPaths,
   valueKey,
@@ -26,7 +27,7 @@ import type { FieldPanel } from "./panel.svelte.ts";
 type Props = {
   panel: FieldPanel;
   field: FieldView;
-  kind: AssetKind;
+  kind: Pickable;
   onpick: (value: string) => void;
 };
 
@@ -44,15 +45,27 @@ let pointed = $state<string | null>(null);
 /** In a low window the list is as high as there is room under the box to search in. */
 const listHeight = "max-h-[min(300px,calc(var(--panel-room)_-_52px))]";
 
-const isIcon = $derived(kind === "icon");
+const isPicture = $derived(kind === "icon" || kind === "texture");
+const looks = $derived(
+  {
+    icon: { name: t("files.pickIcon"), search: t("files.searchIcons"), icon: icons.image },
+    texture: { name: t("files.pickPicture"), search: t("files.searchPictures"), icon: icons.image },
+    model: {
+      name: t("files.pickModel"),
+      search: t("files.searchModels"),
+      icon: editorIcons.objectManager,
+    },
+    music: { name: t("files.pickMusic"), search: t("files.searchMusic"), icon: icons.music },
+  }[kind],
+);
 const values = $derived(
   (field.meta === "modelList" ? field.value.split(",") : [field.value]).map((path) => path.trim()),
 );
 const has = (path: string) =>
   values.some((value) => valueKey(value, kind) === valueKey(path, kind));
 const order = $derived.by(() => {
-  if (isIcon) return byList(panel.kindIcons);
-  return panel.object ? modelsFor(panel.object.kind, field) : () => 0;
+  if (kind === "icon") return byList(panel.kindIcons);
+  return panel.kind ? modelsFor(panel.kind, field) : () => 0;
 });
 const fields = $derived(panel.object?.fields ?? []);
 /** The same by the paths that the field gets. */
@@ -65,12 +78,12 @@ const offered = $derived.by(() => {
   for (const key of own.keys()) others.delete(key);
   return { map: [...own.values()], game: [...others.values()] };
 });
-const most = $derived(isIcon ? 240 : 300);
+const most = $derived(isPicture ? 240 : 300);
 const groups = $derived(
   [
     {
       name: t("files.ofMap"),
-      found: searchPaths(offered?.map ?? [], text, most, isIcon ? buttonsFirst : () => 0),
+      found: searchPaths(offered?.map ?? [], text, most, kind === "icon" ? buttonsFirst : () => 0),
     },
     { name: t("files.ofGame"), found: searchPaths(offered?.game ?? [], text, most, order) },
   ].filter(({ found }) => found.length > 0),
@@ -82,6 +95,9 @@ const previewed = $derived.by(() => {
 /** The path of the model that shows. */
 let shown = $state("");
 
+/** The game's music, which is a list of the field's. */
+const ofGame = $derived(panel.values.listOf(field)?.entries.map(({ value }) => value) ?? []);
+
 $effect(() => {
   if (!open) return;
   let current = true;
@@ -89,7 +105,8 @@ $effect(() => {
   problem = "";
   pointed = null;
   const mode = settings.graphicsMode;
-  Promise.all([part("imports").list(), part("assets").list({ kind, mode })]).then(
+  const game = kind === "music" ? ofGame : part("assets").list({ kind, mode });
+  Promise.all([part("imports").list(), game]).then(
     ([{ files }, all]) => {
       if (!current) return;
       const map = mapPaths(files, kind, mode);
@@ -120,8 +137,8 @@ function pick(path: string): void {
 
 <IconButton
   name={t("files.pickFor", { field: field.label })}
-  title={isIcon ? t("files.pickIcon") : t("files.pickModel")}
-  icon={isIcon ? icons.image : editorIcons.objectManager}
+  title={looks.name}
+  icon={looks.icon}
   {open}
   bind:element={button}
   onmousedown={(event) => {
@@ -132,12 +149,12 @@ function pick(path: string): void {
 />
 
 {#if open && button}
-  {@const name = isIcon ? t("files.pickIcon") : t("files.pickModel")}
+  {@const { name } = looks}
   <Popover label={name} anchor={button} large first={() => box} onclose={() => (open = false)}>
-    <div class="flex flex-col gap-2 p-1 {isIcon ? 'w-[430px]' : 'w-[640px]'}">
+    <div class="flex flex-col gap-2 p-1 {kind === 'model' ? 'w-[640px]' : 'w-[430px]'}">
       <input
         class="w-full rounded-ui border border-transparent bg-field px-2 py-1 text-normal outline-none focus:border-accent"
-        placeholder={isIcon ? t("files.searchIcons") : t("files.searchModels")}
+        placeholder={looks.search}
         aria-label={t("files.search")}
         spellcheck="false"
         bind:value={text}
@@ -151,7 +168,7 @@ function pick(path: string): void {
         <p class="m-0 text-muted">{t("files.none", { text })}</p>
       {/if}
 
-      {#if isIcon}
+      {#if isPicture}
         <div class="flex {listHeight} flex-col gap-2 overflow-auto pr-1" role="listbox" aria-label={name}>
           {#each groups as group (group.name)}
             <div role="group" aria-label={group.name}>
@@ -204,18 +221,20 @@ function pick(path: string): void {
               </div>
             {/each}
           </div>
-          <div class="w-[240px] shrink-0">
-            {#if previewed}
-              <ModelPreview {...previewed} size={240} bind:shown />
-              <p class="m-0 mt-1 truncate font-mono text-mono text-faint" title={shown}>{shown}</p>
-            {:else}
-              <p
-                class="m-0 flex size-[240px] items-center justify-center rounded-ui border border-dashed border-line text-faint"
-              >
-                {t("files.noModel")}
-              </p>
-            {/if}
-          </div>
+          {#if kind === "model"}
+            <div class="w-[240px] shrink-0">
+              {#if previewed}
+                <ModelPreview {...previewed} size={240} bind:shown />
+                <p class="m-0 mt-1 truncate font-mono text-mono text-faint" title={shown}>{shown}</p>
+              {:else}
+                <p
+                  class="m-0 flex size-[240px] items-center justify-center rounded-ui border border-dashed border-line text-faint"
+                >
+                  {t("files.noModel")}
+                </p>
+              {/if}
+            </div>
+          {/if}
         </div>
       {/if}
     </div>

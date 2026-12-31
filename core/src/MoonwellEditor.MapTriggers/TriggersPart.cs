@@ -35,7 +35,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     // The files with the map's sounds and lights.
     private static readonly string[] OfOthers = [MapSounds.FileName, "war3map.w3l"];
 
-    private readonly SavedScript _script = new(map, game, sounds);
+    private readonly SavedScript _script = new(map, game, sounds, functions);
 
     private TriggerDocument? _document;
     private TriggerState? _saved;
@@ -123,6 +123,16 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     public void Forget(Edit edit, IReadOnlySet<string> names) =>
         Join(edit, () => IsNamed(names, InTriggers), edits => edits.Forget(names));
 
+    /// <summary>
+    /// Why the map cannot have its script in the other language: it has code of its own, or its triggers cannot be written again. Null when
+    /// it can. World Editor (3.0.1) goes by the former too.
+    /// </summary>
+    public string? AgainstOtherLanguage() =>
+        Document is { Problem: { } problem } ? problem
+        : Document.State.HasOwnCode ? Texts.Get("trigger.ownScript")
+        : InfoIn(map.Now) is not { } info || Document.Code(InOther(info), out var reason) != null ? null
+        : reason;
+
     /// <summary>Which triggers use things that are on the map, and in which it would be missed.</summary>
     /// <param name="names">The names in the script.</param>
     internal TriggerUses Uses(IReadOnlySet<string> names) => DocumentIf(() => IsNamed(names, WithThings)) is { } document
@@ -175,7 +185,8 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     {
         var kept = KeptTriggers.In(save.Before, map.Store.IsArchive);
         _script.Begin(kept);
-        var triggers = DocumentIf(() => _script.KeepsOthers);
+        var switches = _script.Switches(save);
+        var triggers = DocumentIf(() => _script.KeepsOthers || switches);
 
         // World Editor saves a map whose script has errors too: the files hold the triggers, whatever becomes of the script.
         foreach (var (name, bytes) in triggers?.FilesFor(save.Read) ?? [])
@@ -184,7 +195,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
         }
 
         var edited = triggers is { Problem: null } && (_script.KeepsOthers || !triggers.State.SameTriggers(_saved!));
-        var left = _script.Write(save, edited ? triggers : null, _saved);
+        var left = switches ? _script.Switch(save, triggers) : _script.Write(save, edited ? triggers : null, _saved);
         foreach (var (name, bytes) in triggers?.LayoutFor(save.Read, kept, left) ?? [])
         {
             // The map works without this file, so its list of imports can stay without it, also a damaged one.
@@ -231,6 +242,12 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     {
         MissedUses |= !MissingFiles.TryRead(() => map.Store.Read(name), out var bytes) && !map.Store.IsArchive;
         return bytes;
+    }
+
+    private static MapInfo InOther(MapInfo info)
+    {
+        info.ScriptLanguage = info.ScriptLanguage == ScriptLanguage.Lua ? ScriptLanguage.Jass : ScriptLanguage.Lua;
+        return info;
     }
 
     private static T Make<T>(Edit edit, TriggerDocument document, Func<TriggerEdits, T> make)

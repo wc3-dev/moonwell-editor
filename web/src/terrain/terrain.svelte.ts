@@ -47,7 +47,7 @@ import { TypePictures } from "./typePictures.svelte.ts";
 export type Note = { text: string; warn: boolean };
 
 /** The dialogs of the page. */
-export type TerrainDialog = "bounds" | "tileset" | "findReplace" | "heights";
+export type TerrainDialog = "findReplace" | "heights";
 
 const none: never[] = [];
 const viewValues = ["x", "y", "z", "distance", "yaw", "pitch", "roll"] as const;

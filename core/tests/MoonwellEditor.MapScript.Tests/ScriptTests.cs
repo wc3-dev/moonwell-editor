@@ -118,6 +118,22 @@ public sealed class ScriptTests
         Assert.Contains("InitCustomPlayerSlots", string.Join('\n', script.Part(Section.Players)));
     }
 
+    [Fact]
+    public void The_upgrades_go_after_the_maps_own_script_and_its_triggers()
+    {
+        const string Function = "function InitUpgrades takes nothing returns nothing\nendfunction\n\n";
+        var start = Banner("Custom Script Code") + Banner("Regions") + "function CreateRegions takes nothing returns nothing\nendfunction\n\n"
+            + Banner("Custom Script Code") + "function Mine takes nothing returns nothing\nendfunction\n\n"
+            + Banner("Triggers") + "//===\n// Trigger: Start\n//===\nfunction InitTrig_Start takes nothing returns nothing\nendfunction\n\n";
+        var end = Banner("Players") + "function InitCustomPlayerSlots takes nothing returns nothing\nendfunction\n\n"
+            + Banner("Main Initialization") + "//===\nfunction main takes nothing returns nothing\nendfunction\n";
+        var script = Jass(start + end);
+
+        Assert.True(script.PutPart(Section.Upgrades, Function.Split('\n')[..^1]));
+
+        Assert.Equal(start + Banner("Upgrades") + Function + end, script.ToString());
+    }
+
     // After a save that left the triggers out, their code changes and the map is opened again: the texts that the script has are not known.
     [Fact]
     public void Older_code_of_the_users_is_told_from_World_Editors_functions_by_what_main_calls()
@@ -158,7 +174,7 @@ public sealed class ScriptTests
 
         var script = new Script(text, lua: true, [], older: true);
 
-        Assert.Equal([Section.Regions], script.Parts().Select(part => part.Section));
+        Assert.Equal([Section.Regions, Section.Players], script.Parts().Select(part => part.Section));
         Assert.Equal(text.Split('\n').ToList().LastIndexOf("function main()"), script.Function("main")!.Value.From);
         var (_, triggers) = script.TriggerPlaces()!.Value;
         Assert.Equal("function InitSounds()", script.Lines[triggers.From]);

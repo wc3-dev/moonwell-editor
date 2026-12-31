@@ -28,6 +28,12 @@ public sealed record ScriptSources(
     /// <summary>The standard ability that a custom ability of the map is based on; null for any other id.</summary>
     public Func<string, string?> BaseOf { get; init; } = _ => null;
 
+    /// <summary>
+    /// Whether an id is an ability's. World Editor's own and the map's start with <c>A</c>, but it takes one that the game has no more for
+    /// a unit or an item.
+    /// </summary>
+    public Func<string, bool> IsAbility { get; init; } = id => id.StartsWith('A');
+
     /// <summary>The values of a row of the game's sound tables, by its name; null for none.</summary>
     public Func<string, SoundLabel?> SoundLabel { get; init; } = _ => null;
 
@@ -80,6 +86,9 @@ internal sealed class PlacedFiles
         _played = new Lazy<PlayableArea?>(Played);
         Rules = new PlacedRules(sources.Field, sources.BaseOf);
     }
+
+    /// <summary>Whether an id is an ability's.</summary>
+    public bool IsAbility(string id) => _sources.IsAbility(id);
 
     /// <summary>The functions of the game's scripts that the map has of its own, in the place of the game's.</summary>
     public ScriptTypes OwnGameScripts => ScriptTypes.Read(
@@ -160,6 +169,26 @@ internal sealed class PlacedFiles
             {
                 // War3Net throws whatever a broken file makes it throw.
                 return [];
+            }
+        }
+    }
+
+    /// <summary>What the script says at the top of the map; null when a file with that cannot be read.</summary>
+    public ScriptHeading? Heading
+    {
+        get
+        {
+            try
+            {
+                var strings = _sources.Read(WtsFile.FileName) is { } bytes ? WtsFile.Read(bytes) : null;
+                string Shown(string? text) =>
+                    ((WtsFile.TriggerString(text ?? "") is { } number ? strings?.Get(number) : null) ?? text ?? "").ReplaceLineEndings(" ");
+                return new ScriptHeading(Shown(Info.MapName), Shown(Info.MapAuthor));
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // War3Net throws whatever a broken file makes it throw.
+                return null;
             }
         }
     }

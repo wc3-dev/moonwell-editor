@@ -26,7 +26,7 @@ const coming = $derived.by(() => {
 const folderName = $derived(placeOf(folder).name);
 
 // The values come from the tables of the map's data set, as World Editor's do (mdlsvensson, 2026-10-27).
-const options = $derived(map?.info.options ?? null);
+const options = $derived(map?.state.options ?? null);
 const tables = $derived(
   !options || options.values === "base" ? t("status.tables.base") : options.values,
 );

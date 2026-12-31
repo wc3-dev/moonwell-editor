@@ -187,7 +187,7 @@ describe("the command palette", () => {
     await open();
     expect(await press("Tab")).toBe(false);
     await press(",", { ctrlKey: true });
-    expect(screen.queryByRole("dialog", { name: "Preferences" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
     expect(asked("map.save")).toEqual([]);
   });
 

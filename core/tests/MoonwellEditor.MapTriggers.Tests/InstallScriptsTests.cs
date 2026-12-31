@@ -30,6 +30,11 @@ public sealed class InstallScriptsTests(ITestOutputHelper output)
         [typeof(CameraBoundsPart)] = (273, 273),
         [typeof(StartLocationsPart)] = (273, 273),
         [typeof(SurroundingsPart)] = (273, 273),
+        [typeof(EnvironmentPart)] = (273, 273),
+        [typeof(UpgradesPart)] = (273, 4),
+        [typeof(TechTreePart)] = (273, 3),
+        [typeof(DescriptionPart)] = (273, 273),
+        [typeof(PlayersPart)] = (273, 273),
     };
 
     [InstallFact]

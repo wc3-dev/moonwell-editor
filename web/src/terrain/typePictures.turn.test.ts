@@ -41,7 +41,14 @@ function open() {
     return answered({ samples: [footman({ model: model(args) })] });
   });
   connect(core);
-  const state = { dirty: false, canUndo: false, canRedo: false, parts: {} };
+  const state = {
+    dirty: false,
+    canUndo: false,
+    canRedo: false,
+    title: null,
+    options: null,
+    parts: {},
+  };
   return new TypePictures({ map: { id: 1, info: mapAt("C:\\Maps\\Sample"), state } });
 }
 /** Lets the picture whose turn it is be drawn, and gives the next one time to come. */

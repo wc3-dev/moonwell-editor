@@ -229,7 +229,7 @@ describe("the commands", () => {
     }
   });
 
-  it("are each in a menu, but for those that only set the tool in hand and those with a button of their own", () => {
+  it("are each in a menu, but for those that only set the tool in hand, go to one part of something, or have a button of their own", () => {
     const others = shell()
       .everyCommand.filter(({ menu }) => menu === undefined)
       .map(({ id }) => id);
@@ -238,6 +238,10 @@ describe("the commands", () => {
       ...["terrainTools", "groundTools", "cliffTools", "waterTools", "placeThings"],
       ...["regionTools", "cameraTools", "lightTools", "brushSmaller", "brushLarger"],
       ...["brushWeaker", "brushStronger"],
+      ...["mapDescription", "mapOptions", "mapWater", "loadingScreen", "mapPreferences"],
+      ...["postProcessing", "mapPlayers", "mapForces", "startPriorities", "mapTechtree"],
+      ...["mapAbilities", "mapUpgrades", "mapConstants", "mapInterface", "mapBounds", "mapTileset"],
+      ...["itemTables", "randomGroups"],
       ...["play", "stopGame", "newItem"],
     ]);
   });

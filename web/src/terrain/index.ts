@@ -1,10 +1,21 @@
-import { editorIcons, type Fact, type Shell, type Subject, t, view } from "../controls/index.ts";
+import {
+  editorIcons,
+  type Fact,
+  type PageSubject,
+  type Shell,
+  t,
+  type View,
+  view,
+} from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import { commandsOf, mapCommands } from "./commands.ts";
 import TerrainContents from "./contents/TerrainContents.svelte";
 import { gestures } from "./gestures.ts";
 import TerrainInspector from "./inspector/TerrainInspector.svelte";
 import MapBeside from "./MapBeside.svelte";
+import { GroundEdits } from "./mapSettings/groundEdits.svelte.ts";
+import SizeSection from "./mapSettings/SizeSection.svelte";
+import TilesetSection from "./mapSettings/TilesetSection.svelte";
 import TerrainShelf from "./shelf/TerrainShelf.svelte";
 import TerrainStage from "./TerrainStage.svelte";
 import TerrainToolbar from "./TerrainToolbar.svelte";
@@ -12,9 +23,13 @@ import { TerrainEditor } from "./terrain.svelte.ts";
 
 const pageId = "showTerrain";
 
+/** What of the map's settings is the ground's: its size and its tileset. `closed` is for when the settings close. */
+type Ground = { size: View; tileset: View; closed: () => void };
+
 /** The map's terrain as a subject: the map drawn, with what stands on it, and the tools that change it. */
-export function terrain(shell: Shell, lists: ObjectLists): Subject {
+export function terrain(shell: Shell, lists: ObjectLists): PageSubject & { ground: Ground } {
   const editor = new TerrainEditor(shell);
+  const edits = new GroundEdits();
   return {
     page: {
       id: pageId,
@@ -42,6 +57,11 @@ export function terrain(shell: Shell, lists: ObjectLists): Subject {
     beforeSave: editor.gameMinimap.freshen,
     facts: () => factsOf(editor),
     mapBeside: (beside) => view(MapBeside, { editor, beside }),
+    ground: {
+      size: view(SizeSection, { edits, editor }),
+      tileset: view(TilesetSection, { edits, editor }),
+      closed: edits.drop,
+    },
   };
 }
 

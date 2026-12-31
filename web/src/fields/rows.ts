@@ -72,12 +72,17 @@ function nameOf(key: string): string {
 /**
  * The fields by category, each category's by their sort key as World Editor has them: a field without one is last. A total of
  * dice is where the first of its fields would be.
+ * @param asTheyCome Whether the categories stand in the order that the fields first have them, and by the names they have. Else they
+ * are those of objects.
  */
-export function categoriesOf(fields: FieldView[]): Category[] {
+export function categoriesOf(fields: FieldView[], asTheyCome = false): Category[] {
   const totals = new Map(
     totalsOf(fields).flatMap((total) => fieldsOf(total).map((field) => [field, total] as const)),
   );
   const byKey = Map.groupBy(fields, (field) => field.category);
+  if (asTheyCome) {
+    return [...byKey].map(([key, fields]) => ({ key, name: key, rows: rowsOf(fields, totals) }));
+  }
   return [...byKey]
     .map(([key, fields]) => ({ key, name: nameOf(key), rows: rowsOf(fields, totals) }))
     .toSorted((a, b) => rank(a.key) - rank(b.key) || compare(a.key, b.key));
@@ -121,6 +126,18 @@ export function runsOf(rows: Row[]): Row[][] {
     else runs.push([row]);
   }
   return runs;
+}
+
+/** How many rows are made at once of a run that is longer than those of an object, and how long that is. */
+const block = 40;
+const most = 100;
+
+/** The rows of a run in the blocks that they are made in: a long run takes too long to be made whole. */
+export function blocksOf(rows: Row[]): Row[][] {
+  if (rows.length <= most) return [rows];
+  return Array.from({ length: Math.ceil(rows.length / block) }, (_, at) =>
+    rows.slice(at * block, (at + 1) * block),
+  );
 }
 
 /** The rows to keep of some categories, without the categories that are left with none. */
@@ -190,4 +207,6 @@ export function buttonOf(field: FieldView, fields: FieldView[]): ButtonPlace | n
 /** The extended tooltips, which have boxes of several lines (mdlsvensson, 2026-10-27). */
 const extendedTooltips = new Set(["utub", "aub1", "auu1", "arut", "gub1", "fube"]);
 
-export const isExtendedTooltip = (id: string): boolean => extendedTooltips.has(id);
+/** Whether a field has a box of several lines from the start. */
+export const hasLines = ({ id, meta }: FieldView): boolean =>
+  extendedTooltips.has(id) || meta === "lines";

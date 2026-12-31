@@ -100,7 +100,14 @@ export async function openTerrain(given: Given = {}) {
     light: { version: lit, changes: 0 },
     imports: { version: imported, changes: 0 },
   });
-  const state = (): MapState => ({ dirty: true, canUndo: true, canRedo: false, parts: parts() });
+  const state = (): MapState => ({
+    dirty: true,
+    canUndo: true,
+    canRedo: false,
+    title: null,
+    options: null,
+    parts: parts(),
+  });
 
   const answers: Record<string, (args: never) => Answer> = {
     "terrain.scene": () => answered({ ...scene, number: version }),
@@ -150,6 +157,7 @@ export async function openTerrain(given: Given = {}) {
     hasKey: () => false,
     visit: () => {},
     show: () => {},
+    showSettings: () => {},
     shows: () => true,
     unfold: () => {},
     showObject: (kind, id) => shown.push([kind, id]),

@@ -6,9 +6,13 @@ namespace MoonwellEditor.Files;
 /// A map's <c>war3map.wts</c> strings file. The file is kept as the bytes that were read, plus where each entry's text
 /// sits in them; <see cref="ToBytes"/> writes every byte back as read except the text of entries that were set. That
 /// keeps the byte order mark, the line ends, comments and any spacing World Editor wrote (War3Net loses the first two).
+/// Entries that are added come after all of it.
 /// </summary>
 public sealed class WtsFile
 {
+    /// <summary>What it is called in a map.</summary>
+    public const string FileName = "war3map.wts";
+
     private const string TriggerPrefix = "TRIGSTR_";
     private static readonly UTF8Encoding Utf8 = new(false);
 
@@ -18,6 +22,9 @@ public sealed class WtsFile
 
     // The first entry of each number.
     private readonly Dictionary<int, Entry> _byNumber = [];
+
+    // The lines of those that were added, by their numbers, each higher than any that was read.
+    private readonly SortedDictionary<int, string[]> _added = [];
 
     private WtsFile(byte[] original, byte[] lineEnd, List<Entry> entries)
     {
@@ -29,6 +36,9 @@ public sealed class WtsFile
             _byNumber.TryAdd(entry.Number, entry);
         }
     }
+
+    /// <summary>A file without entries, as World Editor starts one.</summary>
+    public static WtsFile New() => new([.. Encoding.UTF8.Preamble], "\r\n"u8.ToArray(), []);
 
     /// <summary>
     /// Reads a strings file. An entry is a <c>STRING n</c> line, optional <c>//</c> comment lines, a <c>{</c> line, the
@@ -63,12 +73,20 @@ public sealed class WtsFile
         return new WtsFile(original, lineEnd, entries);
     }
 
+    /// <summary>Whether it is one of <see cref="New"/> to which nothing was added.</summary>
+    public bool IsNew => _original.Length <= Encoding.UTF8.Preamble.Length && _added.Count == 0;
+
     /// <summary>
     /// The text of entry <paramref name="number"/>, with its lines joined by <c>\n</c>; null when there is no such
     /// entry. When a number appears twice, the first is the one used.
     /// </summary>
     public string? Get(int number)
     {
+        if (_added.TryGetValue(number, out var added))
+        {
+            return string.Join("\n", added);
+        }
+
         var entry = Find(number);
         if (entry is null)
         {
@@ -91,23 +109,49 @@ public sealed class WtsFile
     public bool Set(int number, string text)
     {
         var entry = Find(number);
+        if ((entry is null && !_added.ContainsKey(number)) || LinesOf(text) is not { } lines)
+        {
+            return false;
+        }
+
         if (entry is null)
         {
-            return false;
+            _added[number] = lines;
         }
-
-        var lines = text.Replace("\r\n", "\n").Split('\n');
-        if (lines.Any(line => line.Trim() == "}"))
+        else
         {
-            return false;
+            entry.NewLines = lines;
         }
 
-        entry.NewLines = lines;
         return true;
     }
 
+    /// <summary>
+    /// Adds an entry with the next number after the highest there is, and gives that; null, and nothing is added, when the format cannot
+    /// hold the text (<see cref="Set"/>).
+    /// </summary>
+    public int? Add(string text)
+    {
+        if (LinesOf(text) is not { } lines)
+        {
+            return null;
+        }
+
+        var highest = _byNumber.Keys.Concat(_added.Keys).DefaultIfEmpty(-1).Max();
+        if (highest == int.MaxValue)
+        {
+            return null;
+        }
+
+        _added[highest + 1] = lines;
+        return highest + 1;
+    }
+
+    /// <summary>Takes away an entry that was added.</summary>
+    public void Remove(int number) => _added.Remove(number);
+
     /// <summary>What entry <paramref name="number"/> holds now, for <see cref="Restore"/>.</summary>
-    public string[]? Held(int number) => Find(number)?.NewLines;
+    public string[]? Held(int number) => _added.GetValueOrDefault(number) ?? Find(number)?.NewLines;
 
     /// <summary>Puts back what <see cref="Held"/> gave, so an entry as read is written as its bytes were.</summary>
     public void Restore(int number, string[]? held)
@@ -116,9 +160,13 @@ public sealed class WtsFile
         {
             entry.NewLines = held;
         }
+        else if (held != null)
+        {
+            _added[number] = held;
+        }
     }
 
-    /// <summary>The file's bytes: as read, except for the text of entries that were set.</summary>
+    /// <summary>The file's bytes: as read, except for the text of entries that were set, and with those that were added.</summary>
     public byte[] ToBytes()
     {
         var output = new List<byte>(_original.Length);
@@ -141,6 +189,20 @@ public sealed class WtsFile
         }
 
         output.AddRange(_original.AsSpan(position).ToArray());
+        if (_added.Count > 0 && output.Count > Encoding.UTF8.Preamble.Length && output[^1] != '\n')
+        {
+            output.AddRange(_lineEnd);
+        }
+
+        foreach (var (number, lines) in _added)
+        {
+            foreach (var line in (string[])[$"STRING {number}", "{", .. lines, "}", ""])
+            {
+                output.AddRange(Utf8.GetBytes(line));
+                output.AddRange(_lineEnd);
+            }
+        }
+
         return output.ToArray();
     }
 
@@ -161,6 +223,13 @@ public sealed class WtsFile
         }
 
         return int.TryParse(digits, out var number) ? number : null;
+    }
+
+    // The lines of a text; null when one of them is the mark of an entry's end.
+    private static string[]? LinesOf(string text)
+    {
+        var lines = text.Replace("\r\n", "\n").Split('\n');
+        return lines.Any(line => line.Trim() == "}") ? null : lines;
     }
 
     private Entry? Find(int number) => _byNumber.GetValueOrDefault(number);

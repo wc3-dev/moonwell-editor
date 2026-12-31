@@ -11,7 +11,7 @@ export { hexText, numberOf, readColor } from "./color.ts";
 export { default as Dialog } from "./Dialog.svelte";
 export { default as DialogButton } from "./DialogButton.svelte";
 export { default as Drawing } from "./Drawing.svelte";
-export { closeMenus, dialogOpen, dialogOpens, panelOpens } from "./dialogs.ts";
+export { closeMenus, dialogHasKeys, dialogOpen, dialogOpens, panelOpens } from "./dialogs.ts";
 export { Draft } from "./draft.svelte.ts";
 export { drawingOf, editorIcons, kindIcons, mapIcons } from "./drawings.ts";
 export { default as Emptied } from "./Emptied.svelte";
@@ -43,6 +43,7 @@ export { default as Section } from "./Section.svelte";
 export { default as Select, type Option } from "./Select.svelte";
 export { default as SelectInput } from "./SelectInput.svelte";
 export { default as SelectRow } from "./SelectRow.svelte";
+export { default as SettingsWindow, type SideGroup } from "./SettingsWindow.svelte";
 export {
   type AreaName,
   type Command,
@@ -60,8 +61,10 @@ export {
   nameWithKey,
   type OpenMap,
   type Page,
+  type PageSubject,
   type Place,
   type Pointed,
+  type SettingsTab,
   type Shell,
   type Subject,
   type View,

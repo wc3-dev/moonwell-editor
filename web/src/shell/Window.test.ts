@@ -1,14 +1,19 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
-import { flushSync } from "svelte";
+import { createRawSnippet, flushSync } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answered, mapAt, refused } from "../bridge/testing.ts";
 import {
   allMade,
+  type Command,
+  Dialog,
   Heading,
+  icons,
   NumberInput,
+  type PageSubject,
   Select,
+  type Shell,
   type Subject,
   sendTyped,
   typing,
@@ -33,6 +38,7 @@ afterEach(cleanup);
 const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
 const status = () => screen.getByRole("status").textContent?.trim();
 const dialog = (name: string) => screen.findByRole("dialog", { name });
+const tab = (name: string) => screen.getByRole<HTMLButtonElement>("tab", { name });
 const noDialog = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 const variable = (name: string) => document.documentElement.style.getPropertyValue(name);
 
@@ -42,6 +48,29 @@ const inWindow = {
   "window.scale": () => answered(),
   "window.colors": () => answered(),
 };
+
+/** A subject with settings of the map in the place of a page. */
+const withSettings = (shell: Shell, ...commands: Command[]): Subject => ({
+  settings: {
+    id: "water",
+    name: "Map Settings",
+    ready: () => shell.map !== null,
+    groups: [{ entries: [{ id: "depth", name: "Depth", icon: icons.water }] }],
+    shown: "depth",
+    show: vi.fn(),
+    view: view(Heading, { text: "Deep water" }),
+    fills: true,
+  },
+  commands,
+  everywhere: [
+    {
+      ...command("mapSettings", "Ctrl+."),
+      menu: "file.4",
+      ready: () => shell.map !== null,
+      run: () => shell.showSettings("water"),
+    },
+  ],
+});
 
 describe("the window", () => {
   it("is called after the open map", async () => {
@@ -112,7 +141,7 @@ describe("a key", () => {
     const { shell } = await showWindow();
     await shell.session.open("A");
     expect(await press(",", { ctrlKey: true })).toBe(false);
-    await dialog("Preferences");
+    await dialog("Settings");
   });
 
   it("goes by its place where the keyboard has another character there, and no command has that", async () => {
@@ -186,11 +215,95 @@ describe("a key", () => {
     expect(asked("map.save")).toEqual([]);
   });
 
+  it("is of the subject whose settings show, else undo and save, and of nothing under them", async () => {
+    const [filters, copies] = [command("filterFields", "Ctrl+F"), command("copy", "Ctrl+C")];
+    const under = [command("filterContents", "Ctrl+F"), command("copy", "Ctrl+C")] as const;
+    const { shell, asked } = await showWindow(
+      { "map.save": () => refused("failed") },
+      undefined,
+      (shell) => [
+        aSubject("showTerrain", "Terrain Editor", ...under),
+        aSubject("showObjects", "Object Editor"),
+        withSettings(shell, filters, copies),
+      ],
+    );
+    const ran = (...commands: Command[]) =>
+      commands.map(({ run }) => vi.mocked(run).mock.calls.length);
+    // Without a map there is nothing of it to set.
+    await press(".", { ctrlKey: true });
+    await noDialog();
+    await press(",", { ctrlKey: true });
+    await dialog("Settings");
+    expect(tab("Map Settings").disabled).toBe(true);
+    await press("Escape");
+    await noDialog();
+    await shell.session.open("A");
+    expect(shell.pages.map(({ page }) => page.name)).toEqual(["Terrain Editor", "Object Editor"]);
+    await press("f", { ctrlKey: true });
+    expect(ran(...under)).toEqual([1, 0]);
+
+    await press(".", { ctrlKey: true });
+    await dialog("Settings");
+    expect(tab("Map Settings").getAttribute("aria-selected")).toBe("true");
+    await press("f", { ctrlKey: true });
+    await press("c", { ctrlKey: true });
+    await press("Tab", { ctrlKey: true });
+    await press("s", { ctrlKey: true });
+    expect(ran(filters, copies)).toEqual([1, 1]);
+    expect(ran(...under)).toEqual([1, 0]);
+    expect(shell.page?.name).toBe("Terrain Editor");
+    expect(asked("map.save")).toHaveLength(1);
+
+    // One that comes over it has the keys, as any other.
+    const children = createRawSnippet(() => ({ render: () => "<p>Deep</p>" }));
+    const over = render(Dialog, { props: { title: "Sure?", oncancel: vi.fn(), children } });
+    await press("f", { ctrlKey: true });
+    expect(ran(filters)).toEqual([1]);
+    over.unmount();
+    await press("Escape");
+    await noDialog();
+    await press("c", { ctrlKey: true });
+    expect(ran(...under)).toEqual([1, 1]);
+  });
+
+  it("goes from one tab of the settings to the other, whose keys count then", async () => {
+    const filters = command("filterFields", "Ctrl+F");
+    const { shell, asked } = await showWindow({}, undefined, (shell) => [
+      aSubject("showTerrain", "Terrain Editor"),
+      withSettings(shell, filters),
+    ]);
+    await shell.session.open("A");
+    await press(",", { ctrlKey: true });
+    await dialog("Settings");
+    await fireEvent.click(screen.getByRole("option", { name: "Game data" }));
+    await press("f", { ctrlKey: true });
+    await press("s", { ctrlKey: true });
+    expect(filters.run).not.toHaveBeenCalled();
+    expect(asked("map.save")).toEqual([]);
+    await press(".", { ctrlKey: true });
+    screen.getByText("Deep water");
+    await press("f", { ctrlKey: true });
+    expect(filters.run).toHaveBeenCalledOnce();
+    // The preferences are where they were left, and F1 goes to the hotkeys there.
+    await press(",", { ctrlKey: true });
+    const shown = () => screen.getByRole("option", { selected: true }).textContent?.trim();
+    expect(shown()).toBe("Game data");
+    await fireEvent.click(tab("Map Settings"));
+    screen.getByText("Deep water");
+    await press("F1");
+    expect(shown()).toBe("Hotkeys");
+    await press("Escape");
+    await noDialog();
+    await press(",", { ctrlKey: true });
+    await dialog("Settings");
+    expect(shown()).toBe("General");
+  });
+
   it("is a dialog's while one is open", async () => {
     const { shell, asked } = await showWindow({ "map.save": () => refused("failed") });
     await shell.session.open("A");
     await press(",", { ctrlKey: true });
-    await dialog("Preferences");
+    await dialog("Settings");
     await press("s", { ctrlKey: true });
     expect(asked("map.save")).toEqual([]);
     await press("Escape");
@@ -380,7 +493,7 @@ describe("a key", () => {
       await press("s", ctrl);
       expect(asked("map.save")).toEqual([]);
       await press(",", { ctrlKey: true });
-      await dialog("Preferences");
+      await dialog("Settings");
       expect(seen).toEqual(["s"]);
       remove();
     });
@@ -727,21 +840,21 @@ describe("the menus", () => {
   });
 
   it("have those of the page that shows, and those that count on every page", async () => {
-    const own = (id: string, menu: "edit.1" | "map.1") => ({ ...command(id), menu });
+    const own = (id: string, menu: "edit.1" | "tools.1") => ({ ...command(id), menu });
     const terrain = aSubject("showTerrain", "Terrain Editor", own("turnThing", "edit.1"));
-    terrain.everywhere = [own("mapBounds", "map.1")];
+    terrain.everywhere = [own("mapHeights", "tools.1")];
     const { shell } = await showWindow({}, undefined, [
       terrain,
       aSubject("showObjects", "Object Editor", own("rename", "edit.1")),
     ]);
     await shell.session.open("A");
     flushSync();
-    const all = (menu: "edit" | "map") =>
+    const all = (menu: "edit" | "tools") =>
       shell.menuOf(menu).flatMap((each) => (each === "line" ? [] : each.name));
     expect(all("edit")).toEqual(["Does turnThing", "Undo", "Redo"]);
     shell.show("showObjects");
     expect(all("edit")).toEqual(["Does rename", "Undo", "Redo"]);
-    expect(all("map")).toEqual(["Does mapBounds"]);
+    expect(all("tools")).toEqual(["Does mapHeights"]);
   });
 
   it("have the maps opened last, but for the one that is open and those that are gone", async () => {
@@ -840,7 +953,7 @@ describe("the menus", () => {
     await fireEvent.click(button("File"));
     await menuHasFocus();
     await press(",", { ctrlKey: true });
-    await dialog("Preferences");
+    await dialog("Settings");
     expect(menu()).toBeNull();
     await waitFor(() => expect(document.activeElement?.closest("[role='dialog']")).toBeTruthy());
     await press("Escape");
@@ -952,7 +1065,7 @@ describe("the areas", () => {
   });
 
   it("come back with F11 also when the shelf came after the others were folded away", async () => {
-    const [terrain, objects] = twoPages() as [Subject, Subject];
+    const [terrain, objects] = twoPages() as [PageSubject, PageSubject];
     const lists = new SvelteMap([["shelf", false]]);
     const { shelf } = terrain.page;
     Object.defineProperty(terrain.page, "shelf", {
@@ -1145,7 +1258,7 @@ describe("the console", () => {
   it("has its setting among the general ones", async () => {
     await withConsole();
     await press(",", { ctrlKey: true });
-    within(await dialog("Preferences")).getByText("Its setting");
+    within(await dialog("Settings")).getByText("Its setting");
   });
 });
 
@@ -1181,10 +1294,17 @@ describe("the top bar", () => {
     expect(stop.run).toHaveBeenCalledTimes(1);
   });
 
-  it("says which map is open, and where in its tooltip", async () => {
-    const info = mapAt("C:\\Maps\\Arena", { title: "|cffff0000Troll|r Arena", expansion: true });
-    await showWindow({ "map.current": () => answered({ map: info, state: stateOf(1) }) });
-    expect(screen.getByTitle("C:\\Maps\\Arena").textContent?.trim()).toBe("Troll Arena");
+  it("says which map is open, by its name as it is now, and where in its tooltip", async () => {
+    const state = { ...stateOf(1), title: "|cffff0000Troll|r Arena" };
+    const { core, shell } = await showWindow({
+      "map.current": () => answered({ map: mapAt("C:\\Maps\\Arena"), state }),
+    });
+    const shown = () => screen.getByTitle("C:\\Maps\\Arena").textContent?.trim();
+    expect(shown()).toBe("Troll Arena");
+    core.tell(changed({ ...stateOf(2, true), title: "Orc Arena" }));
+    flushSync();
+    expect(shown()).toBe("Orc Arena");
+    expect(shell.facts[0]?.value).toBe("Orc Arena");
   });
 
   it("has the window's buttons, but not in a browser", async () => {
@@ -1212,7 +1332,7 @@ describe("the top bar", () => {
   it("has the window's buttons work while a dialog is open, which stays", async () => {
     const { asked } = await showWindow({ ...inWindow, "window.minimize": () => answered() });
     await press(",", { ctrlKey: true });
-    const settings = await dialog("Preferences");
+    const settings = await dialog("Settings");
     await waitFor(() => expect(settings.contains(document.activeElement)).toBe(true));
     const minimize = screen.getByRole("button", { name: "Minimize", hidden: true });
     // Bits UI takes a press outside a dialog for one that closes it, after a moment.
@@ -1251,7 +1371,7 @@ describe("the top bar", () => {
     it("not with the mouse's own buttons while a dialog is open", async () => {
       const steps = await visited("a", "b");
       await press(",", { ctrlKey: true });
-      await dialog("Preferences");
+      await dialog("Settings");
       await fireEvent.mouseUp(document.body, { button: 3 });
       expect(steps()).toEqual([1, 0]);
     });
@@ -1291,12 +1411,12 @@ describe("the status bar", () => {
     values: "custom_v1",
     objects: "base",
   };
-  const open = (more: object) => ({
-    "map.current": () => answered({ map: mapAt("A", more), state: stateOf(1) }),
+  const open = (map: object, state: object = {}) => ({
+    "map.current": () => answered({ map: mapAt("A", map), state: { ...stateOf(1), ...state } }),
   });
 
   it("names the game's data and the tables the map reads", async () => {
-    await showWindow(open({ options }));
+    await showWindow(open({}, { options }));
     const text = screen.getByText("Game data Warcraft III · custom_v1");
     expect(text.title).toBe(
       "C:\\Warcraft III\nCustom · Frozen Throne: the values of custom_v1, the objects of the base tables.",

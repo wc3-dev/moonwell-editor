@@ -32,7 +32,7 @@ internal static class ScriptLines
     public static List<string> Variables(PlacedFiles files, string type, IEnumerable<string> names) =>
         [.. names.Select(name => files.Lua ? $"{name} = nil" : $"    {type,-23} {name,-26} = null")];
 
-    // World Editor's Lua keeps one blank line in a function, after its locals, and one after each function.
+    // World Editor's Lua keeps one blank line in a function, after its locals where it has some, and one after each function.
     private static List<string> Blanks(List<string> lines)
     {
         var kept = new List<string>();
@@ -43,7 +43,7 @@ internal static class ScriptLines
             var text = line.Trim();
             if (text.Length == 0)
             {
-                if (depth > 0 && !blank)
+                if (depth > 0 && !blank && kept[^1].TrimStart().StartsWith("local ", StringComparison.Ordinal))
                 {
                     kept.Add("");
                     blank = true;

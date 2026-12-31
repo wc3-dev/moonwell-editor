@@ -3,6 +3,7 @@ using System.Text;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.MapScript;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
@@ -79,7 +80,7 @@ public static class NewMapRules
 }
 
 /// <summary>
-/// Turns the blank map that World Editor made (<c>NewMaps/</c>) into the one the user asks for. All that depends on neither its
+/// Turns the blank map that World Editor made (<see cref="BlankMap"/>) into the one the user asks for. All that depends on neither its
 /// ground nor its size stays as World Editor wrote it: the one player, the trigger that starts a melee game, and the script, whose
 /// parts for the map's size and tileset a save writes again.
 /// </summary>
@@ -95,15 +96,6 @@ internal static class NewMap
 
     // How much of the ground shows through the water on the minimap.
     private const float Clear = 0.3f;
-
-    /// <summary>The blank map: an archive that World Editor 3.0.1 saved.</summary>
-    public static byte[] Blank(bool lua)
-    {
-        using var stream = typeof(NewMap).Assembly.GetManifestResourceStream(lua ? "blank-lua.w3x" : "blank-jass.w3x")!;
-        using var bytes = new MemoryStream();
-        stream.CopyTo(bytes);
-        return bytes.ToArray();
-    }
 
     /// <summary>
     /// The blank map's triggers for a map of another file name, which the top of their tree has: World Editor puts it there when it

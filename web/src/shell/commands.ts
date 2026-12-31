@@ -118,14 +118,14 @@ export function ownCommands(shell: EditorShell): Command[] {
       menu: "file.4",
       name: t("command.settings"),
       keys: ["Ctrl+,"],
-      run: shows("settings"),
+      run: () => shell.showPreferences(),
     },
     {
       id: "showHotkeys",
       menu: "help.1",
       name: t("command.showHotkeys"),
       keys: ["F1"],
-      run: shows("hotkeys"),
+      run: () => shell.showPreferences("hotkeys"),
     },
     ...pageCommands(shell),
     {

@@ -569,6 +569,126 @@
       "default": [],
       "description": "Show or hide the playable area and camera bounds"
     },
+    "mapSettings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+."],
+      "description": "Map Settings"
+    },
+    "mapDescription": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's name, players, description and author"
+    },
+    "mapOptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's options"
+    },
+    "mapWater": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's water"
+    },
+    "loadingScreen": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's loading screen"
+    },
+    "mapPreferences": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's preferences"
+    },
+    "postProcessing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's post processing"
+    },
+    "mapPlayers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's players"
+    },
+    "mapForces": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's forces"
+    },
+    "startPriorities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Where players start near or far from each other"
+    },
+    "mapTechtree": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The units and items that each player can have"
+    },
+    "mapAbilities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The abilities that each player can have"
+    },
+    "mapUpgrades": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The upgrades that each player can have"
+    },
+    "mapConstants": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's gameplay constants"
+    },
+    "mapInterface": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's game interface"
+    },
     "mapBounds": {
       "type": "array",
       "items": {

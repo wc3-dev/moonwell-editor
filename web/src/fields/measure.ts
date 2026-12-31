@@ -17,6 +17,8 @@ const inCell: Record<Exclude<Editor, "number">, number> = {
   choice: 150,
   flags: 224,
   objects: 200,
+  color: 140,
+  table: 224,
   text: 224,
 };
 /** How wide a digit is, the space beside a number, and what puts a changed one back. */

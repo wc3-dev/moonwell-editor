@@ -151,7 +151,8 @@ public sealed class GameAssets : IDisposable, IGameFiles
     /// <summary>
     /// The game's files that a field can name, as object data writes their paths: icons are the command and passive buttons
     /// (<c>ReplaceableTextures\CommandButtons\BTNPeasant.blp</c>), models every one but the portraits, which World Editor picks
-    /// by the model (<c>units\human\Peasant\Peasant.mdl</c>). Empty while there is no install, and for other textures.
+    /// by the model (<c>units\human\Peasant\Peasant.mdl</c>), and other textures those of the interface. Empty while there is no
+    /// install.
     /// </summary>
     public IReadOnlyList<string> ListOf(AssetKind kind, GraphicsMode mode) => kind switch
     {
@@ -172,7 +173,13 @@ public sealed class GameAssets : IDisposable, IGameFiles
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Order(StringComparer.OrdinalIgnoreCase),
         ],
-        _ => [],
+        _ =>
+        [
+            .. new[] { ".blp", ".dds" }.SelectMany(extension => List("UI/", extension, mode))
+                .Select(path => Path.ChangeExtension(path, ".blp").Replace('/', '\\'))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.OrdinalIgnoreCase),
+        ],
     };
 
     /// <inheritdoc/>

@@ -18,8 +18,6 @@
 
   <ItemGroup>
     <Using Alias="ObjectKind" Include="Moonwell.GameData.Kind" />
-    <!-- The blank maps that a new map is made from (NewMap). -->
-    <EmbeddedResource Include="NewMaps/*.w3x" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

@@ -4,7 +4,13 @@ import { SvelteSet } from "svelte/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type GameDataState, inSystemDialog } from "../bridge/index.ts";
 import { answered, type FakeCore, mapAt, refused } from "../bridge/testing.ts";
-import { type Command, type Place, type Subject, typing } from "../controls/index.ts";
+import {
+  type Command,
+  type PageSubject,
+  type Place,
+  type Subject,
+  typing,
+} from "../controls/index.ts";
 import { hotkeyIds, settings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { EditorShell } from "./shell.svelte.ts";
@@ -463,7 +469,7 @@ describe("back and forward", () => {
   });
 
   it("go to what a page showed as the user came to it by its button", () => {
-    const { page } = shell.subjects[0] as Subject;
+    const { page } = shell.subjects[0] as PageSubject;
     page.place = () => place("c");
     shell.show("showTerrain");
     shell.show("showObjects");
@@ -472,7 +478,7 @@ describe("back and forward", () => {
 
   it("go to what a page shows only once the core has answered", () => {
     const there = new SvelteSet<string>();
-    const { page } = shell.subjects[0] as Subject;
+    const { page } = shell.subjects[0] as PageSubject;
     page.place = () => (there.has("c") ? place("c") : null);
     shell.show("showTerrain");
     flushSync();
@@ -483,7 +489,7 @@ describe("back and forward", () => {
   });
 
   it("leave out what a page showed when the user is sent there for something else", () => {
-    const { page } = shell.subjects[1] as Subject;
+    const { page } = shell.subjects[1] as PageSubject;
     page.place = () => place("before");
     const showObject = vi.fn(() => shell.visit(place("asked for")));
     Object.assign(shell.subjects[1] as Subject, { showObject });

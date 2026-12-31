@@ -31,7 +31,7 @@ type Props = {
   busy?: boolean;
   /** What stands at the bottom left. */
   status?: Snippet;
-  /** A wider dialog (the settings). */
+  /** A wider dialog (a new map). */
   wide?: boolean;
   /** A short text beside the title, in the ids' type (an object's id). */
   note?: string;
@@ -41,6 +41,14 @@ type Props = {
   icon?: Component<{ size?: number; class?: string }>;
   /** False when nothing in it takes the focus as it opens, only the dialog itself (the settings, mdlsvensson, 2026-10-29). */
   focus?: boolean;
+  /** What in it takes the focus as it opens, for one that knows better. */
+  first?: () => HTMLElement | undefined;
+  /** For one with a menu at its left (`SettingsWindow`): it has two columns, which scroll by themselves, and always the same size. */
+  sided?: boolean;
+  /** What stands under the title, over all that scrolls. */
+  top?: Snippet;
+  /** Whether the editor's commands run while it is open (`SettingsWindow`). */
+  commands?: boolean;
 };
 
 let {
@@ -56,6 +64,10 @@ let {
   large = false,
   icon: Icon,
   focus = true,
+  first,
+  sided = false,
+  top,
+  commands = false,
 }: Props = $props();
 
 let box: HTMLDivElement | null = $state(null);
@@ -64,8 +76,15 @@ let body: HTMLDivElement | null = $state(null);
 let open = $state(true);
 const leaves = $derived(leave ?? (actions && t("dialog.cancel")));
 const bottom = $derived(leaves !== undefined || status !== undefined);
+const size = $derived.by(() => {
+  if (sided) return "top-[60px] h-[min(760px,calc(100%-90px))] w-[960px]";
+  if (large) return "top-[60px] max-h-[calc(100%-90px)] w-[760px]";
+  return wide
+    ? "top-[60px] max-h-[calc(100%-90px)] w-[620px]"
+    : "top-[120px] max-h-[calc(100%-150px)] w-[460px]";
+});
 
-$effect(dialogOpens);
+$effect(() => dialogOpens(commands));
 
 function onOpenChange(next: boolean): void {
   if (next) return;
@@ -82,18 +101,19 @@ function onInteractOutside(event: PointerEvent): void {
 // so that the arrow keys and Page Down scroll it.
 function focusFirst(event: Event): void {
   event.preventDefault();
-  if (!focus) {
-    body?.focus();
+  const asked = first?.() ?? (focus ? null : body);
+  if (asked) {
+    asked.focus();
     return;
   }
-  const first =
+  const found =
     box?.querySelector<HTMLElement>("input, select, textarea") ??
     box?.querySelector<HTMLElement>("[data-primary]") ??
     box?.querySelector<HTMLElement>("[data-leaves] button") ??
     box?.querySelector<HTMLElement>("button:not([tabindex='-1'])") ??
     box;
-  first?.focus();
-  if (first instanceof HTMLInputElement) first.select();
+  found?.focus();
+  if (found instanceof HTMLInputElement) found.select();
 }
 </script>
 
@@ -105,11 +125,7 @@ function focusFirst(event: Event): void {
       tabindex={-1}
       onOpenAutoFocus={focusFirst}
       {onInteractOutside}
-      class="fixed left-1/2 z-30 flex -translate-x-1/2 flex-col overflow-hidden {large
-        ? 'top-[60px] max-h-[calc(100%-90px)] w-[760px]'
-        : wide
-          ? 'top-[60px] max-h-[calc(100%-90px)] w-[620px]'
-          : 'top-[120px] max-h-[calc(100%-150px)] w-[460px]'} max-w-[calc(100%-32px)] rounded-ui border border-line bg-panel outline-none"
+      class="fixed left-1/2 z-30 flex -translate-x-1/2 flex-col overflow-hidden {size} max-w-[calc(100%-32px)] rounded-ui border border-line bg-panel outline-none"
     >
       <div class="flex shrink-0 bg-raised">
         <Dialog.Title
@@ -131,10 +147,13 @@ function focusFirst(event: Event): void {
           <icons.x size={15} />
         </button>
       </div>
+      {#if top}<div class="shrink-0">{@render top()}</div>{/if}
       <div
         bind:this={body}
         tabindex="-1"
-        class="min-h-0 overflow-auto px-2.5 pt-2 text-soft outline-none {bottom ? 'pb-1' : 'pb-2.5'}"
+        class="min-h-0 text-soft outline-none {sided
+          ? 'grid flex-1 grid-cols-[170px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]'
+          : `overflow-auto px-2.5 pt-2 ${bottom ? 'pb-1' : 'pb-2.5'}`}"
       >
         {@render children()}
       </div>

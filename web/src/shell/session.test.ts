@@ -388,7 +388,7 @@ describe("another game's data", () => {
   it("comes with the map as the core has read it again", async () => {
     await session.open("A");
     const [before, opens] = [readings(), opened.length];
-    const map = mapAt("A", { title: "Other" });
+    const map = mapAt("A", { expansion: true });
 
     core.tell(told({ map, state: stateOf(9) }), changed(stateOf(9)));
 
