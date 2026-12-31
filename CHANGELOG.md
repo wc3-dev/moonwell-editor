@@ -21,6 +21,8 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - All settings have a filter, "Changed only", favourites, copy and paste, undo, and a way back to the standard value, as the fields of the
   Object Editor do. Icons, pictures, models and music are picked from the game's and the map's own.
 
+## 0.4.2 (2026-12-31)
+
 ### Fixed
 
 - Maps show in Reforged and Definitive Edition also with an older WebView2, such as version 131, where the graphics stopped each time.
