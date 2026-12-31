@@ -123,20 +123,27 @@ internal sealed class BarredGround
         var (drawn, types, stamps) = (new PlacedThings(looks, null, null), state.Placing, new PlacedStamps(looks));
         var terrain = ground.Terrain;
         var up = (ground.Rows - 1) * Pathing.CellsAcross;
-        var pastedDoodads = state.Things.All
-            .Where(each => numbers.Contains(each.Key) && each.Value is DoodadData && stamps.Of(each.Value) is { Bridge: false })
-            .Select(each => each.Key)
-            .ToHashSet();
+        var pastedStamps = state.Things.All
+            .Where(each => numbers.Contains(each.Key) && each.Value is DoodadData)
+            .Select(each => (each.Key, Stamp: stamps.Of(each.Value)))
+            .Where(each => each.Stamp is { Bridge: false })
+            .ToList();
+        var pastedDoodads = pastedStamps.Select(each => each.Key).ToHashSet();
 
         var cells = groundCells;
-        if (pastedDoodads.Count > 0 && state.PathingLacks.Count == 0)
+        if (pastedStamps.Count > 0 && state.PathingLacks.Count == 0)
         {
             var tiles = new HashSet<(int Column, int Row)>();
-            foreach (var cell in check.SelectMany(number => CellsUnder.Of(drawn.Of(0, state.Need(number)), terrain)))
+            foreach (var (_, stamp) in pastedStamps)
             {
-                if (cell.X >= 0 && cell.Y >= 0 && cell.X < ground.CellsAcross && cell.Y < up)
+                var (column, row) = ground.TileAt(stamp!.X, stamp.Y);
+                var reach = stamps.ReachOf(stamp);
+                for (var y = Math.Max(0, row - reach); y <= Math.Min(ground.Rows - 2, row + reach); y++)
                 {
-                    tiles.Add((cell.X / Pathing.CellsAcross, cell.Y / Pathing.CellsAcross));
+                    for (var x = Math.Max(0, column - reach); x <= Math.Min(ground.Columns - 2, column + reach); x++)
+                    {
+                        tiles.Add((x, y));
+                    }
                 }
             }
 
