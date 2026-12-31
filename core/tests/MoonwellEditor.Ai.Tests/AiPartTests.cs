@@ -438,7 +438,7 @@ public sealed class AiPartTests : IDisposable
         Import("a.blp", [1]);
 
         // The map's own file cannot be written.
-        var inTheWay = Directory.CreateDirectory(Path.Combine(_files.Map, "a.blp.writing"));
+        var inTheWay = Directory.CreateDirectory(Path.Combine(_files.Map, ".a.blp.writing"));
         Assert.Equal(MapError.MapFile, Refused(() => _map.Save()));
         _map.Undo();
         _map.Undo();
