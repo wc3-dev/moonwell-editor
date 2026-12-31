@@ -14,6 +14,10 @@ internal sealed class OpenArchive : IDisposable
     // The size of a file's blocks is this, doubled as often as the header says.
     private const int SmallestBlock = 512;
 
+    // Bounds decompression so a crafted archive cannot exhaust memory.
+    internal const int MostFileBytes = 256 * 1024 * 1024;
+    internal const int MostListBytes = 32 * 1024 * 1024;
+
     private readonly Stream _stream;
 
     /// <summary>Opens the archive in a stream from <see cref="OpenRead"/>, which stays the caller's to close.</summary>
@@ -43,8 +47,9 @@ internal sealed class OpenArchive : IDisposable
     /// <param name="archive">The archive.</param>
     /// <param name="stored">The stream that it was opened in.</param>
     /// <param name="name">The file's name.</param>
+    /// <param name="limit">The most bytes to decompress before failing.</param>
     /// <exception cref="InvalidDataException">War3Net cannot read the file; the message names it.</exception>
-    public static byte[]? ReadFile(MpqArchive archive, Stream stored, string name)
+    public static byte[]? ReadFile(MpqArchive archive, Stream stored, string name, int limit = MostFileBytes)
     {
         if (!MissingFiles.CanArchiveHold(name))
         {
@@ -62,7 +67,7 @@ internal sealed class OpenArchive : IDisposable
             }
 
             using var stream = OpenFile(archive, stored, entry);
-            return stream.CanRead ? BytesOf(stream) : throw new InvalidDataException(Texts.Get("archive.cannotDecompress"));
+            return stream.CanRead ? BytesOf(stream, limit) : throw new InvalidDataException(Texts.Get("archive.cannotDecompress"));
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -70,8 +75,8 @@ internal sealed class OpenArchive : IDisposable
         }
     }
 
-    /// <inheritdoc cref="ReadFile(MpqArchive, Stream, string)"/>
-    public byte[]? ReadFile(string name) => ReadFile(Mpq, _stream, name);
+    /// <inheritdoc cref="ReadFile(MpqArchive, Stream, string, int)"/>
+    public byte[]? ReadFile(string name, int limit = MostFileBytes) => ReadFile(Mpq, _stream, name, limit);
 
     /// <summary>An entry's bytes, decompressed; null when War3Net cannot read them.</summary>
     public byte[]? Decompressed(MpqEntry entry)
@@ -252,11 +257,26 @@ internal sealed class OpenArchive : IDisposable
             entry.Flags.HasFlag(MpqFileFlags.BlockOffsetAdjustedKey) ? entry.FileOffset : null);
     }
 
-    private static byte[] BytesOf(Stream stream)
+    internal static byte[] BytesOf(Stream stream, int limit = MostFileBytes)
     {
         var memory = new MemoryStream();
-        stream.CopyTo(memory);
-        return memory.ToArray();
+        var buffer = new byte[Math.Min(81920, Math.Max(1, limit))];
+        while (true)
+        {
+            var left = limit - memory.Length;
+            var read = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, left + 1));
+            if (read == 0)
+            {
+                return memory.ToArray();
+            }
+
+            if (read > left)
+            {
+                throw new InvalidDataException($"File is larger than {limit} bytes.");
+            }
+
+            memory.Write(buffer, 0, read);
+        }
     }
 
     private void ReadStored(MpqEntry entry, long from, Span<byte> to)
@@ -272,9 +292,9 @@ internal sealed class OpenArchive : IDisposable
     // is read, and with the next save.
     private void AddNames()
     {
-        using var list = new StreamReader(new MemoryStream(TryRead("(listfile)") ?? []), Encoding.UTF8);
+        using var list = new StreamReader(new MemoryStream(TryRead("(listfile)", MostListBytes) ?? []), Encoding.UTF8);
         var listed = list.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Where(MissingFiles.CanArchiveHold).ToList();
-        List<string> imported = [.. ImportList.Paths(TryRead(ImportList.FileName)).Where(MissingFiles.CanArchiveHold)];
+        List<string> imported = [.. ImportList.Paths(TryRead(ImportList.FileName, MostListBytes)).Where(MissingFiles.CanArchiveHold)];
         Mpq.MoveMisplacedFiles(listed.Concat(imported));
         Mpq.AddFileNames(listed);
         Mpq.AddFileNames(MapArchive.KnownNames);
@@ -282,11 +302,11 @@ internal sealed class OpenArchive : IDisposable
         Mpq.AddFileNames(listed.SelectMany(line => line.Split(';')).Where(name => name.Contains('/')).Select(name => name.Replace('/', '\\')));
     }
 
-    private byte[]? TryRead(string name)
+    private byte[]? TryRead(string name, int limit = MostFileBytes)
     {
         try
         {
-            return ReadFile(name);
+            return ReadFile(name, limit);
         }
         catch (InvalidDataException)
         {
