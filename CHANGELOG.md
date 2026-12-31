@@ -2,6 +2,16 @@
 
 What changed in each version of the Moonwell Editor. The newest is first, and what is not released yet is at the top.
 
+## Unreleased
+
+### Added
+
+- A region can have the four rains with a splash, "Ashenvale Rain (Heavy, Splash)" and the like.
+
+### Fixed
+
+- A map that has one of those rains, in a region or everywhere, is read whole: its regions could not be edited.
+
 ## 0.4.0 (2026-12-30)
 
 About 200 fixes since 0.3.1, and these changes:
