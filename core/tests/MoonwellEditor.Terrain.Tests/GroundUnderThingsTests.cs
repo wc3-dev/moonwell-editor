@@ -194,6 +194,26 @@ public sealed class GroundUnderThingsTests : IDisposable
         Assert.Empty(_map.Terrain.Paste(grassWithDoodad, new PasteArgs(West + 2048 - 64, Middle, tilesAndThings)));
     }
 
+    [InstallFact]
+    public void A_footman_pasted_with_tiles_onto_a_bridge_over_deep_water_stays()
+    {
+        var tilesAndThings = new PasteParts(Tiles: true, Heights: false, Cliffs: false, Water: false, Things: true);
+        var footman = Place(ThingKind.Unit, Footman, 1024);
+        var grassWithFootman = TerrainClip.Of(State, new CopyThingsArgs([footman], new CornerArea(6, 28, 10, 32)));
+        Stroke(1, GroundTool.DeepWater, null, true, Middle + 2048);
+        var bridge = Place(ThingKind.Destructable, "LT06", Middle + 2048);
+
+        // Existing bridge over deep water: pasting grass + footman onto it keeps the footman.
+        var onBridge = Assert.Single(_map.Terrain.Paste(grassWithFootman, new PasteArgs(Middle + 2048, Middle, tilesAndThings)));
+        Assert.NotNull(State.Things.Find(onBridge));
+
+        // Piece holding both a bridge and a footman pasted onto deep water keeps both.
+        var withBridge = TerrainClip.Of(State, new CopyThingsArgs([bridge, onBridge], new CornerArea(44, 28, 48, 32)));
+        Stroke(2, GroundTool.DeepWater, null, true, Middle);
+        var pasted = _map.Terrain.Paste(withBridge, new PasteArgs(Middle, Middle, new PasteParts(true, true, true, true, true)));
+        Assert.Equal(2, pasted.Count);
+    }
+
     private int Place(ThingKind kind, string type, float x) => Assert.Single(_map.Terrain.Do(edit =>
         ThingEdits.Place(edit, new PlaceArgs(kind, type, 0, [new PlaceSpot(x, Middle, Variation: 0)], true))));
 

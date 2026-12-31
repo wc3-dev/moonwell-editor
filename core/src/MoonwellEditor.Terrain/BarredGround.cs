@@ -100,30 +100,66 @@ internal sealed class BarredGround
     }
 
     /// <summary>
-    /// The numbers of some things that the bare ground is barred to, without the pathing of any doodad or bridge (as in <see cref="On"/>).
+    /// The numbers of some newly pasted things that the ground is barred to, without the pathing of any pasted doodad. Pre-existing
+    /// doodads and all bridges (including pasted ones) keep their cells on the map.
     /// </summary>
-    /// <param name="state">The map's terrain, whose pathing goes by the ground where these things stand.</param>
-    /// <param name="numbers">The things' numbers.</param>
-    public static IReadOnlyList<int> Bare(TerrainState state, IEnumerable<int> numbers)
+    /// <param name="state">The map's terrain, with the pasted things and repathed ground.</param>
+    /// <param name="numbers">The pasted things' numbers.</param>
+    /// <param name="left">The pasted things still to check.</param>
+    public static IReadOnlyList<int> Pasted(TerrainState state, IReadOnlySet<int> numbers, IEnumerable<int> left)
     {
-        if (state.Ground is not { Cells: not null } ground)
+        if (state.Ground is not { Cells: { } groundCells } ground)
         {
             return [];
         }
 
-        var (drawn, types) = (new PlacedThings(state.LooksIn(GraphicsMode.Sd), null, null), state.Placing);
-        var pathing = state.PathingWith([]);
+        var check = left.ToList();
+        if (check.Count == 0)
+        {
+            return [];
+        }
+
+        var looks = state.LooksIn(GraphicsMode.Sd);
+        var (drawn, types, stamps) = (new PlacedThings(looks, null, null), state.Placing, new PlacedStamps(looks));
         var terrain = ground.Terrain;
         var up = (ground.Rows - 1) * Pathing.CellsAcross;
+        var pastedDoodads = state.Things.All
+            .Where(each => numbers.Contains(each.Key) && each.Value is DoodadData && stamps.Of(each.Value) is { Bridge: false })
+            .Select(each => each.Key)
+            .ToHashSet();
+
+        var cells = groundCells;
+        if (pastedDoodads.Count > 0 && state.PathingLacks.Count == 0)
+        {
+            var tiles = new HashSet<(int Column, int Row)>();
+            foreach (var cell in check.SelectMany(number => CellsUnder.Of(drawn.Of(0, state.Need(number)), terrain)))
+            {
+                if (cell.X >= 0 && cell.Y >= 0 && cell.X < ground.CellsAcross && cell.Y < up)
+                {
+                    tiles.Add((cell.X / Pathing.CellsAcross, cell.Y / Pathing.CellsAcross));
+                }
+            }
+
+            if (tiles.Count > 0)
+            {
+                cells = (byte[])groundCells.Clone();
+                var kept = stamps.On(state.Things.All.Where(each => !pastedDoodads.Contains(each.Key)).Select(each => each.Value).OfType<DoodadData>());
+                state.PathingWith(kept).Rebuild(cells, tiles);
+            }
+        }
+
+        var there = new Crowding(state, [.. check.Select(number => ThingEdits.PlaceOf(state.Need(number)))], pastedDoodads);
         return
         [
-            .. from number in numbers
+            .. from number in check
                let thing = state.Need(number)
                let bars = types.LimitsOf(thing)?.Bars ?? 0
+               let placed = drawn.Of(0, thing)
                where bars != 0 && state.Writes(ThingEdits.FileOf(thing))
-                   && CellsUnder.Of(drawn.Of(0, thing), terrain).Any(cell =>
+                   && CellsUnder.Of(placed, terrain).Any(cell =>
                        cell.X >= 0 && cell.Y >= 0 && cell.X < ground.CellsAcross && cell.Y < up
-                       && (BitsOf(pathing.Bare(cell.X, cell.Y)) & bars) != 0)
+                       && (BitsOf(cells[(cell.Y * ground.CellsAcross) + cell.X]) & bars) != 0
+                       && !there.HasDoodadOn(placed, cell.X, cell.Y))
                select number,
         ];
     }

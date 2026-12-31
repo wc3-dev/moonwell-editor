@@ -353,9 +353,9 @@ public sealed class TerrainPart : IMapPart
         if (numbers.Count > 0 && args.Parts is not { Tiles: false, Heights: false, Cliffs: false, Water: false })
         {
             // A copy whose ground came along skipped the barred check while putting things down; catch any whose tile kept its pathing.
-            // Check the bare ground so a pasted doodad's own pathing cells neither hide a cliff nor bar it from plain ground.
+            // Check without the pasted doodads' own cells so they neither hide a cliff nor bar themselves from plain ground.
             var already = barred.ToHashSet();
-            barred.AddRange(BarredGround.Bare(State, numbers.Where(number => !already.Contains(number))));
+            barred.AddRange(BarredGround.Pasted(State, numbers.ToHashSet(), numbers.Where(number => !already.Contains(number))));
         }
 
         if (barred.Count > 0)
