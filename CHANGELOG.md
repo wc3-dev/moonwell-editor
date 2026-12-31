@@ -20,6 +20,11 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - **Post processing**: all 32 values of World Editor's dialog.
 - All settings have a filter, "Changed only", favourites, copy and paste, undo, and a way back to the standard value, as the fields of the
   Object Editor do. Icons, pictures, models and music are picked from the game's and the map's own.
+- A region can have the four rains with a splash, "Ashenvale Rain (Heavy, Splash)" and the like.
+
+### Fixed
+
+- A map that has one of those rains, in a region or everywhere, is read whole: its regions could not be edited.
 
 ## 0.4.0 (2026-12-30)
 
