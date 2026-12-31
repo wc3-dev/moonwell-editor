@@ -17,4 +17,9 @@
     <InternalsVisibleTo Include="MoonwellEditor.MapTriggers.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The blank maps that a new map and a script in another language are made from (BlankMap). -->
+    <EmbeddedResource Include="BlankMaps/*.w3x" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

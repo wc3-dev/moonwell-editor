@@ -1,6 +1,7 @@
 import { describe, expect, it, test } from "vitest";
-import type { MapInfo } from "../bridge/index.ts";
+import { mapAt } from "../bridge/testing.ts";
 import { placeOf, titleOf } from "./names.ts";
+import { stateOf } from "./testing.ts";
 
 test.each([
   ["D:\\Maps\\Arena", "Arena", "D:\\Maps"],
@@ -15,7 +16,8 @@ test.each([
 });
 
 describe("a map's title", () => {
-  const titled = (title: string | null) => titleOf({ title, name: "Arena.w3x" } as MapInfo);
+  const titled = (title: string | null) =>
+    titleOf({ info: mapAt("Arena.w3x"), state: { ...stateOf(1), title } });
 
   it("is without the game's colour codes", () => {
     expect(titled("|cffFFCC00Troll|r Arena")).toBe("Troll Arena");

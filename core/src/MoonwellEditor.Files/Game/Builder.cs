@@ -61,7 +61,8 @@ internal static class Builder
     /// </summary>
     /// <param name="tables">The install's tables.</param>
     /// <param name="source">The install's folder.</param>
-    public static GameData Build(GameTables tables, string source)
+    /// <param name="read">Reads a file of the game, as <see cref="SettingTables"/> has it.</param>
+    public static GameData Build(GameTables tables, string source, Func<string, string?, byte[]?> read)
     {
         var listed = Listed(tables);
         var fieldsOf = new Dictionary<Kind, IReadOnlyList<Field>>();
@@ -77,7 +78,7 @@ internal static class Builder
         var choices = Choices.WithStandardBits(listed, kindsOf);
         var lists = new SortedDictionary<string, ChoiceList>(StringComparer.Ordinal)
         {
-            ["tilesetList"] = OwnList(tables, true, Tilesets),
+            [SettingLists.Tilesets] = OwnList(tables, true, Tilesets),
             ["destructableCategory"] = OwnList(tables, false, DestructableCategories),
             ["doodadCategory"] = OwnList(tables, false, DoodadCategories),
         };
@@ -107,7 +108,13 @@ internal static class Builder
             lists[OfferedLists.Splat] = OfferedLists.Splats(splats, tables.Label);
         }
 
-        return new GameData(source, tables.Build?.Version, kinds, lists);
+        var settings = new SettingTables(tables, read);
+        foreach (var (key, list) in settings.Lists())
+        {
+            lists.TryAdd(key, list);
+        }
+
+        return new GameData(source, tables.Build?.Version, kinds, lists, settings.Settings());
     }
 
     /// <summary>

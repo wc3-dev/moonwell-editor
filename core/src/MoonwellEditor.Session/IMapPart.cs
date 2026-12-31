@@ -64,6 +64,12 @@ public interface IMapPart
     bool ChangedBySave => false;
 
     /// <summary>
+    /// The map's game data option is another one (<see cref="OpenMap.Options"/>), or that of before again. Gives whether it shows anything
+    /// by it.
+    /// </summary>
+    bool OptionsChanged() => false;
+
+    /// <summary>
     /// One of its files as it is now, with the edits that are not saved, for another part that shows something of it. Null for
     /// a file that is not its own or that it has not changed.
     /// </summary>

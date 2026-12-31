@@ -5,10 +5,11 @@ import { PopMenu, t, tCount } from "../controls/index.ts";
 import { ValueSection } from "../values/index.ts";
 import ChangeMarks from "./ChangeMarks.svelte";
 import FieldRow from "./FieldRow.svelte";
+import Later from "./Later.svelte";
 import LevelGrid from "./LevelGrid.svelte";
 import { columnWidth } from "./measure.ts";
 import type { FieldPanel } from "./panel.svelte.ts";
-import { countOf, isChanged, isTotal, runsOf } from "./rows.ts";
+import { blocksOf, countOf, isChanged, isTotal, runsOf } from "./rows.ts";
 import TotalRow from "./TotalRow.svelte";
 
 let { panel }: { panel: FieldPanel } = $props();
@@ -37,7 +38,7 @@ const none = $derived.by(() => {
   const fields = panel.object?.fields ?? [];
   if (fields.length === 0) return t("fields.none");
   if (panel.changedOnly && !panel.filter && !fields.some(({ changed }) => changed)) {
-    return t("fields.noneChanged");
+    return panel.kind ? t("fields.noneChanged") : t("fields.noneChangedSettings");
   }
   return t("fields.noneMatch");
 });
@@ -70,15 +71,24 @@ const none = $derived.by(() => {
             {#if run[0]?.levels}
               <LevelGrid {panel} rows={run} aside={({ id }) => panel.standsAside(key, id)} />
             {:else}
-              {#each run as { id, items } (id)}
-                {@const aside = panel.standsAside(key, id)}
-                {#each items as item (id)}
-                  {#if isTotal(item)}
-                    <TotalRow {panel} total={item} {aside} />
-                  {:else}
-                    <FieldRow {panel} field={item} {aside} />
-                  {/if}
-                {/each}
+              {#each blocksOf(run) as block, at (at)}
+                <!-- Those with a change are there for its mark beside the scroll bar. -->
+                <Later
+                  list={panel.list}
+                  count={block.length}
+                  now={at === 0 || block.some(({ items }) => items.some(isChanged))}
+                >
+                  {#each block as { id, items } (id)}
+                    {@const aside = panel.standsAside(key, id)}
+                    {#each items as item (id)}
+                      {#if isTotal(item)}
+                        <TotalRow {panel} total={item} {aside} />
+                      {:else}
+                        <FieldRow {panel} field={item} {aside} />
+                      {/if}
+                    {/each}
+                  {/each}
+                </Later>
               {/each}
             {/if}
           {/each}

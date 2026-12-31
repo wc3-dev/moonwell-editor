@@ -53,6 +53,10 @@ public sealed record TriggerState
     /// <summary>The items in the tree.</summary>
     internal IEnumerable<TriggerItem> Live => Items.Where(item => item is not DeletedTriggerItem);
 
+    /// <summary>Whether the user wrote any of the script: that of the map, or a trigger that is only text.</summary>
+    public bool HasOwnCode => HeaderCode.Length > 0
+        || Live.OfType<TriggerDefinition>().Any(trigger => trigger.Type == TriggerItemType.Script || trigger.IsCustomTextTrigger);
+
     /// <summary>The triggers that have a text of their own in the file: all but the comments.</summary>
     internal IEnumerable<TriggerDefinition> WithCode =>
         Items.OfType<TriggerDefinition>().Where(trigger => trigger.Type != TriggerItemType.Comment);

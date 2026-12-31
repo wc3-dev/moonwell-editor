@@ -1,8 +1,13 @@
 import { expect, it } from "vitest";
+import type { MapInfo, MapState } from "../bridge/index.ts";
 import { mapAt } from "../bridge/testing.ts";
 import { mapFacts } from "./mapFacts.ts";
+import { stateOf } from "./testing.ts";
 
-const values = (more: object) => mapFacts(mapAt("C:\\Maps\\Arena", more)).map(({ value }) => value);
+const values = (info: Partial<MapInfo>, state: Partial<MapState> = {}) =>
+  mapFacts({ info: mapAt("C:\\Maps\\Arena", info), state: { ...stateOf(1), ...state } }).map(
+    ({ value }) => value,
+  );
 
 it("says what a map is and which tables the game reads for it", () => {
   const options = {
@@ -11,7 +16,7 @@ it("says what a map is and which tables the game reads for it", () => {
     values: "custom_v1",
     objects: "base",
   };
-  expect(values({ title: "Troll |cffff0000Arena|r", expansion: false, options })).toEqual([
+  expect(values({ expansion: false }, { title: "Troll |cffff0000Arena|r", options })).toEqual([
     "Troll Arena",
     "C:\\Maps\\Arena",
     "Folder, Reign of Chaos (RoC)",

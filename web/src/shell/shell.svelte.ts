@@ -9,7 +9,9 @@ import type {
   MenuName,
   Notice,
   Page,
+  PageSubject,
   Place,
+  SettingsTab,
   Shell,
   Subject,
 } from "../controls/index.ts";
@@ -24,11 +26,15 @@ import { keysOf } from "./hotkeys.ts";
 import { keysOfPress, shownKey } from "./keys.ts";
 import { mapFacts } from "./mapFacts.ts";
 import { placeOf } from "./names.ts";
+import { type PreferencePart, Preferences } from "./preferences.svelte.ts";
 import { isSamePath, Recent } from "./recent.svelte.ts";
 import { Session } from "./session.svelte.ts";
 
+/** The commands of the shell that count beside a subject's settings too: the map changes there as on a page. */
+const besideSettings: ReadonlySet<string> = new Set(["undo", "redo", "save"]);
+
 /** The shell's own dialogs. */
-export type Shown = "settings" | "hotkeys" | "about" | "alpha" | "palette" | "newMap";
+export type Shown = "settings" | "about" | "alpha" | "palette" | "newMap";
 
 /**
  * Everything around the subjects' pages: the window, the open map, the game's data, the commands and their keys, and the
@@ -46,7 +52,15 @@ export class EditorShell implements Shell {
   readonly recent = new Recent();
   readonly areas = new Areas(() => this.page?.id ?? "");
   /** The subject whose page shows. */
-  current = $state.raw<Subject | undefined>();
+  current = $state.raw<PageSubject | undefined>();
+  /** What the window of the settings has: the preferences, and what the subjects have settings of. */
+  readonly settingsTabs: readonly SettingsTab[];
+  readonly preferences = new Preferences(this);
+  /** The tab that the user asked for. Without a map there is only that of the preferences. */
+  #tab = $state.raw<SettingsTab>(this.preferences);
+  readonly settingsTab: SettingsTab = $derived.by(() =>
+    this.#tab.ready?.() === false ? this.preferences : this.#tab,
+  );
   /** The dialog that is open; the notice the editor opens with, until the settings turn it off. */
   dialog = $state.raw<Shown | null>(settings.alphaNotice ? "alpha" : null);
   notice = $state.raw<({ text: string } & Notice) | null>(null);
@@ -77,7 +91,11 @@ export class EditorShell implements Shell {
     );
     this.frame = new Frame(this.session.mayClose);
     this.subjects = subjects(this);
-    this.current = this.subjects[0];
+    this.settingsTabs = [
+      this.preferences,
+      ...this.subjects.flatMap(({ settings }) => settings ?? []),
+    ];
+    this.current = this.pages[0];
     this.console = console?.(this) ?? null;
     this.#ofPages = new Set(
       this.subjects.flatMap(({ commands, everywhere = [] }) => [...commands, ...everywhere]),
@@ -85,7 +103,7 @@ export class EditorShell implements Shell {
     this.commands = [
       ...ownCommands(this),
       ...this.subjects.flatMap(({ everywhere }) => everywhere ?? []),
-      ...this.subjects.map(this.#showing),
+      ...this.pages.map(this.#showing),
       ...foldCommands(this),
       ...(this.console?.commands ?? []),
     ];
@@ -101,7 +119,7 @@ export class EditorShell implements Shell {
     });
   }
 
-  #showing = (subject: Subject): Command => ({
+  #showing = (subject: PageSubject): Command => ({
     id: subject.page.id,
     name: t("command.showPage", { page: subject.page.name }),
     keys: subject.page.keys ?? [],
@@ -114,7 +132,7 @@ export class EditorShell implements Shell {
    * Shows a subject's page, to which back goes from the next one.
    * @param passing Whether the user is on the way to something on it, which will be the place.
    */
-  #go(subject: Subject | undefined, passing = false): void {
+  #go(subject: PageSubject | undefined, passing = false): void {
     if (!subject || subject === this.current) return;
     sendTyped();
     this.#arrive(subject, passing);
@@ -122,7 +140,7 @@ export class EditorShell implements Shell {
   }
 
   /** What a page shows is a place that the user is at now; the page itself where that is nothing in particular. */
-  #arrive(subject: Subject, passing = false): void {
+  #arrive(subject: PageSubject, passing = false): void {
     if (!this.map) return;
     const { page } = subject;
     const shown = page.place?.();
@@ -134,6 +152,11 @@ export class EditorShell implements Shell {
     };
     const standing = passing ? "passing" : shown ? undefined : "bare";
     this.history.visit({ place, subject, ...(standing && { standing }) });
+  }
+
+  /** The subjects with a page, in the order of the switch between them. */
+  get pages(): PageSubject[] {
+    return this.subjects.filter((subject): subject is PageSubject => subject.page !== undefined);
   }
 
   get map() {
@@ -168,7 +191,7 @@ export class EditorShell implements Shell {
   get facts(): readonly Fact[] {
     const { map } = this;
     if (!map) return [];
-    return [...mapFacts(map.info), ...this.subjects.flatMap(({ facts }) => facts?.() ?? [])];
+    return [...mapFacts(map), ...this.subjects.flatMap(({ facts }) => facts?.() ?? [])];
   }
 
   /** Whether the user can open a map now. */
@@ -204,14 +227,14 @@ export class EditorShell implements Shell {
   };
 
   show = (page: string): void => {
-    this.#go(this.subjects.find((subject) => subject.page.id === page) ?? this.current);
+    this.#go(this.pages.find((subject) => subject.page.id === page) ?? this.current);
   };
 
   shows = (page: string): boolean => this.current?.page.id === page;
 
   /** Shows the page after the one that shows, or the one before for -1. */
   showNext(by: 1 | -1): void {
-    const all = this.subjects;
+    const all = this.pages;
     const at = this.current ? all.indexOf(this.current) : -1;
     this.#go(all[(at + by + all.length) % all.length] ?? this.current);
   }
@@ -241,11 +264,11 @@ export class EditorShell implements Shell {
   };
 
   get mapBeside(): Shell["mapBeside"] {
-    return this.subjects.find((subject) => subject.mapBeside)?.mapBeside ?? null;
+    return this.pages.find((subject) => subject.mapBeside)?.mapBeside ?? null;
   }
 
   get showObject(): Shell["showObject"] {
-    const shows = this.subjects.find((subject) => subject.showObject);
+    const shows = this.pages.find((subject) => subject.showObject);
     if (!shows) return null;
     return (kind, id) => {
       this.#go(shows, true);
@@ -254,7 +277,7 @@ export class EditorShell implements Shell {
   }
 
   get showSound(): Shell["showSound"] {
-    const shows = this.subjects.find((subject) => subject.showSound);
+    const shows = this.pages.find((subject) => subject.showSound);
     if (!shows) return null;
     return (number) => {
       this.#go(shows, true);
@@ -263,7 +286,7 @@ export class EditorShell implements Shell {
   }
 
   get usedBy(): Shell["usedBy"] {
-    const has = this.subjects.find((subject) => subject.usedBy);
+    const has = this.pages.find((subject) => subject.usedBy);
     const { usedBy } = has ?? {};
     if (!usedBy) return null;
     return {
@@ -289,6 +312,23 @@ export class EditorShell implements Shell {
     void visit.place.show();
   };
 
+  readonly showSettings = (id: string | null): void => {
+    // What is typed is for the tab that shows still.
+    sendTyped();
+    if (id === null) {
+      if (this.dialog === "settings") this.dialog = null;
+      return;
+    }
+    this.#tab = this.settingsTabs.find((tab) => tab.id === id) ?? this.preferences;
+    this.dialog = "settings";
+  };
+
+  /** Opens the settings on a part of the preferences. Without one it is the first, or the one that showed while they are open. */
+  showPreferences(part?: PreferencePart): void {
+    if (part || this.dialog !== "settings") this.preferences.show(part ?? "general");
+    this.showSettings(this.preferences.id);
+  }
+
   /** A command that counts on every page, by its id. */
   command(id: string): Command {
     const found = this.commands.find((command) => command.id === id);
@@ -307,8 +347,26 @@ export class EditorShell implements Shell {
     return nameWithKey(this, this.command(id).name, id);
   }
 
-  /** The commands that count on the page that shows: those of its subject, then the shell's. */
+  /** Whether a command goes to somewhere in the settings. */
+  #isToSettings(command: Command): boolean {
+    const { id } = command;
+    if (id === "settings" || id === "showHotkeys") return true;
+    return this.subjects.some(
+      ({ everywhere, settings }) => settings && everywhere?.includes(command),
+    );
+  }
+
+  /** The commands that count in the window of the settings: what goes round in it, and what is for the subject whose tab shows. */
+  get #inSettings(): Command[] {
+    const subject = this.subjects.find(({ settings }) => settings === this.settingsTab);
+    const counts = (command: Command) =>
+      this.#isToSettings(command) || (subject !== undefined && besideSettings.has(command.id));
+    return [...(subject?.commands ?? []), ...this.commands.filter(counts)];
+  }
+
+  /** The commands that count on the page that shows, or in the settings over it: those of its subject, then the shell's. */
   get #here(): Command[] {
+    if (this.dialog === "settings") return this.#inSettings;
     const { page } = this;
     const counts = ({ id }: Command) => {
       const area = folds[id];
@@ -385,7 +443,10 @@ export class EditorShell implements Shell {
       group(t("hotkeys.everywhere"), (on) => on.length === 0),
       group(t("hotkeys.severalPages"), (on) => on.length > 1),
       ...this.subjects.map((subject) =>
-        group(subject.page.name, (on) => on.length === 1 && on[0] === subject),
+        group(
+          subject.page?.name ?? subject.settings?.name ?? "",
+          (on) => on.length === 1 && on[0] === subject,
+        ),
       ),
     ].filter(({ commands }) => commands.length > 0);
   }

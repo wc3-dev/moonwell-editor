@@ -25,6 +25,8 @@ const at = (version: number) => ({
   dirty: false,
   canUndo: false,
   canRedo: false,
+  title: null,
+  options: null,
   parts: { objects: { version, changes: 0 } },
 });
 /** Lets what was asked for be asked, and what was answered be shown. */

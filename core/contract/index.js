@@ -92,6 +92,11 @@ export const toolRules = Object.freeze({
   regionGrid: 32,
 });
 
+export const mapPlayerRules = Object.freeze({
+  most: 24,
+  nameLength: 32,
+});
+
 export const lightRules = Object.freeze({
   hoursInDay: 24,
   mostIntensity: 9.999999,

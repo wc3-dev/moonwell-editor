@@ -80,7 +80,7 @@ it("the shelf's choices leave the keys of back and forward to the window", async
   expect(picked()).toEqual(before);
 });
 
-describe("the Map menu", () => {
+describe("the Tools menu", () => {
   it("shows the map first, whatever page asks for one of its dialogs", async () => {
     desk = await openTerrain();
     const show = vi.fn();
@@ -89,9 +89,14 @@ describe("the Map menu", () => {
       desk.lists,
     );
     const { editor } = page.stage.props as { editor: typeof desk.editor };
-    expect(everywhere.map(({ menu }) => menu?.split(".")[0])).toEqual(Array(7).fill("map"));
-    await everywhere.find(({ id }) => id === "mapTileset")?.run();
-    expect([show.mock.calls, editor.dialog]).toEqual([[["showTerrain"]], "tileset"]);
+    const inMenu = everywhere.filter(({ menu }) => menu !== undefined);
+    expect(inMenu.map(({ id, menu }) => [id, menu])).toEqual([
+      ["findReplace", "tools.1"],
+      ["mapHeights", "tools.1"],
+      ["makeMinimap", "tools.2"],
+    ]);
+    await everywhere.find(({ id }) => id === "findReplace")?.run();
+    expect([show.mock.calls, editor.dialog]).toEqual([[["showTerrain"]], "findReplace"]);
   });
 });
 
@@ -264,12 +269,10 @@ describe("the keys on the map", () => {
   });
 
   it("let go of what is chosen with Esc, unless a dialog has it", async () => {
-    const editor = await open({
-      answers: { "terrain.tables": () => answered({ items: [], groups: [] }) },
-    });
+    const editor = await open();
     editor.use("select");
     editor.chosen.choose([1]);
-    editor.dialog = "tileset";
+    editor.dialog = "heights";
     await screen.findByRole("dialog");
     await fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     await waitFor(() => expect(editor.dialog).toBeNull());

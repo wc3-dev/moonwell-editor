@@ -16,6 +16,9 @@ public static class ScriptFile
     /// <summary>World Editor's name for it: <c>war3map.j</c>, or <c>war3map.lua</c> for a Lua map.</summary>
     public static string NameOf(ScriptLanguage language) => language == ScriptLanguage.Lua ? Names[2] : Names[0];
 
+    /// <summary>Whether a file of one of the <see cref="Names"/> has a script in a language.</summary>
+    public static bool IsIn(string name, ScriptLanguage language) => name.EndsWith(NameOf(language), StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// Where a map has it: an archive may hold it in a folder, a folder map keeps its files at the top. Null when the map has
     /// none, as a Moonwell project's: its build makes one from the map's files.

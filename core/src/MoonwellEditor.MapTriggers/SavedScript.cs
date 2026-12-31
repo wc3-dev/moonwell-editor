@@ -5,6 +5,7 @@ using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
 using MoonwellEditor.Triggers;
+using War3Net.Build.Info;
 using War3Net.Build.Widget;
 using FilesBefore = System.Collections.Generic.IReadOnlyDictionary<string, byte[]?>;
 using MapCustomTextTriggers = War3Net.Build.Script.MapCustomTextTriggers;
@@ -18,7 +19,8 @@ namespace MoonwellEditor.MapTriggers;
 /// <param name="map">The open map, which has its objects.</param>
 /// <param name="game">The game's standard data.</param>
 /// <param name="sounds">The game's sounds, whose values the script goes by.</param>
-internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
+/// <param name="functions">The game's functions, for the triggers of a script that starts anew.</param>
+internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds, GameFunctions functions)
 {
     // The files with the user's own code. While one is damaged, nobody can tell what of the script is from it.
     private static readonly string[] OwnCode = [War3Net.Build.Script.MapTriggers.FileName, MapCustomTextTriggers.FileName];
@@ -29,6 +31,9 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
     // What the last save left behind, null before the first one; and what the save that is running leaves so.
     private Behind? _behind;
     private Behind? _left;
+
+    // The language that a save has just given the script, until one has written everything.
+    private ScriptLanguage? _switched;
 
     /// <summary>
     /// Whether the script has kept other triggers than the map's. Each save tries again then, also the first one since the map was
@@ -46,6 +51,25 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
             new Dictionary<string, FilesBefore>(),
             kept == null ? null : new TriggersBefore(kept, new Dictionary<string, byte[]?>()),
             new HashSet<string>());
+
+    /// <summary>
+    /// Whether a save gives the script the other language: the map's info says that it has it, and the script there is does not.
+    /// </summary>
+    public bool Switches(SaveFiles save)
+    {
+        try
+        {
+            return TriggersPart.InfoIn(name => Whole(save, name)) is { ScriptLanguage: var language }
+                && (_switched == language || (Find(language) == null && Find(Other(language)) != null));
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // What a broken info says of it, nobody knows.
+            return false;
+        }
+
+        string? Find(ScriptLanguage language) => ScriptFile.Find(language, map.Store.IsArchive, save.Read);
+    }
 
     /// <summary>Goes on from what the save left behind that made the map's files from another map.</summary>
     public void TakeOver(SavedScript from) => _behind = from._left;
@@ -69,7 +93,8 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
 
         // A sound's file that is another one now counts until the script has how long that plays.
         var replaced = SoundsIn(save).Concat(behind.Sounds).Concat(failed?.Sounds ?? new HashSet<string>()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var changed = PlacedScript.SourceFiles.Where(name => !FileBytes.Same(Before(name), save.Read(name)))
+        var changed = PlacedScript.SourceFiles.Where(name => !FileBytes.Same(Before(name), save.Read(name))
+                && (name != WtsFile.FileName || PlacedScript.OtherHeading(Before, save.Read)))
             .Concat(replaced)
             .ToHashSet(StringComparer.Ordinal);
         _left = behind;
@@ -105,12 +130,74 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
         return _left.Triggers?.Known;
     }
 
+    /// <summary>
+    /// Puts a script in the other language in the place of the one there is: that of a map with nothing in it, with all that is made from
+    /// this map's files and its triggers. What somebody has written into the script by hand is not in it, as after a save of World Editor.
+    /// </summary>
+    /// <inheritdoc cref="Write"/>
+    public KeptTriggers? Switch(SaveFiles save, TriggerDocument? triggers)
+    {
+        var info = TriggersPart.InfoIn(name => Whole(save, name))!;
+        var name = ScriptFile.NameOf(info.ScriptLanguage);
+        var blank = BlankMap.Files(info.ScriptLanguage == ScriptLanguage.Lua, [.. PlacedScript.SourceFiles, name]);
+        byte[]? Blank(string file) => blank.GetValueOrDefault(file);
+        var none = TriggerDocument.Read(Blank, functions.Need());
+        var had = none.Kept(none.State, TriggersPart.InfoIn(Blank));
+        string? problem = null;
+        if (map.Store.WriteProblem(name) is { } closed || triggers?.Code(info, out problem, had) is not { } code)
+        {
+            save.Note(Texts.Get("script.notSwitched", ("reason", map.Store.WriteProblem(name) ?? problem ?? "")));
+            _left = _behind;
+            return _behind!.Triggers?.Known;
+        }
+
+        var change = PlacedScript.Write(
+            ScriptFile.TextOf(Blank(name)!)!,
+            ScriptObjects.Before(map, game, sounds, Blank).With(Blank),
+            ObjectsIn(save).With(file => Whole(save, file)),
+            PlacedScript.SourceFiles.ToHashSet(StringComparer.Ordinal),
+            code,
+            map.Store.WriteProblem(MapDoodads.FileName) == null);
+        foreach (var note in change.Notes)
+        {
+            save.Note(note);
+        }
+
+        PutMarks(save, change.Doodads);
+        var bytes = change.Text is { } text ? PutScript(save, name, ScriptFile.BytesOf(text)) : PutScript(save, name, Blank(name)!);
+        foreach (var old in ScriptFile.Names.Where(old => ScriptFile.IsIn(old, Other(info.ScriptLanguage)) && save.Read(old) != null).ToList())
+        {
+            save.Remove(old);
+        }
+
+        var files = PlacedScript.SourceFiles.ToDictionary(file => file, Blank);
+        _left = new Behind(
+            change.Behind.ToDictionary(part => part, _ => (FilesBefore)files),
+            change.TriggersBehind ? new TriggersBefore(had with { Script = ScriptFile.HashOf(bytes) }, files) : null,
+            new HashSet<string>());
+        if (!save.Copies)
+        {
+            _switched = info.ScriptLanguage;
+        }
+
+        return _left.Triggers?.Known;
+    }
+
     /// <summary>Notes that a save has written everything.</summary>
     public void Saved()
     {
         _attempts.Clear();
+        _switched = null;
         _behind = _left;
     }
+
+    private static ScriptLanguage Other(ScriptLanguage language) => language == ScriptLanguage.Lua ? ScriptLanguage.Jass : ScriptLanguage.Lua;
+
+    // The map's objects and sounds, as a save leaves them.
+    private ScriptObjects ObjectsIn(SaveFiles save) => new(
+        map.Part<ObjectsPart>(),
+        sounds,
+        new MapSoundFiles(path => save.Changed(path) ? save.Read(path) : map.Store.ReadImport(path), map.ImportsWith));
 
     // The files of the map's sounds that a save puts, by whatever names: each by the one that a sound has for it, though it may be for one
     // graphics mode or language.
@@ -185,10 +272,7 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
 
         // Triggers that make what the script has were changed back.
         code = code != null && code.Hash() == had?.Known.Code ? null : code;
-        var objects = new ScriptObjects(
-            map.Part<ObjectsPart>(),
-            sounds,
-            new MapSoundFiles(path => save.Changed(path) ? save.Read(path) : map.Store.ReadImport(path), map.ImportsWith));
+        var objects = ObjectsIn(save);
         var objectsBefore = PlacedScript.ObjectFiles.Any(changed.Contains) ? ScriptObjects.Before(map, game, sounds, before) : objects;
         var change = PlacedScript.Write(
             text,

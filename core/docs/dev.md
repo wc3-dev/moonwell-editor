@@ -19,6 +19,7 @@ file is the list of what a module may use.
 | Light | The open map's own lights of the day and the night | Session, Terrain rules, Files, the moonwell packages |
 | Sounds | The open map's sounds and music, and the game's and the map's files that can become one | Session, Map script, Files, War3Net |
 | Terrain | The open map's terrain and placed things, and the scene the page draws. New maps | Session, Objects and Light (to read), Terrain rules, Map script, Files |
+| Map settings | The open map's settings: what World Editor's Scenario menu has, and its gameplay constants, interface and post processing | Session, Objects (to read), Terrain (which has the map's info), Map triggers (for the language of the script), Map script, Files, the moonwell packages, War3Net |
 | Map triggers | Ties the triggers and the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Triggers, Map script, Files |
 | AI | The AIs of World Editor's AI Editor: their files, and the script that the game runs, made from one | Session, Objects and Imports (to read), Triggers, Map script, Files, the moonwell packages, War3Net |
 | Terminal | The shells of the terminal, each in a console that the program hands over | Files, for its texts and the map's place |
@@ -33,7 +34,7 @@ browser.
 ## A subject
 
 What the editor does is split into subjects: the open map itself (`map`), new maps (`newMap`), its objects (`objects`), its
-terrain (`terrain`), its lights (`light`), its imported files (`imports`), its sounds (`sounds`), its triggers (`triggers`), the
+terrain (`terrain`), its settings (`mapSettings`), its lights (`light`), its imported files (`imports`), its sounds (`sounds`), its triggers (`triggers`), the
 AIs of its computer players (`ai`), the game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`),
 the window (`window`), the terminal's shells (`terminal`), and the map played in the game (`play`). Each is one class that derives
 from `Subject` in its own module, and lists
@@ -170,13 +171,14 @@ it has edits that are not saved: the page asks the user about those (`map.otherG
 replaces nothing while the game there has the same build and language.
 
 After every change the page hears `map.changed`, with a version for each part. A version is never used twice, whatever map is
-open, so a page reads its part again when the version is another one than it has.
+open, so a page reads its part again when the version is another one than it has. What an edit can change of the map as a whole, its
+name and its game data option, comes with it too (`MapState`); `MapInfo` has what stays until the map is read again.
 
 ### A save
 
 1. Refuse it if a held file has other bytes on disk. A new date alone, as a copy or a sync gives a file, is no change.
 2. Let each part put its files, in the order `EditorCore.PartsOf` lists them. A part sees what the ones before it put. The order
-   matters: objects, then strings, then the imported files, then terrain, then the lights, which put theirs in the same list of
+   matters: objects, then strings, then the imported files, then terrain, then the map's settings, then the lights, which put theirs in the same list of
    imports, then the sounds, and the script last, as it is made from the files before it. It is still written first
    (`SaveFiles.PutAhead`), so that a folder's save that stays half done makes it again the next time. After all of them comes the mark
    of a melee map (below).
@@ -484,6 +486,43 @@ page, and checks that it ends up with what a new page would read.
 
 What the page sends bit by bit, as a brush's stroke or things placed in one drag, is one edit: `OpenMap.Do` joins those with the same key.
 
+## The map's settings
+
+`MapSettingsPart` has the four text files with settings, `Sheets` shows and edits what are single values, and `PlayerSettings` and
+`TechnologySettings` have the rest. All numbers and names below are World Editor 3.0.1's (2026-12-31).
+
+- **A sheet is a group of fields** (`SettingSheet`), in the form of an object's fields, so that the page edits them alike: Description,
+  Options, Water, Loading Screen and Preferences by lists of our own (`InfoSettings`, `FileSettings`), Gameplay Constants, Game Interface
+  and Post Processing by the game's tables.
+- **What there is of the constants and the interface the game says** (`SettingTables`, Files): a row of `units/miscmetadata.slk` and
+  `ui/skinmetadata.slk` each, with its type, its limits and its category. All 233 and 876 were compared with what World Editor lists, and so were
+  their standard values. The constants have those of the map's data set, and change with it (`IMapPart.OptionsChanged`).
+- **World Editor's limits are told and not kept to,** as with an object's fields: the game takes other values too. So are more decimals than
+  the two or three of its boxes. It keeps both when it saves such a map again.
+- **The settings in `war3map.w3i` are the terrain's,** which holds the map's info (`TerrainPart.EditInfo`). So one undo goes over both, and a
+  save writes the info once.
+- **A map in an older format of the info gets the latest one** once it is given a setting that its own has no place for (`InfoFormat`). All others
+  keep theirs, where World Editor raises every map it saves.
+- **A setting that counts for nothing in the map does not show** (`InfoSetting.Counts`), such as the fog's colour in a map without fog. World
+  Editor greys those out. The prologue screen, which World Editor's dialogs have no more, is among the loading screen's for a map that has one.
+- **Texts stand in the map's strings** (`SettingStrings`), as World Editor puts them, with `TRIGSTR_` and the number in the file. An entry is
+  changed in its place, unless something else has the same one. Which texts of the interface do is said by the table (`stringExt`): a path
+  stands in the file itself. So do the few texts of the constants, whatever their table says: World Editor shows an entry's name there as it is.
+- **The text files are written as World Editor writes them** (`SettingsText`): UTF-8 without a mark, a line feed after each line, sections and
+  keys in the order of their small letters, so `_` comes before letters, and a blank line after each section. What nobody knows stays, but for
+  comments, which World Editor drops too. A file with nothing in it is taken out.
+- **A file that is as it was stays to the last byte,** and one that is no text in UTF-8 is shown as unreadable and not edited.
+- **Players are added, named and removed one by one,** and a player who is in no force goes into the first. A player who is new gets a
+  start location where a town can be (`StartLocations`, Terrain). World Editor puts it anywhere.
+- **Technology is what a player does not have** (`Unavailable`), **upgrades also what they have from the start.** Several players with the same are one
+  entry in the info, and so are several levels, as World Editor writes them.
+- **Weather that War3Net does not know is not offered** (`SettingChoices`), as it would write it and not read the map's info again. It knows all
+  48 of World Editor's since 6.1.2-moonwell.10, but a later game can have others.
+
+`tests/MoonwellEditor.MapSettings.Tests` has the files and the info after each kind of edit. Whether World Editor agrees was seen by giving
+a map another value in every setting, saving it in World Editor, and comparing the two: the info, the four files, the strings and the script are the
+same.
+
 ## The map's lights
 
 A light of the game is a model that holds only lamps, whose animation is the day: the hour goes from its first frame to its last.
@@ -632,7 +671,7 @@ happens when the first sound is asked for, once for each game folder.
 
 ## A new map
 
-`NewMapSubject` makes a map and gives its path; the page then opens it as any other. `NewMaps/` has two blank maps that World
+`NewMapSubject` makes a map and gives its path; the page then opens it as any other. `BlankMap` (Map script) has two blank maps that World
 Editor 3.0.1 saved, one with a JASS script and one with Lua. `NewMap` gives a copy of one the ground, the size and the tileset
 asked for, through the same `TerrainEdit` as every other edit, so the script, the pathing and the info follow as in a save.
 `MapCopy` writes it beside its place first, so what fails leaves nothing behind.
@@ -652,7 +691,8 @@ script again. That includes the units' own values that the script has, such as a
 knows from one save to the next what the script has, and `PlacedScript.Write` makes the new one from it (`ScriptSave`).
 
 `PlacedPart.All` lists the parts: random groups, item tables, sounds and music, units and items, destructables, regions,
-cameras, camera bounds, start locations, and the lights and the tileset's sounds. Each says which files it is made from, writes
+cameras, camera bounds, start locations, the players and forces, their technology and upgrades, and the fog, the water, the weather, the
+lights and the sounds of the map's options or its tileset. Each says which files it is made from, writes
 itself, and finds itself in a script.
 
 - **A part is written only when the script has what World Editor would have written for the files as they were.** One that was
@@ -693,6 +733,9 @@ itself, and finds itself in a script.
   it made, they stay as they were. So nothing else has to mind them. One that the script makes no more gets the mark of its place instead,
   as World Editor has another for those outside the playable area.
 
+- **The heading of a JASS script names the map and its author** (`ScriptHeading`), which can be texts of the map's strings. So it is
+  written also when only `war3map.wts` has another name. A Lua script has none.
+
 `InstallScriptsTests` writes every part of the install's 273 maps, and of the campaign maps, and compares
 it with what World Editor wrote for them. Its versions differ in some natives, such as an item's colour (`PlacedFiles`).
 `TriggerNames`, `PlayableArea` and `TerrainGrid.GroundAt` are what the terrain uses too: each rule is there once.
@@ -717,6 +760,11 @@ saved all the same. More kinds of code stay out:
   and variables from before tell what is theirs (`TriggerCode.Known`).
 - Code for a script whose `main` still calls what the old triggers had. JassHelper writes a call as the function's own lines, with
   `// INLINED!!` behind them, and the save puts those calls back. What it made of a library cannot be told from other code.
+
+**A map whose info says the other language gets a script in that one** (`SavedScript.Switch`): that of a blank map, with all parts and the
+triggers written into it, and the script it had is taken out. World Editor does so only for a map without scripts of its own, and so does
+the setting: a map with a script in its triggers, or a protected one, says why it cannot (`TriggersPart`). A script that cannot be written is
+said in the save's note, as the game does not start such a map.
 
 A folder's save that fails can leave the script ahead of its files. `SavedScript` keeps the script and what it was made from as
 they were before that save, and the next one starts from those, as if none had failed.

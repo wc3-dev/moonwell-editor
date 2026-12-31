@@ -7,6 +7,7 @@ import {
   modelsFor,
   pathKey,
   searchPaths,
+  valueKey,
 } from "./files.ts";
 import { fieldOf, importOf } from "./testing.ts";
 
@@ -83,6 +84,18 @@ describe("the map's own files", () => {
     ];
     expect(mapPaths(versions, "icon", "hd")).toEqual([icon, "BTNOfHd.blp"]);
     expect(mapPaths(versions, "icon", "sd")).toEqual(["btna.blp"]);
+  });
+});
+
+describe("the map's own music", () => {
+  it("is offered for music alone, and is found by its own ending", () => {
+    const files = [
+      importOf("war3mapImported\\Theme.mp3", { kind: "sound" }),
+      importOf("war3mapImported\\Icon.blp"),
+    ];
+    expect(mapPaths(files, "music", "sd")).toEqual(["war3mapImported\\Theme.mp3"]);
+    expect(mapPaths(files, "texture", "sd")).toEqual(["war3mapImported\\Icon.blp"]);
+    expect(valueKey("Sound/Theme.MP3", "music")).toBe("sound\\theme.mp3");
   });
 });
 

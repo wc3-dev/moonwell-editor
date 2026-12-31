@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import type { Place, Subject } from "../controls/index.ts";
+import type { PageSubject, Place } from "../controls/index.ts";
 import { History, type Step } from "./history.svelte.ts";
 
 let history: History;
@@ -95,8 +95,8 @@ it("passes a place that has gone, and takes the two visits around it for one", (
   expect(history.move(2)?.place.key).toBe("d");
 });
 
-const objects = { page: { id: "showObjects" } } as unknown as Subject;
-const map = { page: { id: "showTerrain" } } as unknown as Subject;
+const objects = { page: { id: "showObjects" } } as unknown as PageSubject;
+const map = { page: { id: "showTerrain" } } as unknown as PageSubject;
 
 it("takes places of two pages by the same key for two", () => {
   history.visit({ place: place("a"), subject: objects });

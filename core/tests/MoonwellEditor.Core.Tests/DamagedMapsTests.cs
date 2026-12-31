@@ -81,7 +81,7 @@ public sealed class DamagedMapsTests : IDisposable
         Damage("war3map.wts");
         var map = await Open();
 
-        Assert.StartsWith("TRIGSTR_", map.GetProperty("title").GetString());
+        Assert.StartsWith("TRIGSTR_", (await _page.Ask("map.current")).GetProperty("state").GetProperty("title").GetString());
         Assert.Contains(map.GetProperty("problems").EnumerateArray(), problem => problem.GetString()!.StartsWith("war3map.wts is damaged", StringComparison.Ordinal));
     }
 

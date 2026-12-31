@@ -1,4 +1,4 @@
-import { editorIcons, type Shell, type Subject, t, view } from "../controls/index.ts";
+import { editorIcons, type PageSubject, type Shell, t, view } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import type { ScriptEditor } from "../scripts/index.ts";
 import { commandsOf } from "./commands.ts";
@@ -8,7 +8,7 @@ import TriggersStage from "./TriggersStage.svelte";
 import TriggersToolbar from "./TriggersToolbar.svelte";
 
 /** The map's triggers as a subject: their tree, and what is selected in it over the whole stage. */
-export function triggers(shell: Shell, lists: ObjectLists, scripts: ScriptEditor): Subject {
+export function triggers(shell: Shell, lists: ObjectLists, scripts: ScriptEditor): PageSubject {
   const editor = new TriggerEditor(shell, lists, scripts);
   return {
     page: {

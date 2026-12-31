@@ -1,4 +1,4 @@
-/** What the dialog of the map's size works out before the core is asked. */
+/** What the setting of the map's size works out before the core is asked. */
 import { groundRules, type Scene, type SetBoundsArgs, toolRules } from "../../bridge/index.ts";
 import type { Corners } from "../choosing.ts";
 

@@ -24,7 +24,7 @@ function open() {
   const map = {
     id: 1,
     info: mapAt("C:\\Maps\\Sample"),
-    state: { dirty: false, canUndo: false, canRedo: false, parts: {} },
+    state: { dirty: false, canUndo: false, canRedo: false, title: null, options: null, parts: {} },
   };
   connect(
     new FakeCore(({ args }) => {
@@ -60,7 +60,7 @@ it("does not cache a failed load as no picture and retries when wanted again", a
   const map = {
     id: 1,
     info: mapAt("C:\\Maps\\Sample"),
-    state: { dirty: false, canUndo: false, canRedo: false, parts: {} },
+    state: { dirty: false, canUndo: false, canRedo: false, title: null, options: null, parts: {} },
   };
   connect(
     new FakeCore(() => {

@@ -2,13 +2,14 @@
 /** The map's size, dragged on the map from above or typed, and how much of it at each side is not played on. */
 import { part, type SetBoundsArgs, toolRules } from "../../bridge/index.ts";
 import { IconButton, icons, NumberRow, Rows, Section, t } from "../../controls/index.ts";
+import { Asking } from "../dialogs/asking.svelte.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
-import { Asking } from "./asking.svelte.ts";
 import { boundsOf, resized, sizeAfter } from "./bounds.ts";
-import EditDialog from "./EditDialog.svelte";
+import GroundSection from "./GroundSection.svelte";
+import type { GroundEdits } from "./groundEdits.svelte.ts";
 import SizeFrame from "./SizeFrame.svelte";
 
-let { editor, onclose }: { editor: TerrainEditor; onclose: () => void } = $props();
+let { edits, editor }: { edits: GroundEdits; editor: TerrainEditor } = $props();
 
 const messages = part("terrain");
 
@@ -16,20 +17,23 @@ const { drawn } = $derived(editor);
 // svelte-ignore state_referenced_locally
 const asking = new Asking(drawn);
 
-/** What was changed; null while nothing is. */
-let edit = $state.raw<SetBoundsArgs | null>(null);
 const { scene } = $derived(drawn);
-const bounds = $derived(edit ?? (scene && boundsOf(scene)));
+const now = $derived(scene && boundsOf(scene));
+/** What an edit is made from. */
+const from = $derived(scene && [scene.columns, scene.rows, now]);
+/** What was changed; null while nothing is. */
+const edit = $derived(edits.size.of(from));
+const bounds = $derived(edit ?? now);
 const size = $derived(scene && bounds && sizeAfter(scene, bounds));
 const cuts = $derived(
   bounds !== null && Math.min(bounds.addLeft, bounds.addRight, bounds.addBottom, bounds.addTop) < 0,
 );
 
-/** What the width was to the height when the user locked that; null once they unlocked it, and undefined until they do either. */
-let locked = $state<number | null>();
 /** What the width stays to the height: the map's own to begin with. Null for anything. */
 const ratio = $derived(
-  locked === undefined && scene ? (scene.columns - 1) / (scene.rows - 1) : (locked ?? null),
+  edits.locked === undefined && scene
+    ? (scene.columns - 1) / (scene.rows - 1)
+    : (edits.locked ?? null),
 );
 
 const margins = [
@@ -41,23 +45,25 @@ const margins = [
 const steps = { step: toolRules.sizeStep, least: toolRules.leastSize, most: toolRules.mostSize };
 const limits = { ...steps, whole: true };
 
+const change = (edit: SetBoundsArgs) => edits.size.set(edit, from);
+
 async function apply(): Promise<void> {
   const bounds = edit;
-  if (!bounds || (await asking.send(() => messages.setBounds(bounds)))) onclose();
+  if (bounds && (await asking.send(() => messages.setBounds(bounds)))) edits.dropSize();
 }
 </script>
 
-<EditDialog
-  title={t("terrain.bounds.title")}
+<GroundSection
+  {editor}
   {asking}
   problem={drawn.ready ? "" : drawn.problem}
-  action={{ name: t("terrain.apply"), ready: bounds !== null, run: apply }}
-  large
-  {onclose}
+  waits={edit !== null}
+  onapply={apply}
+  ondiscard={() => edits.dropSize()}
 >
   {#if scene && bounds && size}
     <div class="grid grid-cols-[minmax(0,1fr)_190px] gap-x-4">
-      <SizeFrame {editor} map={scene} edit={bounds} {ratio} onset={(next) => (edit = next)} />
+      <SizeFrame {editor} map={scene} edit={bounds} {ratio} onset={change} />
       <div class="flex flex-col gap-4">
         <Section title={t("terrain.bounds.size")}>
           <div class="flex items-center gap-1.5">
@@ -68,14 +74,14 @@ async function apply(): Promise<void> {
                   value={size.across}
                   {...limits}
                   onset={(across) =>
-                    (edit = resized(scene, bounds, { across, up: size.up }, ratio))}
+                    change(resized(scene, bounds, { across, up: size.up }, ratio))}
                 />
                 <NumberRow
                   label={t("terrain.bounds.height")}
                   value={size.up}
                   {...limits}
                   onset={(up) =>
-                    (edit = resized(scene, bounds, { across: ratio ? up * ratio : size.across, up }, ratio))}
+                    change(resized(scene, bounds, { across: ratio ? up * ratio : size.across, up }, ratio))}
                 />
               </Rows>
             </div>
@@ -85,7 +91,7 @@ async function apply(): Promise<void> {
               pressed={ratio !== null}
               size={15}
               class="rounded-ui p-1.5"
-              onclick={() => (locked = ratio === null ? size.across / size.up : null)}
+              onclick={() => (edits.locked = ratio === null ? size.across / size.up : null)}
             />
           </div>
         </Section>
@@ -97,7 +103,7 @@ async function apply(): Promise<void> {
                 value={bounds[side]}
                 least={0}
                 whole
-                onset={(tiles) => (edit = { ...bounds, [side]: tiles })}
+                onset={(tiles) => change({ ...bounds, [side]: tiles })}
               />
             {/each}
           </Rows>
@@ -114,4 +120,4 @@ async function apply(): Promise<void> {
   {:else if !drawn.problem}
     <p class="m-0">{t("terrain.loading")}</p>
   {/if}
-</EditDialog>
+</GroundSection>

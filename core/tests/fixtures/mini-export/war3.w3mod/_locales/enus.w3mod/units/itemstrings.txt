@@ -3,3 +3,6 @@ Name=Claws of Attack +15
 Tip=Purchase Claws of Attack +15
 Ubertip="Increases the attack damage of the Hero by 15 when worn."
 Description=Boosts attack damage by 15.
+
+[TWN1]
+Name=Town Hall or Great Hall or Tree of Life or Necropolis

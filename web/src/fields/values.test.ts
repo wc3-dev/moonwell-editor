@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ChoiceList, FieldView } from "../bridge/index.ts";
 import { entryOf as objectOf } from "../lists/testing.ts";
 import { choicesOf, fieldOf } from "./testing.ts";
-import { FieldValues, flagsOf, flagsValue, idsOf } from "./values.ts";
+import { FieldValues, flagsOf, flagsValue, idsOf, numbersOf } from "./values.ts";
 
 const attackType = choicesOf({ normal: "Normal", hero: "Hero" });
 const targets = choicesOf(
@@ -170,4 +170,40 @@ describe("flags", () => {
 
 it("a list of ids has no empty ones", () => {
   expect(idsOf("AHhb, AHds,,AInv ")).toEqual(["AHhb", "AHds", "AInv"]);
+});
+
+describe("the values of the map's settings", () => {
+  const armor = { type: "string", choice: "defenseTypes", meta: "defenseTable" } as const;
+  const music = { type: "string", choice: "musicFiles", meta: "musicFile" } as const;
+  const lists: Record<string, ChoiceList> = {
+    defenseTypes: choicesOf({ "0": "Light", "1": "Medium", "2": "Large" }),
+    musicFiles: choicesOf({ "Sound\\Orc1.mp3": "Orc1" }),
+  };
+  const none = { findIn: () => undefined };
+  const settings = new FieldValues(
+    (name) => lists[name],
+    none,
+    () => true,
+  );
+
+  it("have editors of their own", () => {
+    expect(settings.editorOf(fieldOf({ id: "f", ...armor }))).toBe("table");
+    expect(settings.editorOf(fieldOf({ id: "f", ...music }))).toBe("text");
+    expect(settings.editorOf(fieldOf({ id: "f", type: "string", meta: "color" }))).toBe("color");
+  });
+
+  it("show all the decimals that three would leave out", () => {
+    expect(["0.05", "0.0625", "1.50000", "0.00001"].map((value) => settings.realOf(value))).toEqual(
+      ["0.050", "0.0625", "1.500", "0.00001"],
+    );
+    expect(values.realOf("0.0625")).toBe("0.063");
+  });
+
+  it("have a table's numbers apart, and 0 for one that is not there", () => {
+    expect(settings.textOf(fieldOf({ id: "f", ...armor, value: "1.00, 0.5,2" }))).toBe(
+      "1.00, 0.5, 2",
+    );
+    expect(numbersOf("1, 0.5", 4)).toEqual(["1", "0.5", "0", "0"]);
+    expect(numbersOf("1,2,3", 2)).toEqual(["1", "2", "3"]);
+  });
 });

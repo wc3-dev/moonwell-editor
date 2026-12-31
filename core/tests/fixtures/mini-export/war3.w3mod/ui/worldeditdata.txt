@@ -1,0 +1,16 @@
+// A few lines of the 3.0.1 export's ui/worldeditdata.txt.
+[SkyModels]
+00=Environment\Sky\BlizzardSky\BlizzardSky.mdl,WESTRING_SKYMODEL_SKY08
+01=Environment\Sky\DalaranSky\DalaranSky.mdl,WESTRING_SKYMODEL_SKY02
+04=Environment\Sky\Sky\SkyLight.mdl,WESTRING_SKYMODEL_SKY01
+
+[MusicFiles]
+00=Sound\Music\mp3Music\TragicConfrontation.mp3
+02=Sound\Music\mp3Music\Human3.mp3
+16=Sound\Music\mp3Music\Human1.mp3
+
+[LoadingScreens]
+00=0,WESTRING_LOADINGSCREEN_TUTORIAL01,0,UI\Glues\Loading\Backgrounds\Campaigns\TutorialBackground.mdl
+01=0,WESTRING_LOADINGSCREEN_TUTORIAL02,1,UI\Glues\Loading\Backgrounds\Campaigns\TutorialBackground.mdl
+02=0,WESTRING_LOADINGSCREEN_HUMAN01,0,UI\Glues\Loading\Backgrounds\Campaigns\LordaeronBackground.mdl
+05=0,WESTRING_LOADINGSCREEN_HUMAN03,2,UI\Glues\Loading\Backgrounds\Campaigns\LordaeronBackground.mdl

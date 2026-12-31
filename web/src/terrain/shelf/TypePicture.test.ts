@@ -56,7 +56,14 @@ function show() {
       command === "settings.write" ? answered() : answered({ samples }),
     ),
   );
-  const state = { dirty: false, canUndo: false, canRedo: false, parts: {} };
+  const state = {
+    dirty: false,
+    canUndo: false,
+    canRedo: false,
+    title: null,
+    options: null,
+    parts: {},
+  };
   const pictures = new TypePictures({ map: { id: 1, info: mapAt("C:\\Maps\\Sample"), state } });
   const props = { pictures, kind: "doodad", typeId: "tree", name: "Tree" } as const;
   const { container } = render(TypePicture, props);

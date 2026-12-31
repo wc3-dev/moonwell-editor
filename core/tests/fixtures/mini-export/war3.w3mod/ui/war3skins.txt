@@ -1,0 +1,9 @@
+// A few lines of the 3.0.1 export's ui/war3skins.txt.
+[Default]
+IdlePeon=ReplaceableTextures\CommandButtons\BTNPeon.blp
+Cursor=UI\Cursor\GlueCursor.mdl
+JobDoneSound=JobDoneSoundGeneric
+
+[Human]
+VictoryMusic_V1=HumanVictory
+CommandButtonDisabledArtPath=ReplaceableTextures\CommandButtonsDisabled\

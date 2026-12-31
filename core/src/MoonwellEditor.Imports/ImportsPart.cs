@@ -20,9 +20,6 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     // How many files are in the memory at once when they are looked through.
     private const int AtOnce = 50;
 
-    // The map's own files that can name imported ones, and that no part has: how its interface looks, and its rules.
-    private static readonly string[] OwnTexts = ["war3mapSkin.txt", "war3mapMisc.txt", "war3mapExtra.txt"];
-
     private static readonly IReadOnlyDictionary<string, string> NoMoves = ImmutableDictionary<string, string>.Empty;
 
     private readonly Spool _spool = new();
@@ -304,9 +301,8 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
             }
         }
 
-        var texts = OwnTexts.Select(name => (Path: name, Names: NamesOf(() => map.Store.Read(name)))).ToList();
         return
-            from text in files.Select(file => (file.Path, file.Content.Names)).Concat(texts)
+            from text in files.Select(file => (file.Path, file.Content.Names))
             where text.Names != null
             from name in text.Names
             where !name.Equals(NameOf(text.Path), StringComparison.OrdinalIgnoreCase)

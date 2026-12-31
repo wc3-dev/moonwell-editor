@@ -1,4 +1,4 @@
-import { editorIcons, type Shell, type Subject, t, tCount, view } from "../controls/index.ts";
+import { editorIcons, type PageSubject, type Shell, t, tCount, view } from "../controls/index.ts";
 import { commandsOf } from "./commands.ts";
 import { FilesEditor } from "./editor.svelte.ts";
 import FilesContents from "./FilesContents.svelte";
@@ -8,7 +8,7 @@ import FilesStage from "./FilesStage.svelte";
 import FilesToolbar from "./FilesToolbar.svelte";
 
 /** The files that the map has besides its own as a subject: World Editor's Asset Manager. */
-export function files(shell: Shell): Subject {
+export function files(shell: Shell): PageSubject {
   const editor = new FilesEditor(shell);
   return {
     page: {

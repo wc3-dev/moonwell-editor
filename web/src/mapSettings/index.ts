@@ -1,0 +1,38 @@
+import { type Shell, type Subject, t, type View, view } from "../controls/index.ts";
+import type { ObjectLists } from "../lists/index.ts";
+import { Folding } from "../values/index.ts";
+import { commandsOf, openingCommands } from "./commands.ts";
+import { MapSettingsEditor, tabId } from "./editor.svelte.ts";
+import SettingsSection from "./SettingsSection.svelte";
+import { type GroundSection, menu } from "./sections.ts";
+
+/** What the terrain page has for the settings: its sections, and what it does once the window has closed. */
+export type GroundSettings = Record<GroundSection, View> & { closed: () => void };
+
+/**
+ * The map's settings as a subject: all that World Editor has in its Scenario menu, its gameplay constants and its interface, and the
+ * tileset. They have no page, but a tab in the window of the settings beside the preferences (mdlsvensson, 2026-12-31).
+ */
+export function mapSettings(shell: Shell, lists: ObjectLists, ground: GroundSettings): Subject {
+  const editor = new MapSettingsEditor(shell, lists);
+  // What was closed stays closed when the settings open again.
+  const folding = new Folding();
+  return {
+    settings: {
+      id: tabId,
+      name: t("mapSettings.title"),
+      ready: () => shell.map !== null,
+      groups: menu,
+      get shown() {
+        return editor.section;
+      },
+      show: editor.show,
+      view: view(SettingsSection, { editor, folding, ground, shell }),
+      fills: true,
+      closed: ground.closed,
+    },
+    commands: commandsOf(editor),
+    everywhere: openingCommands(editor, shell),
+    changed: ({ parts }) => (parts.mapSettings?.changes ? t("mapSettings.changed") : ""),
+  };
+}

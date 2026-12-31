@@ -102,7 +102,7 @@ The editor never stops starting over this file.
 
 ## hotkeys.json
 
-The Hotkeys tab of Preferences is kept in `hotkeys.json`, in the same folder. It holds only the commands whose keys differ
+What Preferences shows under Hotkeys is kept in `hotkeys.json`, in the same folder. It holds only the commands whose keys differ
 from the defaults, by the command's id, each with its list of keys. It is JSON with comments and trailing commas
 allowed, like `settings.json`, and a file the editor makes starts with a `$schema` line that gives Rider and VS Code
 suggestions for every id below; keep it.
@@ -120,7 +120,7 @@ suggestions for every id below; keep it.
 }
 ```
 
-It is edited the same two ways as `settings.json`. A key set in the Hotkeys tab is edited into the file, and your
+It is edited the same two ways as `settings.json`. A key set there is edited into the file, and your
 comments, the order of the commands, your indentation and your line ends stay as they are. A command put back to its
 default keys (its Back button, or **Reset all hotkeys**) is taken out of the file, with the `//` comment after it on
 its line. A change you save in the file reaches the editor at once.
@@ -138,9 +138,9 @@ not `Ctrl+s`). Any other key is named as the browser names it: `F1` to `F12`, `D
 pad are keys of their own, `Numpad0` to `Numpad9`. A digit, `[` and `]` also match the key that has their place on an
 American keyboard, when no command has the character it writes: `[` is the `Å` of a Swedish one. So does a letter on a
 keyboard that writes others, such as a Russian or a Greek one: `Ctrl+S` is the key that writes `ы` there. A key written another way
-never matches. The easiest way to get one right is to set it in the Hotkeys tab and look at the file.
+never matches. The easiest way to get one right is to set it in Preferences and look at the file.
 
-When two commands have the same key, the one earlier in the table below runs, and the Hotkeys tab shows the clash. Commands
+When two commands have the same key, the one earlier in the table below runs, and Preferences shows the clash. Commands
 of two different pages can share a key, as one page shows at a time.
 
 ### The mouse and the keys of the map
@@ -233,6 +233,21 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `lightLayer`       | Show or hide the lighting                                                        | none                     |
 | `fogLayer`         | Show or hide the fog                                                             | none                     |
 | `boundsLayer`      | Show or hide the playable area and camera bounds                                 | none                     |
+| `mapSettings`      | Map Settings                                                                     | `Ctrl+.`                 |
+| `mapDescription`   | The map's name, players, description and author                                  | none                     |
+| `mapOptions`       | The map's options                                                                | none                     |
+| `mapWater`         | The map's water                                                                  | none                     |
+| `loadingScreen`    | The map's loading screen                                                         | none                     |
+| `mapPreferences`   | The map's preferences                                                            | none                     |
+| `postProcessing`   | The map's post processing                                                        | none                     |
+| `mapPlayers`       | The map's players                                                                | none                     |
+| `mapForces`        | The map's forces                                                                 | none                     |
+| `startPriorities`  | Where players start near or far from each other                                  | none                     |
+| `mapTechtree`      | The units and items that each player can have                                    | none                     |
+| `mapAbilities`     | The abilities that each player can have                                          | none                     |
+| `mapUpgrades`      | The upgrades that each player can have                                           | none                     |
+| `mapConstants`     | The map's gameplay constants                                                     | none                     |
+| `mapInterface`     | The map's game interface                                                         | none                     |
 | `mapBounds`        | Map Size                                                                         | none                     |
 | `mapTileset`       | Modify Tileset                                                                   | none                     |
 | `findReplace`      | Find and Replace                                                                 | none                     |
@@ -322,18 +337,18 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 
 ### When something is wrong
 
-As for `settings.json`, the editor never stops starting over this file, and the Hotkeys tab says what is wrong, with
+As for `settings.json`, the editor never stops starting over this file, and Preferences says what is wrong, with
 the line.
 
 - **A command that does not exist** (a typo in an id) is skipped, with a warning. Unlike `settings.json`, an unknown id
   is not kept silently: a hotkey that does nothing is a mistake worth showing.
 - **A value that is not a list of strings** (`"save": "Ctrl+S"`, a number in the list) is skipped, with a warning, and
   the command keeps its default keys. The editor leaves that line as it is when it saves another command.
-- **A file that can't be read as JSON** keeps the hotkeys the editor already has. The Hotkeys tab shows the line of the
+- **A file that can't be read as JSON** keeps the hotkeys the editor already has. Preferences shows the line of the
   first mistake, and the editor writes nothing to the file until it is fixed, so your edit is never written over. Save
   a fixed file and the editor reads it again.
-- **A file the editor cannot open** (another program holds it) is not written to either, and the Hotkeys tab says so. The
-  editor tries again until it can, and then reads it. What you change in the Hotkeys tab meanwhile is written then. At the start
+- **A file the editor cannot open** (another program holds it) is not written to either, and Preferences says so. The
+  editor tries again until it can, and then reads it. What you change there meanwhile is written then. At the start
   the default keys are used until that.
 - **A file with nothing in it, or no file** is every default. The first key you set in Preferences creates it.
 - **A change the editor can't save** (the disk is full, the folder is locked) is kept for the session, and Preferences says

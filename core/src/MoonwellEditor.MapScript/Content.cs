@@ -20,8 +20,11 @@ internal sealed partial class Content
 
     public IReadOnlyList<string> Lines { get; init; } = [];
 
+    /// <summary>Its local variables of <c>main</c>.</summary>
+    public IReadOnlyList<string> Locals { get; init; } = [];
+
     /// <summary>Every line of it.</summary>
-    public IEnumerable<string> All => _sections.Values.SelectMany(lines => lines).Concat(Variables).Concat(Calls).Concat(Lines);
+    public IEnumerable<string> All => _sections.Values.SelectMany(lines => lines).Concat(Variables).Concat(Calls).Concat(Lines).Concat(Locals);
 
     /// <summary>The lines that declare something: its variables, and its functions' first lines.</summary>
     public IEnumerable<string> Declarations => Variables.Concat(_sections.Values.SelectMany(lines => lines).Where(Script.IsFunction));
@@ -56,7 +59,8 @@ internal sealed partial class Content
 
         return Difference(nameof(Variables), Variables, other.Variables)
             ?? Difference(nameof(Calls), Calls, other.Calls)
-            ?? Difference(nameof(Lines), Lines, other.Lines);
+            ?? Difference(nameof(Lines), Lines, other.Lines)
+            ?? Difference(nameof(Locals), Locals, other.Locals);
     }
 
     /// <summary>

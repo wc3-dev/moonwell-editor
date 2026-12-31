@@ -33,6 +33,43 @@ public sealed class MapStringsTests
     }
 
     [Fact]
+    public void An_entry_added_is_undone_done_again_and_saved()
+    {
+        using var files = TempMap.Of("we-3.0");
+        var bytes = File.ReadAllBytes(files.File("war3map.wts"));
+        var map = TextMap.Open(files);
+
+        string? name = null;
+        map.Do(map.Strings, edit => name = map.Strings.Add(edit, "One\r\nTwo"));
+
+        Assert.StartsWith("TRIGSTR_", name, StringComparison.Ordinal);
+        Assert.Equal("One\nTwo", map.Strings.Shown(name!));
+        Assert.True(map.Undo());
+        Assert.Equal((name, false), (map.Strings.Shown(name!), map.Dirty()));
+        Assert.Equal(bytes, map.Strings.Bytes());
+
+        Assert.True(map.Redo());
+        map.Save();
+        Assert.Equal("One\nTwo", TextMap.Open(files).Strings.Shown(name!));
+    }
+
+    [Fact]
+    public void A_map_without_the_file_gets_one_with_its_first_entry_and_none_when_that_is_undone()
+    {
+        using var files = TempMap.Of("we-3.0");
+        File.Delete(files.File("war3map.wts"));
+        var map = TextMap.Open(files);
+
+        map.Do(map.Strings, edit => Assert.Equal("TRIGSTR_000", map.Strings.Add(edit, "One")));
+        Assert.True(map.Undo());
+
+        Assert.Null(map.Strings.Bytes());
+        Assert.False(map.Dirty());
+        Assert.True(map.Redo());
+        Assert.Equal(["war3map.wts"], map.Save().Written);
+    }
+
+    [Fact]
     public void Undoing_gives_the_entry_back_as_it_was_read()
     {
         // An entry whose last line ends in \n alone, in a file of \r\n.

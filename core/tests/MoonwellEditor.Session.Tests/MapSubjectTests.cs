@@ -17,9 +17,9 @@ public sealed class MapSubjectTests
 
         Assert.Equal(("map", false), (info.Name, info.Archive));
         Assert.Equal(files.Folder, Path.TrimEndingDirectorySeparator(info.Path));
-        Assert.False(string.IsNullOrEmpty(info.Title));
+        Assert.False(string.IsNullOrEmpty(subject.Need().State().Title));
         Assert.True(info.Expansion);
-        Assert.Equal("Default", info.Options?.DataSet);
+        Assert.Equal("Default", subject.Need().State().Options?.DataSet);
         Assert.Empty(info.Problems);
         Assert.Equal("old", subject.Need().Text("a").Text);
         Assert.Equal(["opened", "changed"], told);
@@ -168,27 +168,24 @@ public sealed class MapSubjectTests
         Assert.Equal(before, Ask(runner, "map.current"));
     }
 
-    // What the page is told of a map comes from its info file, which another program can hold by then.
+    // What the page is told of a map comes from its info file.
     [Fact]
-    public void A_map_that_cannot_be_told_of_is_not_opened()
+    public void A_map_whose_info_another_program_holds_is_not_opened()
     {
         using var files = TextMap.Folder("a");
         using var other = TextMap.Folder("a");
         File.Copy(Fixtures.PathOf("map-info/war3map.w3i"), other.File("war3map.w3i"));
-        FileStream? held = null;
-        var subject = new MapSubject(map =>
-        {
-            held = map.Store.Path == other.Folder ? new FileStream(other.File("war3map.w3i"), FileMode.Open, FileAccess.Read, FileShare.None) : null;
-            return [new TextPart(map, "a"), map.Strings];
-        });
+        var (subject, _) = Subject();
         subject.Open(files.Map, false);
         subject.Need().Text("a").Set("new");
         var told = 0;
         subject.Opened += () => told++;
         subject.Changed += _ => told++;
 
-        Assert.Equal(MapError.MapFile, TextMap.Refused(() => subject.Open(other.Map, true)));
-        held!.Dispose();
+        using (new FileStream(other.File("war3map.w3i"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Equal(MapError.MapFile, TextMap.Refused(() => subject.Open(other.Map, true)));
+        }
 
         Assert.Equal(0, told);
         Assert.Equal("new", subject.Need().Text("a").Text);

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/sv
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connect, filesChanged, type MapState, on, part } from "../bridge/index.ts";
-import type { Notice, OpenMap, Place, Shell, Subject } from "../controls/index.ts";
+import type { Notice, OpenMap, PageSubject, Place, Shell } from "../controls/index.ts";
 import { showPage } from "../controls/testing.ts";
 import { settings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
@@ -16,7 +16,7 @@ const note = "war3mapImported\\Notes\\note.txt";
 const hello = "Sound\\Hello.mp3";
 
 let imports: ImportsCore;
-let subject: Subject;
+let subject: PageSubject;
 let map = $state.raw<OpenMap | null>(null);
 let opening = $state(false);
 let said: [string, Notice | undefined][];

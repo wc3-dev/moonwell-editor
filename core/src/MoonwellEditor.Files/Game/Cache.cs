@@ -16,7 +16,7 @@ internal static class Cache
 {
     // Raised whenever what is cached changes (these records, or what Moonwell's reader makes), so an older cache is
     // built again.
-    private const int Format = 3;
+    private const int Format = 4;
 
     // How many files stay of an install, those used last: of 8 MB each, and every build of the code leaves another.
     private const int Kept = 8;
@@ -60,7 +60,7 @@ internal static class Cache
             return null;
         }
 
-        if (file?.Kinds == null || file.Choices == null || file.Format != Format || file.Code != CodeVersion
+        if (file?.Kinds == null || file.Choices == null || file.Settings == null || file.Format != Format || file.Code != CodeVersion
             || file.Stamp != stamp
             || !string.Equals(file.Folder, Normalized(folder), StringComparison.OrdinalIgnoreCase))
         {
@@ -79,7 +79,7 @@ internal static class Cache
         }
 
         Try(() => File.SetLastAccessTimeUtc(path, DateTime.UtcNow));
-        return new GameData(folder, file.GameVersion, kinds, file.Choices);
+        return new GameData(folder, file.GameVersion, kinds, file.Choices, file.Settings);
     }
 
     /// <summary>
@@ -97,7 +97,7 @@ internal static class Cache
         }
 
         var file = new CacheFile(
-            Format, CodeVersion, Normalized(data.Source), stamp, data.GameVersion, data.Choices, kinds);
+            Format, CodeVersion, Normalized(data.Source), stamp, data.GameVersion, data.Choices, data.Settings, kinds);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -153,6 +153,7 @@ internal static class Cache
         string Stamp,
         string? GameVersion,
         IReadOnlyDictionary<string, ChoiceList> Choices,
+        SettingData Settings,
         IReadOnlyDictionary<string, CachedKind> Kinds);
 
     /// <summary>One kind of the cache file, by its <see cref="Kinds.Key"/>.</summary>

@@ -1,4 +1,4 @@
-/** The plan for another tileset, as its dialog puts it together: each step gives another plan. */
+/** The plan for another tileset, as its setting puts it together: each step gives another plan. */
 import { type TilesetPlan, type TilesetView, toolRules } from "../../bridge/index.ts";
 import { type Option, onlyIn, t } from "../../controls/index.ts";
 

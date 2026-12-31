@@ -25,3 +25,5 @@ HeroFactorXP=80,70,60,50,0
 HeroExpRange=1200
 BuildingKillsGiveExp=0
 SummonedKillFactor=0.5
+DefenseArmor=0.06
+DamageBonusNormal=1.00,1.50,1.00,0.70,1.00,1.00,0.05,1.00

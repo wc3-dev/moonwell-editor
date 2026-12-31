@@ -13,6 +13,7 @@
     <ProjectReference Include="..\MoonwellEditor.Sounds\MoonwellEditor.Sounds.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Terrain\MoonwellEditor.Terrain.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Triggers\MoonwellEditor.Triggers.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.MapSettings\MoonwellEditor.MapSettings.csproj" />
     <ProjectReference Include="..\MoonwellEditor.MapTriggers\MoonwellEditor.MapTriggers.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Terminal\MoonwellEditor.Terminal.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Play\MoonwellEditor.Play.csproj" />

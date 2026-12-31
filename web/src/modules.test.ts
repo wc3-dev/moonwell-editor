@@ -30,6 +30,7 @@ const modules: Record<string, string[]> = {
   triggers: ["controls", "bridge", "settings", "lists", "functions", "scripts"],
   terrain: ["controls", "bridge", "settings", "lists", "values", "mapView"],
   ai: ["controls", "bridge", "settings", "lists", "values", "functions", "scripts"],
+  mapSettings: ["controls", "bridge", "settings", "lists", "values", "fields"],
   console: ["controls", "bridge", "settings"],
   shell: ["controls", "bridge", "settings"],
 };
@@ -50,6 +51,7 @@ const messages: Record<string, { own?: string[]; reads?: Record<string, string[]
   sounds: { own: ["sounds"], reads: { imports: ["list"] } },
   terrain: { own: ["terrain", "light"] },
   ai: { own: ["ai"], reads: { imports: ["uses"] } },
+  mapSettings: { own: ["mapSettings"] },
   console: { own: ["terminal", "play"] },
   shell: { own: ["map", "newMap", "window", "gameData", "settings"] },
 };

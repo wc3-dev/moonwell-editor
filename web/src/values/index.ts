@@ -1,3 +1,4 @@
+export { default as ColorBox } from "./ColorBox.svelte";
 export { default as ColorValue } from "./ColorValue.svelte";
 export { doubleClick } from "./doubleClick.ts";
 export { Folding } from "./folding.svelte.ts";

@@ -14,7 +14,7 @@ import {
 import { answered, FakeCore, mapAt } from "../bridge/testing.ts";
 import type { Shell } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
-import { FieldPanel, type FieldsHost } from "./panel.svelte.ts";
+import { FieldPanel, type FieldsHost, type HasFields } from "./panel.svelte.ts";
 
 /** A file of the map's for a test, which gives only what it cares about. */
 export const importOf = (name: string, more: Partial<ImportedFile> = {}): ImportedFile => ({
@@ -70,6 +70,11 @@ export function unitOf(fields: FieldView[], given: Partial<ObjectView> = {}): Ob
   };
 }
 
+/** The map's gameplay constants with these fields. */
+export function constantsOf(fields: FieldView[]): HasFields {
+  return { kind: "constants", id: "", name: "Gameplay Constants", readOnly: null, fields };
+}
+
 /** A list of values, from each value's label. */
 export function choicesOf(
   labels: Record<string, string>,
@@ -98,10 +103,10 @@ export class FakePage implements FieldsHost {
   readonly opened: string[] = [];
   /** What the status bar said. */
   readonly said: { text: string; warn: boolean }[] = [];
-  readonly #shown = new SvelteMap<"object", ObjectView>();
+  readonly #shown = new SvelteMap<"object", HasFields>();
 
   constructor(
-    object: ObjectView,
+    object: HasFields,
     {
       choices = {},
       objects = {},
@@ -129,7 +134,7 @@ export class FakePage implements FieldsHost {
       map: {
         id: 1,
         info: mapAt("A"),
-        state: { dirty: false, canUndo: false, canRedo: false, parts },
+        state: { dirty: false, canUndo: false, canRedo: false, title: null, options: null, parts },
       },
       opening: false,
       problems: [],
@@ -141,6 +146,7 @@ export class FakePage implements FieldsHost {
       hasKey: () => false,
       visit: () => {},
       show: () => {},
+      showSettings: () => {},
       shows: () => true,
       unfold: () => {},
       showObject: null,
@@ -162,10 +168,10 @@ export class FakePage implements FieldsHost {
     this.panel = new FieldPanel(shell, lists as unknown as ObjectLists, this);
   }
 
-  get object(): ObjectView | null {
+  get object(): HasFields | null {
     return this.#shown.get("object") ?? null;
   }
-  set object(object: ObjectView) {
+  set object(object: HasFields) {
     this.#shown.set("object", object);
   }
 
@@ -186,7 +192,7 @@ export class FakePage implements FieldsHost {
     return null;
   };
 
-  setOf({ id }: Pick<ObjectView, "id">, values: NewValue[]): Promise<string | null> {
+  setOf({ id }: Pick<HasFields, "id">, values: NewValue[]): Promise<string | null> {
     this.sent.push(values);
     this.edited.push(id);
     return this.reply(values);

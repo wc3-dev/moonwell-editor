@@ -1,5 +1,6 @@
 using Moonwell.MapFiles;
 using MoonwellEditor.Files;
+using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Info;
 using War3Net.Build.Providers;
@@ -39,13 +40,8 @@ internal sealed class CameraBoundsPart : PlacedPart
             ];
         }
 
-        return new Content { Lines = [LineOf(files, "SetCameraBounds", corners)] };
+        return new Content { Lines = [MainLines.Call(files, "SetCameraBounds", corners)] };
     }
-
-    /// <summary>A line of <c>main</c> or <c>config</c> that calls a native, in the map's language.</summary>
-    public static string LineOf(PlacedFiles files, string native, params string[] args) => files.Lua
-        ? $"{native}({string.Join(", ", args)})"
-        : $"    call {native}( {string.Join(", ", args)} )";
 }
 
 /// <summary>
@@ -63,7 +59,7 @@ internal sealed class StartLocationsPart : PlacedPart
     {
         Lines =
         [
-            .. files.Info.Players.Select((player, place) => CameraBoundsPart.LineOf(
+            .. files.Info.Players.Select((player, place) => MainLines.Call(
                 files,
                 "DefineStartLocation",
                 JassLiteral.Int(place),
@@ -91,19 +87,31 @@ internal sealed class SurroundingsPart : PlacedPart
         var info = files.Info;
         var light = info.LightEnvironment == 0 ? info.Tileset : info.LightEnvironment;
         var own = files.Lights;
+
+        // World Editor has the paths of one light with other slashes than those of the rest.
+        string Model(string path) => light == Tileset.Misc ? path.Replace('\\', '/') : path;
         string Line(string native, params string[] texts) =>
-            CameraBoundsPart.LineOf(files, native, [.. texts.Select(JassLiteral.String)]);
+            MainLines.Call(files, native, [.. texts.Select(JassLiteral.String)]);
         return new Content
         {
             Lines =
             [
                 Line(
                     "SetDayNightModels",
-                    own is { TerrainCustomLightOn: true } ? own.TerrainModelPath : LightEnvironmentProvider.GetTerrainLightEnvironmentModel(light),
-                    own is { UnitCustomLightOn: true } ? own.UnitModelPath : LightEnvironmentProvider.GetUnitLightEnvironmentModel(light)),
+                    own is { TerrainCustomLightOn: true } ? own.TerrainModelPath : Model(LightEnvironmentProvider.GetTerrainLightEnvironmentModel(light)),
+                    own is { UnitCustomLightOn: true } ? own.UnitModelPath : Model(LightEnvironmentProvider.GetUnitLightEnvironmentModel(light))),
                 Line("SetAmbientDaySound", SoundEnvironmentProvider.GetAmbientDaySound(info.Tileset)),
                 Line("SetAmbientNightSound", SoundEnvironmentProvider.GetAmbientNightSound(info.Tileset)),
             ],
         };
     }
+}
+
+/// <summary>Writes the lines of <c>main</c> and <c>config</c>.</summary>
+internal static class MainLines
+{
+    /// <summary>A line that calls a native or a function, in the map's language.</summary>
+    public static string Call(PlacedFiles files, string native, params string[] args) => files.Lua
+        ? $"{native}({string.Join(", ", args)})"
+        : $"    call {native}( {string.Join(", ", args)} )";
 }

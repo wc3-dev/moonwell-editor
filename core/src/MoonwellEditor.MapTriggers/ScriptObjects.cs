@@ -33,6 +33,7 @@ internal sealed class ScriptObjects(ObjectsPart objects, GameSounds sounds, MapS
         id => objects.Find(ObjectKind.Destructable, id) != null)
     {
         BaseOf = BaseOf,
+        IsAbility = id => objects.Find(ObjectKind.Ability, id) != null,
         // Without the tables every sound would lose the game's values.
         SoundLabel = name => sounds.HasLabels ? sounds.Label(name) : throw new InvalidDataException(Texts.Get("script.noSoundTables")),
         SoundLength = path => sounds.FileOf(path, files).Milliseconds,

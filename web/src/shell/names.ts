@@ -1,9 +1,8 @@
-import type { MapInfo } from "../bridge/index.ts";
-import { t } from "../controls/index.ts";
+import { type OpenMap, t } from "../controls/index.ts";
 
 /** A map's name without the game's colour codes (`|cffffcc00 … |r`), or its folder's or file's when it has none. */
-export function titleOf({ title, name }: MapInfo): string {
-  return (title ?? "").replace(/\|c[0-9a-f]{8}|\|r/gi, "").trim() || name;
+export function titleOf({ info, state }: Pick<OpenMap, "info" | "state">): string {
+  return (state.title ?? "").replace(/\|c[0-9a-f]{8}|\|r/gi, "").trim() || info.name;
 }
 
 /** A map's folder or archive by its path: its name, and the folder it is in. */
