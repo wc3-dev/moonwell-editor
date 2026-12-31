@@ -92,15 +92,18 @@ describe("the map's settings", () => {
     await screen.findByText("Read only: The map has no info.");
   });
 
-  it("opens on each section from the Map menu, in the order of its own menu", async () => {
-    const { subject, run } = showSettings();
-    const commands = subject.everywhere ?? [];
+  it("opens where it was left from the File menu, and on each section by a command in none", async () => {
+    const { settings, subject, run } = showSettings();
+    const [whole, ...commands] = subject.everywhere ?? [];
+    expect([whole?.id, whole?.menu, whole?.keys]).toEqual(["mapSettings", "file.4", ["Ctrl+."]]);
     expect(commands.map(({ id }) => id)).toEqual(
       sections.map((section) => sectionLooks[section].command),
     );
-    expect(commands.map(({ menu }) => menu)).toEqual(
-      groups.flatMap(({ sections }, at) => sections.map(() => `map.${at + 1}`)),
-    );
+    expect(commands.filter(({ menu }) => menu !== undefined)).toEqual([]);
+    run("mapWater");
+    settings.shell.showSettings(null);
+    run("mapSettings");
+    expect([settings.shows, subject.settings?.shown]).toEqual([true, "water"]);
     for (const section of sections) {
       run(sectionLooks[section].command);
       const { name } = sectionLooks[section];
@@ -121,16 +124,16 @@ describe("the map's settings", () => {
     await stage("Game Interface");
   });
 
-  it("sends what is typed as it closes, and is closed then", async () => {
-    const { settings, subject } = showSettings();
-    expect(subject.inDialog?.open).toBe(true);
-    await fireEvent.input(await screen.findByRole("textbox", { name: "Name" }), {
-      target: { value: "Yours" },
-    });
-    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(settings.asked("set")).toHaveLength(1));
-    expect(subject.inDialog?.open).toBe(false);
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  it("has what the terrain page shows of the ground, and tells it when the window closes", async () => {
+    const { closed, unmount } = showSettings();
+    await show("Size");
+    within(await stage("Size")).getByText("The size");
+    expect(screen.queryByRole("button", { name: "Reset All" })).toBeNull();
+    await show("Tileset");
+    within(await stage("Tileset")).getByText("The tileset");
+    expect(closed).not.toHaveBeenCalled();
+    unmount();
+    expect(closed).toHaveBeenCalledOnce();
   });
 });
 

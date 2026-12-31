@@ -9,18 +9,18 @@ import type { TableKind } from "./tables.svelte.ts";
 import type { TerrainDialog, TerrainEditor } from "./terrain.svelte.ts";
 import type { ToolGroup } from "./tools.svelte.ts";
 
-/** What changes the whole map: the last groups of the Map menu, after the map's settings, on every page. The dialogs are over the map, on the page of that id. */
+/** What is done to the whole map: the Tools menu, on every page. The dialogs are over the map, on the page of that id. */
 export function mapCommands(editor: TerrainEditor, shell: Shell, pageId: string): Command[] {
   const ready = () => shell.map !== null;
   const showMap = async () => {
     shell.show(pageId);
     await tick();
   };
+  // In no menu (mdlsvensson, 2026-12-31): the contents of the page have them.
   const lists = (id: string, name: string, kind: TableKind): Command => ({
     id,
     name,
     keys: [],
-    menu: "map.6",
     ready,
     run: async () => {
       await showMap();
@@ -31,7 +31,7 @@ export function mapCommands(editor: TerrainEditor, shell: Shell, pageId: string)
     id,
     name,
     keys: [],
-    menu: "map.5",
+    menu: "tools.1",
     ready,
     run: async () => {
       await showMap();
@@ -39,8 +39,6 @@ export function mapCommands(editor: TerrainEditor, shell: Shell, pageId: string)
     },
   });
   return [
-    opens("mapBounds", t("terrain.menu.bounds"), "bounds"),
-    opens("mapTileset", t("terrain.menu.tileset"), "tileset"),
     opens("findReplace", t("terrain.menu.findReplace"), "findReplace"),
     opens("mapHeights", t("terrain.menu.heights"), "heights"),
     lists("itemTables", t("terrain.tables.items"), "itemTable"),
@@ -49,7 +47,7 @@ export function mapCommands(editor: TerrainEditor, shell: Shell, pageId: string)
       id: "makeMinimap",
       name: t("terrain.menu.minimap"),
       keys: [],
-      menu: "map.7",
+      menu: "tools.2",
       ready,
       run: async () => {
         await showMap();

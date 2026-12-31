@@ -233,6 +233,7 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `lightLayer`       | Show or hide the lighting                                                        | none                     |
 | `fogLayer`         | Show or hide the fog                                                             | none                     |
 | `boundsLayer`      | Show or hide the playable area and camera bounds                                 | none                     |
+| `mapSettings`      | Map Settings                                                                     | `Ctrl+.`                 |
 | `mapDescription`   | The map's name, players, description and author                                  | none                     |
 | `mapOptions`       | The map's options                                                                | none                     |
 | `mapWater`         | The map's water                                                                  | none                     |

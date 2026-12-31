@@ -5,13 +5,14 @@
  */
 import { part, type TilesetPlan, toolRules } from "../../bridge/index.ts";
 import { onlyIn, Rows, Section, Select, SelectRow, TextButton, t } from "../../controls/index.ts";
+import { Asking } from "../dialogs/asking.svelte.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
-import { Asking } from "./asking.svelte.ts";
-import EditDialog from "./EditDialog.svelte";
+import GroundSection from "./GroundSection.svelte";
+import type { GroundEdits } from "./groundEdits.svelte.ts";
 import TypesList from "./TypesList.svelte";
 import { planOf, replaced, replacementsIn, type TypeList, typesOf } from "./tilesetPlan.ts";
 
-let { editor, onclose }: { editor: TerrainEditor; onclose: () => void } = $props();
+let { edits, editor }: { edits: GroundEdits; editor: TerrainEditor } = $props();
 
 const messages = part("terrain");
 
@@ -19,14 +20,13 @@ const { drawn, mode, offers } = $derived(editor);
 // svelte-ignore state_referenced_locally
 const asking = new Asking(drawn);
 
-/** What was changed; null while nothing is. */
-let edit = $state.raw<TilesetPlan | null>(null);
 const view = $derived(offers.tileset.get({ mode }));
-const plan = $derived(edit ?? (view && planOf(view)));
+const now = $derived(view && planOf(view));
+/** What was changed; null while nothing is. */
+const edit = $derived(edits.tileset.of(now));
+const plan = $derived(edit ?? now);
 
-const change = (next: TilesetPlan) => {
-  edit = next;
-};
+const change = (next: TilesetPlan) => edits.tileset.set(next, now);
 
 const lists: { list: TypeList; most: number }[] = [
   { list: "tiles", most: toolRules.mostTiles },
@@ -54,23 +54,25 @@ const gone = $derived.by(() => {
 /** Lists the tiles and cliff types of the tileset picked, and turns the map's into them. */
 async function convert(tileset: string): Promise<void> {
   await asking.send(async () => {
-    edit = await messages.convertedTileset({ tileset });
+    change(await messages.convertedTileset({ tileset }));
   });
 }
 
 async function apply(): Promise<void> {
   const plan = edit;
-  if (!plan || (await asking.send(() => messages.setTileset(plan)))) onclose();
+  if (!plan || !(await asking.send(() => messages.setTileset(plan)))) return;
+  await offers.tileset.caughtUp({ mode });
+  edits.tileset.drop();
 }
 </script>
 
-<EditDialog
-  title={t("terrain.tileset.title")}
+<GroundSection
+  {editor}
   {asking}
   problem={offers.tileset.problem({ mode })}
-  action={{ name: t("terrain.apply"), ready: plan !== null, run: apply }}
-  large
-  {onclose}
+  waits={edit !== null}
+  onapply={apply}
+  ondiscard={() => edits.tileset.drop()}
 >
   {#if view && plan}
     <div class="flex flex-col gap-3">
@@ -108,4 +110,4 @@ async function apply(): Promise<void> {
       {/if}
     </div>
   {/if}
-</EditDialog>
+</GroundSection>

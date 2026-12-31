@@ -11,6 +11,7 @@ import type {
   Page,
   PageSubject,
   Place,
+  SettingsTab,
   Shell,
   Subject,
 } from "../controls/index.ts";
@@ -25,14 +26,15 @@ import { keysOf } from "./hotkeys.ts";
 import { keysOfPress, shownKey } from "./keys.ts";
 import { mapFacts } from "./mapFacts.ts";
 import { placeOf } from "./names.ts";
+import { type PreferencePart, Preferences } from "./preferences.svelte.ts";
 import { isSamePath, Recent } from "./recent.svelte.ts";
 import { Session } from "./session.svelte.ts";
 
-/** The commands of the shell that count in the dialog of a subject too: the map changes there as on a page. */
-const inDialogs: ReadonlySet<string> = new Set(["undo", "redo", "save"]);
+/** The commands of the shell that count beside a subject's settings too: the map changes there as on a page. */
+const besideSettings: ReadonlySet<string> = new Set(["undo", "redo", "save"]);
 
 /** The shell's own dialogs. */
-export type Shown = "settings" | "hotkeys" | "about" | "alpha" | "palette" | "newMap";
+export type Shown = "settings" | "about" | "alpha" | "palette" | "newMap";
 
 /**
  * Everything around the subjects' pages: the window, the open map, the game's data, the commands and their keys, and the
@@ -51,6 +53,14 @@ export class EditorShell implements Shell {
   readonly areas = new Areas(() => this.page?.id ?? "");
   /** The subject whose page shows. */
   current = $state.raw<PageSubject | undefined>();
+  /** What the window of the settings has: the preferences, and what the subjects have settings of. */
+  readonly settingsTabs: readonly SettingsTab[];
+  readonly preferences = new Preferences(this);
+  /** The tab that the user asked for. Without a map there is only that of the preferences. */
+  #tab = $state.raw<SettingsTab>(this.preferences);
+  readonly settingsTab: SettingsTab = $derived.by(() =>
+    this.#tab.ready?.() === false ? this.preferences : this.#tab,
+  );
   /** The dialog that is open; the notice the editor opens with, until the settings turn it off. */
   dialog = $state.raw<Shown | null>(settings.alphaNotice ? "alpha" : null);
   notice = $state.raw<({ text: string } & Notice) | null>(null);
@@ -81,6 +91,10 @@ export class EditorShell implements Shell {
     );
     this.frame = new Frame(this.session.mayClose);
     this.subjects = subjects(this);
+    this.settingsTabs = [
+      this.preferences,
+      ...this.subjects.flatMap(({ settings }) => settings ?? []),
+    ];
     this.current = this.pages[0];
     this.console = console?.(this) ?? null;
     this.#ofPages = new Set(
@@ -298,6 +312,23 @@ export class EditorShell implements Shell {
     void visit.place.show();
   };
 
+  readonly showSettings = (id: string | null): void => {
+    // What is typed is for the tab that shows still.
+    sendTyped();
+    if (id === null) {
+      if (this.dialog === "settings") this.dialog = null;
+      return;
+    }
+    this.#tab = this.settingsTabs.find((tab) => tab.id === id) ?? this.preferences;
+    this.dialog = "settings";
+  };
+
+  /** Opens the settings on a part of the preferences. Without one it is the first, or the one that showed while they are open. */
+  showPreferences(part?: PreferencePart): void {
+    if (part || this.dialog !== "settings") this.preferences.show(part ?? "general");
+    this.showSettings(this.preferences.id);
+  }
+
   /** A command that counts on every page, by its id. */
   command(id: string): Command {
     const found = this.commands.find((command) => command.id === id);
@@ -316,11 +347,27 @@ export class EditorShell implements Shell {
     return nameWithKey(this, this.command(id).name, id);
   }
 
-  /** The commands that count on the page that shows, or in the dialog of a subject over it: those of its subject, then the shell's. */
+  /** Whether a command goes to somewhere in the settings. */
+  #isToSettings(command: Command): boolean {
+    const { id } = command;
+    if (id === "settings" || id === "showHotkeys") return true;
+    return this.subjects.some(
+      ({ everywhere, settings }) => settings && everywhere?.includes(command),
+    );
+  }
+
+  /** The commands that count in the window of the settings: what goes round in it, and what is for the subject whose tab shows. */
+  get #inSettings(): Command[] {
+    const subject = this.subjects.find(({ settings }) => settings === this.settingsTab);
+    const counts = (command: Command) =>
+      this.#isToSettings(command) || (subject !== undefined && besideSettings.has(command.id));
+    return [...(subject?.commands ?? []), ...this.commands.filter(counts)];
+  }
+
+  /** The commands that count on the page that shows, or in the settings over it: those of its subject, then the shell's. */
   get #here(): Command[] {
+    if (this.dialog === "settings") return this.#inSettings;
     const { page } = this;
-    const over = this.subjects.find(({ inDialog }) => inDialog?.open);
-    if (over) return [...over.commands, ...this.commands.filter(({ id }) => inDialogs.has(id))];
     const counts = ({ id }: Command) => {
       const area = folds[id];
       return area === undefined || page?.[area] !== undefined;
@@ -397,7 +444,7 @@ export class EditorShell implements Shell {
       group(t("hotkeys.severalPages"), (on) => on.length > 1),
       ...this.subjects.map((subject) =>
         group(
-          subject.page?.name ?? subject.inDialog?.name ?? "",
+          subject.page?.name ?? subject.settings?.name ?? "",
           (on) => on.length === 1 && on[0] === subject,
         ),
       ),

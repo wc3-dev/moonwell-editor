@@ -1,12 +1,14 @@
-/** What the map's settings are in: the sections of their dialog, each of which shows by itself. */
+/** What the map's settings are in: the sections of their tab, each of which shows by itself. */
 import type { SettingSheet, TechnologyKind } from "../bridge/index.ts";
 import { type Icon, icons, kindIcons, mapIcons, type SideGroup, t } from "../controls/index.ts";
 
 /** Those that are tables of their own: the others are single settings, as an object's fields. */
 type PlayerTable = "players" | "forces" | "priorities";
-export type Section = SettingSheet | PlayerTable | TechnologyKind;
+/** Those of the ground, which the terrain page has. */
+export type GroundSection = "size" | "tileset";
+export type Section = SettingSheet | PlayerTable | TechnologyKind | GroundSection;
 
-/** How a section shows, and the command that opens the dialog on it: its id, and its name in the Map menu. */
+/** How a section shows, and the command that opens the settings on it: its id and its name. */
 type Look = { name: string; icon: Icon; command: string; opens: string };
 
 export const sectionLooks: Record<Section, Look> = {
@@ -21,6 +23,18 @@ export const sectionLooks: Record<Section, Look> = {
     icon: icons.sliders,
     command: "mapOptions",
     opens: t("mapSettings.open.options"),
+  },
+  size: {
+    name: t("mapSettings.size"),
+    icon: icons.scale,
+    command: "mapBounds",
+    opens: t("mapSettings.open.size"),
+  },
+  tileset: {
+    name: t("mapSettings.tileset"),
+    icon: icons.paint,
+    command: "mapTileset",
+    opens: t("mapSettings.open.tileset"),
   },
   water: {
     name: t("mapSettings.water"),
@@ -100,14 +114,23 @@ export const sectionLooks: Record<Section, Look> = {
 export const groups: readonly { name: string; sections: readonly Section[] }[] = [
   {
     name: t("mapSettings.group.map"),
-    sections: ["description", "options", "water", "loadingScreen", "preferences", "postProcessing"],
+    sections: [
+      "description",
+      "options",
+      "size",
+      "tileset",
+      "water",
+      "loadingScreen",
+      "preferences",
+      "postProcessing",
+    ],
   },
   { name: t("mapSettings.group.players"), sections: ["players", "forces", "priorities"] },
   { name: t("mapSettings.group.technology"), sections: ["techtree", "abilities", "upgrades"] },
   { name: t("mapSettings.group.game"), sections: ["constants", "interface"] },
 ];
 
-/** The same for the menu of the dialog. */
+/** The same for the menu of the tab. */
 export const menu: readonly SideGroup<Section>[] = groups.map(({ name, sections }) => ({
   name,
   entries: sections.map((id) => ({ id, name: sectionLooks[id].name, icon: sectionLooks[id].icon })),
@@ -117,10 +140,17 @@ export const sections: readonly Section[] = groups.flatMap(({ sections }) => sec
 
 const tables: readonly Section[] = ["players", "forces", "priorities"];
 const technologies: readonly Section[] = ["techtree", "abilities", "upgrades"];
+const grounds: readonly Section[] = ["size", "tileset"];
 
-/** The group of settings that a section is; null for a table. */
+/** The group of settings that a section is; null for any other. */
 export const sheetOf = (section: Section): SettingSheet | null =>
-  tables.includes(section) || technologies.includes(section) ? null : (section as SettingSheet);
+  [tables, technologies, grounds].some((some) => some.includes(section))
+    ? null
+    : (section as SettingSheet);
+
+/** What of the ground a section is; null for any other. */
+export const groundOf = (section: Section): GroundSection | null =>
+  grounds.includes(section) ? (section as GroundSection) : null;
 
 /** What of the technology a section is; null for any other. */
 export const technologyOf = (section: Section): TechnologyKind | null =>

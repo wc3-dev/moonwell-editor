@@ -1,7 +1,7 @@
 <script module lang="ts">
-import type { Icon } from "./subject.ts";
+import type { Icon, SettingsTab } from "./subject.ts";
 
-/** Something that a dialog with a side menu shows. */
+/** A part of the settings, in the menu of their window. */
 export type SideEntry<Id extends string = string> = { id: Id; name: string; icon: Icon };
 /** Some of them, under a heading or without one. */
 export type SideGroup<Id extends string = string> = {
@@ -10,43 +10,34 @@ export type SideGroup<Id extends string = string> = {
 };
 </script>
 
-<script lang="ts" generics="Id extends string">
+<script lang="ts">
 /**
- * A dialog of several parts, with a menu of them at its left (mdlsvensson, 2026-12-31): the map's settings and the preferences. It
- * is as large whichever shows. The arrow keys go through the menu.
+ * The window of the settings: a tab for the preferences and one for those of the map (mdlsvensson, 2026-12-31), each with a menu of
+ * its parts at the left. It is as large whichever shows. The arrow keys go through the tabs and through the menu.
  */
-import type { Snippet } from "svelte";
+import { Tabs } from "bits-ui";
+import { onDestroy, untrack } from "svelte";
 import Dialog from "./Dialog.svelte";
 import { goByKey } from "./listKeys.ts";
+import { passOn } from "./passOn.ts";
+import { t } from "./text.ts";
 
 type Props = {
-  title: string;
-  groups: readonly SideGroup<Id>[];
+  tabs: readonly SettingsTab[];
   /** The one that shows. */
-  shown: Id;
-  onshow: (id: Id) => void;
+  tab: SettingsTab;
+  /** Shows another one, by its id. */
+  ontab: (id: string) => void;
   oncancel: () => void;
-  /** Whether what it shows fills it and scrolls by itself. */
-  fills?: boolean;
-  /** Whether the editor's commands run while it is open (`Subject.inDialog`). */
-  commands?: boolean;
-  children: Snippet;
 };
 
-let {
-  title,
-  groups,
-  shown,
-  onshow,
-  oncancel,
-  fills = false,
-  commands = false,
-  children,
-}: Props = $props();
+let { tabs, tab, ontab, oncancel }: Props = $props();
 
 let menu: HTMLDivElement | undefined = $state();
 let pane: HTMLDivElement | undefined = $state();
 
+const { groups, shown, fills = false } = $derived(tab);
+const { component: Shown, props: own } = $derived(tab.view);
 const entries = $derived(groups.flatMap(({ entries }) => entries));
 
 // Each starts at its top.
@@ -55,9 +46,14 @@ $effect(() => {
   if (pane && !fills) pane.scrollTop = 0;
 });
 
-function pick(id: Id): void {
+const all = untrack(() => tabs);
+onDestroy(() => {
+  for (const each of all) each.closed?.();
+});
+
+function pick(id: string): void {
   menu?.focus({ preventScroll: true });
-  onshow(id);
+  tab.show(id);
 }
 
 function onkeydown(event: KeyboardEvent): void {
@@ -66,16 +62,41 @@ function onkeydown(event: KeyboardEvent): void {
   const entry = to === null ? undefined : entries[to];
   if (!entry) return;
   event.preventDefault();
-  onshow(entry.id);
+  tab.show(entry.id);
 }
 </script>
 
+{#snippet top()}
+  <Tabs.Root value={tab.id} onValueChange={ontab}>
+    <Tabs.List class="flex gap-0.5 bg-raised px-1" aria-label={t("settings.window")} onkeydowncapture={passOn}>
+      {#each tabs as { id, name, ready } (id)}
+        <Tabs.Trigger
+          value={id}
+          disabled={ready?.() === false}
+          class="cursor-default px-2.5 py-1 {id === tab.id
+            ? 'bg-panel text-normal'
+            : 'text-muted enabled:hover:text-normal disabled:opacity-45'}"
+        >
+          {name}
+        </Tabs.Trigger>
+      {/each}
+    </Tabs.List>
+  </Tabs.Root>
+{/snippet}
+
 <!-- What scrolls in it has the focus as it opens, so that the arrow keys and Page Down scroll it, else the menu. -->
-<Dialog {title} {oncancel} {commands} sided={fills ? "large" : "small"} first={() => (fills ? menu : pane)}>
+<Dialog
+  title={t("settings.window")}
+  {oncancel}
+  {top}
+  commands
+  sided
+  first={() => (fills ? menu : pane)}
+>
   <div
     class="min-h-0 overflow-auto border-r border-line py-1 outline-none"
     role="listbox"
-    aria-label={title}
+    aria-label={tab.name}
     tabindex="0"
     bind:this={menu}
     {onkeydown}
@@ -112,6 +133,6 @@ function onkeydown(event: KeyboardEvent): void {
     tabindex="-1"
     bind:this={pane}
   >
-    {@render children()}
+    {#key tab}<Shown {...own} />{/key}
   </div>
 </Dialog>

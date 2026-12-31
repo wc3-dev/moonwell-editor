@@ -276,7 +276,7 @@ describe("what is chosen", () => {
     chosen.mark = { kind: "region", number: 1 };
     tools.group = "place";
     tools.placing = { kind: "unit", typeId: "h000", owner: 0 };
-    editor.dialog = "tileset";
+    editor.dialog = "heights";
     openAnother();
     await vi.waitFor(() => expect(editor.drawn.ready).toBe(true));
     expect([chosen.numbers, chosen.area, chosen.mark]).toEqual([[], null, null]);

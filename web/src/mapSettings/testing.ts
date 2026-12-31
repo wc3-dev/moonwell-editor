@@ -1,6 +1,7 @@
 /** For the tests of the map's settings: a core with some of them, and a shell with the map open. */
 import { render } from "@testing-library/svelte";
 import { SvelteMap } from "svelte/reactivity";
+import { vi } from "vitest";
 import {
   connect,
   type Kind,
@@ -10,7 +11,7 @@ import {
   type TechnologyView,
 } from "../bridge/index.ts";
 import { answered, FakeCore, idOf, mapAt } from "../bridge/testing.ts";
-import type { OpenMap, Shell } from "../controls/index.ts";
+import { Heading, type OpenMap, SettingsWindow, type Shell, view } from "../controls/index.ts";
 import { fieldOf } from "../fields/testing.ts";
 import { ObjectLists } from "../lists/index.ts";
 import { entryOf } from "../lists/testing.ts";
@@ -114,6 +115,8 @@ export class FakeSettings {
   /** What the test answers in place of this, by the message. */
   readonly answers: Record<string, () => Answer> = {};
   readonly said: { text: string; warn: boolean }[] = [];
+  /** Whether the settings were asked to show, and not to close since. */
+  shows = false;
   readonly core: FakeCore;
   readonly shell: Shell;
   readonly #map = new SvelteMap<"open", OpenMap>();
@@ -139,6 +142,9 @@ export class FakeSettings {
       hasKey: () => false,
       visit: () => {},
       show: () => {},
+      showSettings: (tab) => {
+        this.shows = tab !== null;
+      },
       shows: () => true,
       unfold: () => {},
       showObject: null,
@@ -192,12 +198,22 @@ export class FakeSettings {
   }
 }
 
-/** Shows the dialog over some settings, once one of the subject's commands has opened it. */
+/** Shows the window of the settings with the map's own, once one of the subject's commands has opened it. */
 export function showSettings(settings = new FakeSettings(), opens = "mapDescription") {
-  const subject = mapSettings(settings.shell, new ObjectLists(settings.shell));
+  const closed = vi.fn();
+  // Those of the terrain page, which has tests of its own.
+  const ground = {
+    size: view(Heading, { text: "The size" }),
+    tileset: view(Heading, { text: "The tileset" }),
+    closed,
+  };
+  const subject = mapSettings(settings.shell, new ObjectLists(settings.shell), ground);
   const run = (id: string) =>
     [...subject.commands, ...(subject.everywhere ?? [])].find((each) => each.id === id)?.run();
-  if (subject.dialogs) render(subject.dialogs.component, subject.dialogs.props);
   run(opens);
-  return { settings, subject, run };
+  const tab = subject.settings;
+  if (!tab) throw new Error("It has no settings.");
+  const oncancel = vi.fn();
+  const { unmount } = render(SettingsWindow, { tabs: [tab], tab, ontab: vi.fn(), oncancel });
+  return { settings, subject, run, closed, oncancel, unmount };
 }

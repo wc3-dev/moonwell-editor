@@ -43,9 +43,11 @@ type Props = {
   focus?: boolean;
   /** What in it takes the focus as it opens, for one that knows better. */
   first?: () => HTMLElement | undefined;
-  /** For one with a menu at its left (`SideDialog`): it has two columns, which scroll by themselves, and always the same size. */
-  sided?: "small" | "large";
-  /** Whether the editor's commands run while it is open (`Subject.inDialog`). */
+  /** For one with a menu at its left (`SettingsWindow`): it has two columns, which scroll by themselves, and always the same size. */
+  sided?: boolean;
+  /** What stands under the title, over all that scrolls. */
+  top?: Snippet;
+  /** Whether the editor's commands run while it is open (`SettingsWindow`). */
   commands?: boolean;
 };
 
@@ -63,7 +65,8 @@ let {
   icon: Icon,
   focus = true,
   first,
-  sided,
+  sided = false,
+  top,
   commands = false,
 }: Props = $props();
 
@@ -74,8 +77,7 @@ let open = $state(true);
 const leaves = $derived(leave ?? (actions && t("dialog.cancel")));
 const bottom = $derived(leaves !== undefined || status !== undefined);
 const size = $derived.by(() => {
-  if (sided === "large") return "top-[60px] h-[min(760px,calc(100%-90px))] w-[960px]";
-  if (sided) return "top-[60px] h-[min(660px,calc(100%-90px))] w-[760px]";
+  if (sided) return "top-[60px] h-[min(760px,calc(100%-90px))] w-[960px]";
   if (large) return "top-[60px] max-h-[calc(100%-90px)] w-[760px]";
   return wide
     ? "top-[60px] max-h-[calc(100%-90px)] w-[620px]"
@@ -145,6 +147,7 @@ function focusFirst(event: Event): void {
           <icons.x size={15} />
         </button>
       </div>
+      {#if top}<div class="shrink-0">{@render top()}</div>{/if}
       <div
         bind:this={body}
         tabindex="-1"

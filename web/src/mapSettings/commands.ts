@@ -1,24 +1,32 @@
 import { type Command, type Shell, t } from "../controls/index.ts";
 import type { MapSettingsEditor } from "./editor.svelte.ts";
-import { groups, sectionLooks } from "./sections.ts";
+import { sectionLooks, sections } from "./sections.ts";
 
-/** What opens the dialog, on each of its sections: the first groups of the Map menu, on every page. */
+/** What opens the settings, on every page: where they were left, or on one of their sections. Only the first is in a menu. */
 export function openingCommands(editor: MapSettingsEditor, shell: Shell): Command[] {
-  return groups.flatMap(({ sections }, at) =>
-    sections.map(
+  const ready = () => shell.map !== null;
+  return [
+    {
+      id: "mapSettings",
+      menu: "file.4",
+      name: t("mapSettings.title"),
+      keys: ["Ctrl+."],
+      ready,
+      run: editor.openTab,
+    },
+    ...sections.map(
       (section): Command => ({
         id: sectionLooks[section].command,
-        menu: `map.${at + 1}`,
         name: sectionLooks[section].opens,
         keys: [],
-        ready: () => shell.map !== null,
+        ready,
         run: () => editor.openOn(section),
       }),
     ),
-  );
+  ];
 }
 
-/** The commands that count while the dialog is open. They are the object editor's too, and in no menu here, as the dialog is over those. */
+/** The commands that count while the settings show. They are the object editor's too, and in no menu here, as the window is over those. */
 export function commandsOf(editor: MapSettingsEditor): Command[] {
   const { panel, technology } = editor;
   const shows = () => editor.sheet !== null && editor.object !== null;

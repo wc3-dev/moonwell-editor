@@ -32,14 +32,14 @@ const names: Record<MenuName, string> = {
   file: t("menu.title.file"),
   edit: t("menu.title.edit"),
   view: t("menu.title.view"),
-  map: t("menu.title.map"),
+  tools: t("menu.title.tools"),
   help: t("menu.title.help"),
 };
 const titles: Record<MenuName, HTMLElement | undefined> = $state({
   file: undefined,
   edit: undefined,
   view: undefined,
-  map: undefined,
+  tools: undefined,
   help: undefined,
 });
 /** The menu that is open. */

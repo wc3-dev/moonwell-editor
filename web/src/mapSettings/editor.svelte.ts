@@ -13,18 +13,18 @@ import { FieldPanel, type FieldsHost, type HasFields } from "../fields/index.ts"
 import type { ObjectLists } from "../lists/index.ts";
 import { settingParts } from "./parts.ts";
 import { MapPlayers } from "./players.svelte.ts";
-import { type Section, sectionLooks, sheetOf, technologyOf } from "./sections.ts";
+import { groundOf, type Section, sectionLooks, sheetOf, technologyOf } from "./sections.ts";
 import { Technology } from "./technology.svelte.ts";
 
 const messages = part("mapSettings");
 
-/** The editor of the map's settings: their dialog, the section that shows, and what is in it. */
+/** The tab of the map's settings in the window of the settings. */
+export const tabId = "mapSettings";
+
+/** The editor of the map's settings: the section that shows, and what is in it. */
 export class MapSettingsEditor implements FieldsHost {
   /** What shows. */
   section = $state.raw<Section>("description");
-  /** Whether the user has the dialog open. */
-  #asked = $state(false);
-  readonly isOpen: boolean = $derived.by(() => this.#asked && this.#shell.map !== null);
 
   readonly lists: ObjectLists;
   /** The settings of a section that are single values. */
@@ -63,6 +63,8 @@ export class MapSettingsEditor implements FieldsHost {
   get problem(): string {
     const { sheet, section } = this;
     if (sheet) return this.#sheets.problem({ sheet });
+    // Those of the ground say it themselves.
+    if (groundOf(section)) return "";
     return technologyOf(section) ? this.technology.problem : this.players.problem;
   }
 
@@ -111,7 +113,7 @@ export class MapSettingsEditor implements FieldsHost {
 
   /** Goes to an object, on its page. */
   open(kind: Kind, id: string): void {
-    this.close();
+    this.#shell.showSettings(null);
     this.#shell.showObject?.(kind, id);
   }
 
@@ -139,14 +141,12 @@ export class MapSettingsEditor implements FieldsHost {
     this.technology.filter = "";
   };
 
-  /** Opens the dialog on a section. */
+  /** Opens the settings on the section that showed last. */
+  readonly openTab = (): void => this.#shell.showSettings(tabId);
+
+  /** Opens the settings on a section. */
   readonly openOn = (section: Section): void => {
     this.show(section);
-    this.#asked = true;
-  };
-
-  readonly close = (): void => {
-    sendTyped();
-    this.#asked = false;
+    this.openTab();
   };
 }

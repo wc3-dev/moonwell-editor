@@ -29,7 +29,7 @@ async function open(
   const text = JSON.stringify({ "editor.alphaNotice": false, ...own });
   const window = await showWindow(answers, { settings: text, ...folder }, subjects);
   await press(",", { ctrlKey: true });
-  const element = await screen.findByRole("dialog", { name: "Preferences" });
+  const element = await screen.findByRole("dialog", { name: "Settings" });
   const dialog = within(element);
   await fireEvent.click(dialog.getByRole("option", { name: part }));
   return { ...window, dialog, element };
@@ -256,7 +256,7 @@ describe("the hotkeys", () => {
     await press("F5");
     expect(keysOf(dialog, "Save Map").textContent?.trim()).toBe("F5");
     expect(written("hotkeys.json").at(-1)).toMatchObject({ save: ["F5"] });
-    expect(shell.commandOf("F5")?.id).toBe("save");
+    expect(shell.keyOf("save")).toBe("F5");
 
     const reset = dialog.getByRole("button", { name: "Reset Save Map" }) as HTMLButtonElement;
     expect(reset.title).toBe("Reset to Ctrl S");
@@ -274,7 +274,7 @@ describe("the hotkeys", () => {
     terrain.gestures = () => [{ does: "Pan", how: "Middle button + drag" }];
     await showWindow({}, undefined, [terrain, objects]);
     await press("F1");
-    const dialog = within(await screen.findByRole("dialog", { name: "Preferences" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Settings" }));
     const headings = dialog.getAllByRole("heading", { level: 3 }).map((each) => each.textContent);
     expect(headings).toEqual([
       "Mouse in Terrain Editor",

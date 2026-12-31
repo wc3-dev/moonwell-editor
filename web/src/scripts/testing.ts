@@ -148,6 +148,7 @@ export class FakeTriggers {
       hasKey: ({ key, shiftKey }) => shiftKey && key === "A",
       visit: (_place: Place) => {},
       show: (page) => void this.shown.push(page),
+      showSettings: () => {},
       shows: () => true,
       unfold: () => {},
       showObject: null,

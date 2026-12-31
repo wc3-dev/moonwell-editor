@@ -43,7 +43,7 @@ export { default as Section } from "./Section.svelte";
 export { default as Select, type Option } from "./Select.svelte";
 export { default as SelectInput } from "./SelectInput.svelte";
 export { default as SelectRow } from "./SelectRow.svelte";
-export { default as SideDialog, type SideGroup } from "./SideDialog.svelte";
+export { default as SettingsWindow, type SideGroup } from "./SettingsWindow.svelte";
 export {
   type AreaName,
   type Command,
@@ -64,6 +64,7 @@ export {
   type PageSubject,
   type Place,
   type Pointed,
+  type SettingsTab,
   type Shell,
   type Subject,
   type View,

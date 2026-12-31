@@ -5,21 +5,28 @@ import { Fields } from "../fields/index.ts";
 import { Folding } from "../values/index.ts";
 import type { MapSettingsEditor } from "./editor.svelte.ts";
 import Forces from "./Forces.svelte";
+import type { GroundSettings } from "./index.ts";
 import Players from "./Players.svelte";
 import Priorities from "./Priorities.svelte";
 import SettingsToolbar from "./SettingsToolbar.svelte";
-import { sectionLooks } from "./sections.ts";
+import { groundOf, sectionLooks } from "./sections.ts";
 import Technology from "./Technology.svelte";
 
-type Props = { editor: MapSettingsEditor; folding: Folding; shell: Pick<Shell, "keyOf"> };
+type Props = {
+  editor: MapSettingsEditor;
+  folding: Folding;
+  ground: GroundSettings;
+  shell: Pick<Shell, "keyOf">;
+};
 
-let { editor, folding, shell }: Props = $props();
+let { editor, folding, ground, shell }: Props = $props();
 
 const { players, section, sheet, technology, view } = $derived(editor);
-const readOnly = $derived(
-  (sheet ? view : technology.kind ? technology.view : players.view)?.readOnly ?? null,
-);
-const loaded = $derived((sheet ? view : technology.kind ? technology.view : players.view) !== null);
+/** What of the ground it is, which the terrain page shows. */
+const ofGround = $derived(groundOf(section));
+/** What the core says of any other; null until that is there. */
+const answer = $derived(sheet ? view : technology.kind ? technology.view : players.view);
+const readOnly = $derived(ofGround ? null : (answer?.readOnly ?? null));
 
 /** What there is to say of the section, under its name. */
 const about = $derived.by((): string[] => {
@@ -53,8 +60,10 @@ const about = $derived.by((): string[] => {
         </TextButton>
       {/if}
     </div>
-    <!-- It has its room before there is something to say. -->
-    <div class="min-h-[1lh] text-muted">{about.join(" · ")}</div>
+    {#if !ofGround}
+      <!-- It has its room before there is something to say. -->
+      <div class="min-h-[1lh] text-muted">{about.join(" · ")}</div>
+    {/if}
     {#if readOnly !== null}
       <p class="mt-2 mb-0 flex items-center gap-1.5 text-warning">
         <icons.lock size={14} class="shrink-0" />
@@ -64,7 +73,10 @@ const about = $derived.by((): string[] => {
   </div>
   {#if editor.problem && readOnly === null}
     <p class="mx-2 mt-1.5 text-warning" role="alert">{editor.problem}</p>
-  {:else if !loaded}
+  {:else if ofGround}
+    {@const { component: Shown, props } = ground[ofGround]}
+    <Shown {...props} />
+  {:else if answer === null}
     <p class="mx-2 mt-1.5 text-muted">{t("mapSettings.loading")}</p>
   {:else if sheet}
     <!-- Another one starts at its top. -->

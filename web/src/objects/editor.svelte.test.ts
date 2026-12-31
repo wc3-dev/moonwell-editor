@@ -175,6 +175,7 @@ beforeEach(() => {
     hasKey: () => false,
     visit: (place) => visited.push(place),
     show: () => {},
+    showSettings: () => {},
     shows: () => true,
     unfold: () => {},
     showObject: null,

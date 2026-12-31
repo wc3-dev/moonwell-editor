@@ -569,6 +569,14 @@
       "default": [],
       "description": "Show or hide the playable area and camera bounds"
     },
+    "mapSettings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+."],
+      "description": "Map Settings"
+    },
     "mapDescription": {
       "type": "array",
       "items": {

@@ -1,5 +1,6 @@
 import type { Component } from "svelte";
 import type { Kind, MapInfo, MapPick, MapState, TriggerUses } from "../bridge/index.ts";
+import type { SideGroup } from "./SettingsWindow.svelte";
 import { t } from "./text.ts";
 
 /** An icon of the page, one of our drawings (`icons.ts`, `drawings.ts`). */
@@ -10,10 +11,10 @@ export type Icon = Component<{ size?: number; class?: string }>;
  * knows the shell only as `Shell`.
  */
 export type Subject = {
-  /** Without one it has a dialog (`inDialog`). */
+  /** Without one it has a tab in the window of the settings (`settings`). */
   page?: Page;
-  /** For what has a dialog in the place of a page. That is among its `dialogs`, and its commands count while it is open. */
-  inDialog?: InDialog;
+  /** For what has a tab there in the place of a page. Its commands count while that shows. */
+  settings?: SettingsTab;
   /** What it asks the user, over whichever page shows. */
   dialogs?: View;
   commands: Command[];
@@ -42,8 +43,25 @@ export type Subject = {
 /** A subject that has a page. */
 export type PageSubject = Subject & { page: Page };
 
-/** The dialog that a subject has in the place of a page: what it is called, and whether it is open. */
-export type InDialog = { name: string; readonly open: boolean };
+/** A tab in the window of the settings: the preferences, or what a subject has settings of. */
+export type SettingsTab = {
+  /** What it goes by (`Shell.showSettings`). */
+  readonly id: string;
+  readonly name: string;
+  /** Whether there is something to set now; always, without this. */
+  ready?(): boolean;
+  /** The parts in its menu. */
+  readonly groups: readonly SideGroup[];
+  /** The part that shows, and how another one does. */
+  readonly shown: string;
+  show(part: string): void;
+  /** What shows the part. */
+  readonly view: View;
+  /** Whether that fills the window and scrolls by itself. */
+  readonly fills?: boolean;
+  /** The window has closed. */
+  closed?(): void;
+};
 
 /** Which triggers use something on the map. */
 export type UsedBy = {
@@ -189,7 +207,7 @@ export function view<Props extends Record<string, unknown>>(
 }
 
 /** The menus at the top of the window, in their order. */
-export const menuNames = ["file", "edit", "view", "map", "help"] as const;
+export const menuNames = ["file", "edit", "view", "tools", "help"] as const;
 export type MenuName = (typeof menuNames)[number];
 
 /** Something the user can ask for. */
@@ -202,8 +220,8 @@ export type Command = {
   /** Its name to show. */
   name: string;
   /**
-   * The menu that has it, and the group of that menu, whose lowest comes first: `edit.2`. Only what sets the tool in hand is in
-   * none, as the shelf and the toolbar have it.
+   * The menu that has it, and the group of that menu, whose lowest comes first: `edit.2`. What sets the tool in hand is in none, as the
+   * shelf and the toolbar have it, and neither is what goes to one part of a window or of a page that another command shows.
    */
   menu?: `${MenuName}.${number}`;
   /** Its keys out of the box, such as `Ctrl+Shift+Z`. The user can give it others. */
@@ -249,6 +267,8 @@ export type Shell = {
   visit(place: Place): void;
   /** Shows a page, by its id. */
   show(page: string): void;
+  /** Opens the window of the settings on a tab, by its id, or goes to that there; closes it for null. */
+  showSettings(tab: string | null): void;
   /** Whether a page shows, by its id. */
   shows(page: string): boolean;
   /** Brings back an area of the page that the user has folded away, as they ask for something in it. */

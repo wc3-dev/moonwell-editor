@@ -8,6 +8,7 @@ import {
   closeMenus,
   dialogHasKeys,
   dialogOpen,
+  SettingsWindow,
   sendTyped,
   t,
 } from "../controls/index.ts";
@@ -20,7 +21,6 @@ import { LastTyped } from "./lastTyped.ts";
 import NewMap from "./NewMap.svelte";
 import Palette from "./Palette.svelte";
 import Questions from "./Questions.svelte";
-import SettingsDialog from "./SettingsDialog.svelte";
 import StatusBar from "./StatusBar.svelte";
 import SubjectView from "./SubjectView.svelte";
 import type { EditorShell } from "./shell.svelte.ts";
@@ -102,7 +102,7 @@ function stepsElsewhere(event: KeyboardEvent): boolean {
 function onkeydown(event: KeyboardEvent): void {
   const { target } = event;
   if (event.defaultPrevented) return;
-  // An open dialog has the keys, but for one that is a subject's whole work.
+  // An open dialog has the keys, but for the window of the settings.
   if (dialogHasKeys()) {
     if (stepsElsewhere(event)) event.preventDefault();
     return;
@@ -112,6 +112,7 @@ function onkeydown(event: KeyboardEvent): void {
   if (event.key === "Escape" && target instanceof HTMLButtonElement) target.blur();
   const command = commandOf(event);
   if (command) run(event, command);
+  else if (dialogOpen() && stepsElsewhere(event)) event.preventDefault();
 }
 
 /** The mouse's buttons for back and forward. */
@@ -149,8 +150,13 @@ function onmouseup(event: MouseEvent): void {
   <StatusBar {shell} />
 </div>
 
-{#if shell.dialog === "settings" || shell.dialog === "hotkeys"}
-  <SettingsDialog {shell} />
+{#if shell.dialog === "settings"}
+  <SettingsWindow
+    tabs={shell.settingsTabs}
+    tab={shell.settingsTab}
+    ontab={shell.showSettings}
+    oncancel={() => shell.showSettings(null)}
+  />
 {:else if shell.dialog === "about"}
   <About {shell} />
 {:else if shell.dialog === "alpha"}
