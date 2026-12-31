@@ -99,6 +99,78 @@ internal sealed class BarredGround
             && (BitsOf(pathing.Bare(cell.X, cell.Y)) & bars) != 0;
     }
 
+    /// <summary>
+    /// The numbers of some newly pasted things that the ground is barred to, without the pathing of any pasted doodad. Pre-existing
+    /// doodads and all bridges (including pasted ones) keep their cells on the map.
+    /// </summary>
+    /// <param name="state">The map's terrain, with the pasted things and repathed ground.</param>
+    /// <param name="numbers">The pasted things' numbers.</param>
+    /// <param name="left">The pasted things still to check.</param>
+    public static IReadOnlyList<int> Pasted(TerrainState state, IReadOnlySet<int> numbers, IEnumerable<int> left)
+    {
+        if (state.Ground is not { Cells: { } groundCells } ground)
+        {
+            return [];
+        }
+
+        var check = left.ToList();
+        if (check.Count == 0)
+        {
+            return [];
+        }
+
+        var looks = state.LooksIn(GraphicsMode.Sd);
+        var (drawn, types, stamps) = (new PlacedThings(looks, null, null), state.Placing, new PlacedStamps(looks));
+        var terrain = ground.Terrain;
+        var up = (ground.Rows - 1) * Pathing.CellsAcross;
+        var pastedStamps = state.Things.All
+            .Where(each => numbers.Contains(each.Key) && each.Value is DoodadData)
+            .Select(each => (each.Key, Stamp: stamps.Of(each.Value)))
+            .Where(each => each.Stamp is { Bridge: false })
+            .ToList();
+        var pastedDoodads = pastedStamps.Select(each => each.Key).ToHashSet();
+
+        var cells = groundCells;
+        if (pastedStamps.Count > 0 && state.PathingLacks.Count == 0)
+        {
+            var tiles = new HashSet<(int Column, int Row)>();
+            foreach (var (_, stamp) in pastedStamps)
+            {
+                var (column, row) = ground.TileAt(stamp!.X, stamp.Y);
+                var reach = stamps.ReachOf(stamp);
+                for (var y = Math.Max(0, row - reach); y < Math.Min(ground.Rows - 1, row + reach); y++)
+                {
+                    for (var x = Math.Max(0, column - reach); x < Math.Min(ground.Columns - 1, column + reach); x++)
+                    {
+                        tiles.Add((x, y));
+                    }
+                }
+            }
+
+            if (tiles.Count > 0)
+            {
+                cells = (byte[])groundCells.Clone();
+                var kept = stamps.On(state.Things.All.Where(each => !pastedDoodads.Contains(each.Key)).Select(each => each.Value).OfType<DoodadData>());
+                state.PathingWith(kept).Rebuild(cells, tiles);
+            }
+        }
+
+        var there = new Crowding(state, [.. check.Select(number => ThingEdits.PlaceOf(state.Need(number)))], pastedDoodads);
+        return
+        [
+            .. from number in check
+               let thing = state.Need(number)
+               let bars = types.LimitsOf(thing)?.Bars ?? 0
+               let placed = drawn.Of(0, thing)
+               where bars != 0 && state.Writes(ThingEdits.FileOf(thing))
+                   && CellsUnder.Of(placed, terrain).Any(cell =>
+                       cell.X >= 0 && cell.Y >= 0 && cell.X < ground.CellsAcross && cell.Y < up
+                       && (BitsOf(cells[(cell.Y * ground.CellsAcross) + cell.X]) & bars) != 0
+                       && !there.HasDoodadOn(placed, cell.X, cell.Y))
+               select number,
+        ];
+    }
+
     /// <summary>Whether some things that were changed stand there now that did not before. What does already can be moved on.</summary>
     /// <param name="state">The map's terrain, with the change.</param>
     /// <param name="before">The things as they were, by their numbers.</param>
