@@ -1,4 +1,4 @@
-import type { Place, Subject } from "../controls/index.ts";
+import type { PageSubject, Place } from "../controls/index.ts";
 
 /**
  * How long a visit stands. A `bare` one is of a page that shows nothing that is a place yet: the first place on that page takes over
@@ -7,7 +7,7 @@ import type { Place, Subject } from "../controls/index.ts";
 type Standing = "bare" | "passing";
 
 /** A place the user has been to, and the subject whose page showed it. */
-export type Visit = { place: Place; subject: Subject | undefined; standing?: Standing };
+export type Visit = { place: Place; subject: PageSubject | undefined; standing?: Standing };
 /** A visit, and how many steps it is from here: `move` goes there by them. */
 export type Step = { visit: Visit; by: number };
 

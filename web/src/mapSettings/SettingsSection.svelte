@@ -1,16 +1,19 @@
 <script lang="ts">
-/** The stage of the map's settings: one section of them, under its name. */
-import { icons, TextButton, t, tCount } from "../controls/index.ts";
+/** One section of the map's settings, under its name and what narrows it. */
+import { icons, type Shell, TextButton, t, tCount } from "../controls/index.ts";
 import { Fields } from "../fields/index.ts";
 import { Folding } from "../values/index.ts";
 import type { MapSettingsEditor } from "./editor.svelte.ts";
 import Forces from "./Forces.svelte";
 import Players from "./Players.svelte";
 import Priorities from "./Priorities.svelte";
+import SettingsToolbar from "./SettingsToolbar.svelte";
 import { sectionLooks } from "./sections.ts";
 import Technology from "./Technology.svelte";
 
-let { editor, folding }: { editor: MapSettingsEditor; folding: Folding } = $props();
+type Props = { editor: MapSettingsEditor; folding: Folding; shell: Pick<Shell, "keyOf"> };
+
+let { editor, folding, shell }: Props = $props();
 
 const { players, section, sheet, technology, view } = $derived(editor);
 const readOnly = $derived(
@@ -39,23 +42,24 @@ const about = $derived.by((): string[] => {
 });
 </script>
 
-<section class="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-ui bg-panel" aria-label={sectionLooks[section].name}>
-  <div class="flex shrink-0 items-start gap-2 px-2 py-[5px]">
-    <div class="min-w-0 flex-1">
-      <h1 class="m-0 truncate text-title font-semibold text-normal">{sectionLooks[section].name}</h1>
-      <!-- It has its room before there is something to say. -->
-      <div class="min-h-[1lh] text-muted">{about.join(" · ")}</div>
-      {#if readOnly !== null}
-        <p class="mt-2 mb-0 flex items-center gap-1.5 text-warning">
-          <icons.lock size={14} class="shrink-0" />
-          {t("details.readOnly", { reason: readOnly })}
-        </p>
+<section class="flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label={sectionLooks[section].name}>
+  <div class="shrink-0 px-2 py-[5px]">
+    <div class="flex min-h-[22px] items-center gap-2">
+      <h3 class="m-0 shrink-0 grow text-title font-semibold text-normal">{sectionLooks[section].name}</h3>
+      <SettingsToolbar {editor} {shell} />
+      {#if sheet || technology.kind}
+        <TextButton disabled={!editor.canReset} onclick={() => void editor.reset()}>
+          {t("mapSettings.resetAll")}
+        </TextButton>
       {/if}
     </div>
-    {#if sheet || technology.kind}
-      <TextButton disabled={!editor.canReset} onclick={() => void editor.reset()}>
-        {t("mapSettings.resetAll")}
-      </TextButton>
+    <!-- It has its room before there is something to say. -->
+    <div class="min-h-[1lh] text-muted">{about.join(" · ")}</div>
+    {#if readOnly !== null}
+      <p class="mt-2 mb-0 flex items-center gap-1.5 text-warning">
+        <icons.lock size={14} class="shrink-0" />
+        {t("details.readOnly", { reason: readOnly })}
+      </p>
     {/if}
   </div>
   {#if editor.problem && readOnly === null}
@@ -63,7 +67,8 @@ const about = $derived.by((): string[] => {
   {:else if !loaded}
     <p class="mx-2 mt-1.5 text-muted">{t("mapSettings.loading")}</p>
   {:else if sheet}
-    <Fields panel={editor.panel} />
+    <!-- Another one starts at its top. -->
+    {#key sheet}<Fields panel={editor.panel} />{/key}
   {:else if section === "players"}
     <Players {players} />
   {:else if section === "forces"}

@@ -1,4 +1,5 @@
 /** For the tests of the map's settings: a core with some of them, and a shell with the map open. */
+import { render } from "@testing-library/svelte";
 import { SvelteMap } from "svelte/reactivity";
 import {
   connect,
@@ -9,8 +10,7 @@ import {
   type TechnologyView,
 } from "../bridge/index.ts";
 import { answered, FakeCore, idOf, mapAt } from "../bridge/testing.ts";
-import type { OpenMap, Place, Shell } from "../controls/index.ts";
-import { showPage } from "../controls/testing.ts";
+import type { OpenMap, Shell } from "../controls/index.ts";
 import { fieldOf } from "../fields/testing.ts";
 import { ObjectLists } from "../lists/index.ts";
 import { entryOf } from "../lists/testing.ts";
@@ -114,7 +114,6 @@ export class FakeSettings {
   /** What the test answers in place of this, by the message. */
   readonly answers: Record<string, () => Answer> = {};
   readonly said: { text: string; warn: boolean }[] = [];
-  readonly visited: Place[] = [];
   readonly core: FakeCore;
   readonly shell: Shell;
   readonly #map = new SvelteMap<"open", OpenMap>();
@@ -138,7 +137,7 @@ export class FakeSettings {
       say: (text, { warn = false } = {}) => void this.said.push({ text, warn }),
       keyOf: () => "",
       hasKey: () => false,
-      visit: (place) => void this.visited.push(place),
+      visit: () => {},
       show: () => {},
       shows: () => true,
       unfold: () => {},
@@ -186,9 +185,12 @@ export class FakeSettings {
   }
 }
 
-/** Shows the page over some settings. */
-export function showSettings(settings = new FakeSettings()) {
+/** Shows the dialog over some settings, once one of the subject's commands has opened it. */
+export function showSettings(settings = new FakeSettings(), opens = "mapDescription") {
   const subject = mapSettings(settings.shell, new ObjectLists(settings.shell));
-  if (subject.page) showPage(subject.page);
-  return { settings, subject };
+  const run = (id: string) =>
+    [...subject.commands, ...(subject.everywhere ?? [])].find((each) => each.id === id)?.run();
+  if (subject.dialogs) render(subject.dialogs.component, subject.dialogs.props);
+  run(opens);
+  return { settings, subject, run };
 }

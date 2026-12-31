@@ -1,31 +1,25 @@
-import { icons, type Shell, type Subject, t, view } from "../controls/index.ts";
+import { type Shell, type Subject, t, view } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
-import { Folding } from "../values/index.ts";
-import { commandsOf } from "./commands.ts";
+import { commandsOf, openingCommands } from "./commands.ts";
 import { MapSettingsEditor } from "./editor.svelte.ts";
-import SettingsContents from "./SettingsContents.svelte";
-import SettingsStage from "./SettingsStage.svelte";
-import SettingsToolbar from "./SettingsToolbar.svelte";
+import MapSettingsDialog from "./MapSettingsDialog.svelte";
 
 /**
  * The map's settings as a subject: all that World Editor has in its Scenario menu but for the size of the map, its gameplay constants
- * and its interface.
+ * and its interface. They have a dialog and no page (mdlsvensson, 2026-12-31): each is in the Map menu.
  */
 export function mapSettings(shell: Shell, lists: ObjectLists): Subject {
   const editor = new MapSettingsEditor(shell, lists);
   return {
-    page: {
-      id: "showMapSettings",
-      keys: ["Ctrl+8"],
-      name: t("mapSettings.page"),
-      short: t("mapSettings.pageShort"),
-      icon: icons.mapSettings,
-      place: editor.placeNow,
-      toolbar: view(SettingsToolbar, { editor, shell }),
-      contents: view(SettingsContents, { editor }),
-      stage: view(SettingsStage, { editor, folding: new Folding() }),
+    inDialog: {
+      name: t("mapSettings.title"),
+      get open() {
+        return editor.isOpen;
+      },
     },
+    dialogs: view(MapSettingsDialog, { editor, shell }),
     commands: commandsOf(editor),
+    everywhere: openingCommands(editor, shell),
     changed: ({ parts }) => (parts.mapSettings?.changes ? t("mapSettings.changed") : ""),
   };
 }

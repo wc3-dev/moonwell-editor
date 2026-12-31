@@ -13,7 +13,7 @@ let { shell }: { shell: EditorShell } = $props();
 
 const commands = $derived(shell.everyCommand);
 const stages = $derived(
-  shell.subjects.flatMap(({ page, gestures }) =>
+  shell.pages.flatMap(({ page, gestures }) =>
     gestures ? [{ name: t("hotkeys.mouse", { page: page.name }), gestures: gestures() }] : [],
   ),
 );

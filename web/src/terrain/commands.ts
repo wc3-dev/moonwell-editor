@@ -9,7 +9,7 @@ import type { TableKind } from "./tables.svelte.ts";
 import type { TerrainDialog, TerrainEditor } from "./terrain.svelte.ts";
 import type { ToolGroup } from "./tools.svelte.ts";
 
-/** What changes the whole map: the Map menu, on every page. The dialogs are over the map, on the page of that id. */
+/** What changes the whole map: the last groups of the Map menu, after the map's settings, on every page. The dialogs are over the map, on the page of that id. */
 export function mapCommands(editor: TerrainEditor, shell: Shell, pageId: string): Command[] {
   const ready = () => shell.map !== null;
   const showMap = async () => {
@@ -20,7 +20,7 @@ export function mapCommands(editor: TerrainEditor, shell: Shell, pageId: string)
     id,
     name,
     keys: [],
-    menu: "map.2",
+    menu: "map.6",
     ready,
     run: async () => {
       await showMap();
@@ -31,7 +31,7 @@ export function mapCommands(editor: TerrainEditor, shell: Shell, pageId: string)
     id,
     name,
     keys: [],
-    menu: "map.1",
+    menu: "map.5",
     ready,
     run: async () => {
       await showMap();
@@ -49,7 +49,7 @@ export function mapCommands(editor: TerrainEditor, shell: Shell, pageId: string)
       id: "makeMinimap",
       name: t("terrain.menu.minimap"),
       keys: [],
-      menu: "map.3",
+      menu: "map.7",
       ready,
       run: async () => {
         await showMap();

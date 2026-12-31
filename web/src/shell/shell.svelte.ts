@@ -9,6 +9,7 @@ import type {
   MenuName,
   Notice,
   Page,
+  PageSubject,
   Place,
   Shell,
   Subject,
@@ -26,6 +27,9 @@ import { mapFacts } from "./mapFacts.ts";
 import { placeOf } from "./names.ts";
 import { isSamePath, Recent } from "./recent.svelte.ts";
 import { Session } from "./session.svelte.ts";
+
+/** The commands of the shell that count in the dialog of a subject too: the map changes there as on a page. */
+const inDialogs: ReadonlySet<string> = new Set(["undo", "redo", "save"]);
 
 /** The shell's own dialogs. */
 export type Shown = "settings" | "hotkeys" | "about" | "alpha" | "palette" | "newMap";
@@ -46,7 +50,7 @@ export class EditorShell implements Shell {
   readonly recent = new Recent();
   readonly areas = new Areas(() => this.page?.id ?? "");
   /** The subject whose page shows. */
-  current = $state.raw<Subject | undefined>();
+  current = $state.raw<PageSubject | undefined>();
   /** The dialog that is open; the notice the editor opens with, until the settings turn it off. */
   dialog = $state.raw<Shown | null>(settings.alphaNotice ? "alpha" : null);
   notice = $state.raw<({ text: string } & Notice) | null>(null);
@@ -77,7 +81,7 @@ export class EditorShell implements Shell {
     );
     this.frame = new Frame(this.session.mayClose);
     this.subjects = subjects(this);
-    this.current = this.subjects[0];
+    this.current = this.pages[0];
     this.console = console?.(this) ?? null;
     this.#ofPages = new Set(
       this.subjects.flatMap(({ commands, everywhere = [] }) => [...commands, ...everywhere]),
@@ -85,7 +89,7 @@ export class EditorShell implements Shell {
     this.commands = [
       ...ownCommands(this),
       ...this.subjects.flatMap(({ everywhere }) => everywhere ?? []),
-      ...this.subjects.map(this.#showing),
+      ...this.pages.map(this.#showing),
       ...foldCommands(this),
       ...(this.console?.commands ?? []),
     ];
@@ -101,7 +105,7 @@ export class EditorShell implements Shell {
     });
   }
 
-  #showing = (subject: Subject): Command => ({
+  #showing = (subject: PageSubject): Command => ({
     id: subject.page.id,
     name: t("command.showPage", { page: subject.page.name }),
     keys: subject.page.keys ?? [],
@@ -114,7 +118,7 @@ export class EditorShell implements Shell {
    * Shows a subject's page, to which back goes from the next one.
    * @param passing Whether the user is on the way to something on it, which will be the place.
    */
-  #go(subject: Subject | undefined, passing = false): void {
+  #go(subject: PageSubject | undefined, passing = false): void {
     if (!subject || subject === this.current) return;
     sendTyped();
     this.#arrive(subject, passing);
@@ -122,7 +126,7 @@ export class EditorShell implements Shell {
   }
 
   /** What a page shows is a place that the user is at now; the page itself where that is nothing in particular. */
-  #arrive(subject: Subject, passing = false): void {
+  #arrive(subject: PageSubject, passing = false): void {
     if (!this.map) return;
     const { page } = subject;
     const shown = page.place?.();
@@ -134,6 +138,11 @@ export class EditorShell implements Shell {
     };
     const standing = passing ? "passing" : shown ? undefined : "bare";
     this.history.visit({ place, subject, ...(standing && { standing }) });
+  }
+
+  /** The subjects with a page, in the order of the switch between them. */
+  get pages(): PageSubject[] {
+    return this.subjects.filter((subject): subject is PageSubject => subject.page !== undefined);
   }
 
   get map() {
@@ -204,14 +213,14 @@ export class EditorShell implements Shell {
   };
 
   show = (page: string): void => {
-    this.#go(this.subjects.find((subject) => subject.page.id === page) ?? this.current);
+    this.#go(this.pages.find((subject) => subject.page.id === page) ?? this.current);
   };
 
   shows = (page: string): boolean => this.current?.page.id === page;
 
   /** Shows the page after the one that shows, or the one before for -1. */
   showNext(by: 1 | -1): void {
-    const all = this.subjects;
+    const all = this.pages;
     const at = this.current ? all.indexOf(this.current) : -1;
     this.#go(all[(at + by + all.length) % all.length] ?? this.current);
   }
@@ -241,11 +250,11 @@ export class EditorShell implements Shell {
   };
 
   get mapBeside(): Shell["mapBeside"] {
-    return this.subjects.find((subject) => subject.mapBeside)?.mapBeside ?? null;
+    return this.pages.find((subject) => subject.mapBeside)?.mapBeside ?? null;
   }
 
   get showObject(): Shell["showObject"] {
-    const shows = this.subjects.find((subject) => subject.showObject);
+    const shows = this.pages.find((subject) => subject.showObject);
     if (!shows) return null;
     return (kind, id) => {
       this.#go(shows, true);
@@ -254,7 +263,7 @@ export class EditorShell implements Shell {
   }
 
   get showSound(): Shell["showSound"] {
-    const shows = this.subjects.find((subject) => subject.showSound);
+    const shows = this.pages.find((subject) => subject.showSound);
     if (!shows) return null;
     return (number) => {
       this.#go(shows, true);
@@ -263,7 +272,7 @@ export class EditorShell implements Shell {
   }
 
   get usedBy(): Shell["usedBy"] {
-    const has = this.subjects.find((subject) => subject.usedBy);
+    const has = this.pages.find((subject) => subject.usedBy);
     const { usedBy } = has ?? {};
     if (!usedBy) return null;
     return {
@@ -307,9 +316,11 @@ export class EditorShell implements Shell {
     return nameWithKey(this, this.command(id).name, id);
   }
 
-  /** The commands that count on the page that shows: those of its subject, then the shell's. */
+  /** The commands that count on the page that shows, or in the dialog of a subject over it: those of its subject, then the shell's. */
   get #here(): Command[] {
     const { page } = this;
+    const over = this.subjects.find(({ inDialog }) => inDialog?.open);
+    if (over) return [...over.commands, ...this.commands.filter(({ id }) => inDialogs.has(id))];
     const counts = ({ id }: Command) => {
       const area = folds[id];
       return area === undefined || page?.[area] !== undefined;
@@ -385,7 +396,10 @@ export class EditorShell implements Shell {
       group(t("hotkeys.everywhere"), (on) => on.length === 0),
       group(t("hotkeys.severalPages"), (on) => on.length > 1),
       ...this.subjects.map((subject) =>
-        group(subject.page.name, (on) => on.length === 1 && on[0] === subject),
+        group(
+          subject.page?.name ?? subject.inDialog?.name ?? "",
+          (on) => on.length === 1 && on[0] === subject,
+        ),
       ),
     ].filter(({ commands }) => commands.length > 0);
   }

@@ -3,7 +3,14 @@
  * The whole page: the top bar, the areas of the page that shows or the start page, and the status bar.
  */
 import { flushSync } from "svelte";
-import { type Command, closeMenus, dialogOpen, sendTyped, t } from "../controls/index.ts";
+import {
+  type Command,
+  closeMenus,
+  dialogHasKeys,
+  dialogOpen,
+  sendTyped,
+  t,
+} from "../controls/index.ts";
 import { currentCodeTheme, currentTheme, putOnCode, settings } from "../settings/index.ts";
 import About from "./About.svelte";
 import AlphaNotice from "./AlphaNotice.svelte";
@@ -70,8 +77,7 @@ function run(event: KeyboardEvent, command: Command): void {
 
 /** Whether a command is among those named by what leaves their keys to the window. */
 const isLeft = ({ id }: Command, left: string[]): boolean =>
-  left.includes(id) ||
-  (left.includes("pages") && shell.subjects.some(({ page }) => page.id === id));
+  left.includes(id) || (left.includes("pages") && shell.pages.some(({ page }) => page.id === id));
 
 /** What takes every key, such as a terminal, sees only those that are not the window's. */
 function onkeydowncapture(event: KeyboardEvent): void {
@@ -96,8 +102,8 @@ function stepsElsewhere(event: KeyboardEvent): boolean {
 function onkeydown(event: KeyboardEvent): void {
   const { target } = event;
   if (event.defaultPrevented) return;
-  // An open dialog has the keys.
-  if (dialogOpen()) {
+  // An open dialog has the keys, but for one that is a subject's whole work.
+  if (dialogHasKeys()) {
     if (stepsElsewhere(event)) event.preventDefault();
     return;
   }
@@ -155,7 +161,7 @@ function onmouseup(event: MouseEvent): void {
   <NewMap {shell} />
 {/if}
 <div class="contents" inert={shell.session.opening}>
-  {#each shell.subjects as { page, dialogs } (page.id)}
+  {#each shell.subjects as { dialogs }, at (at)}
     {#if dialogs}<SubjectView view={dialogs} />{/if}
   {/each}
 </div>

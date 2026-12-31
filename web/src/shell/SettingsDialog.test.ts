@@ -18,9 +18,9 @@ import {
 
 afterEach(cleanup);
 
-/** Opens the settings, with these in the files, on a tab. */
+/** Opens the settings, with these in the files, on a part of them. */
 async function open(
-  tab: "General" | "Hotkeys" | "Game data",
+  part: "General" | "Hotkeys" | "Game data",
   files: Folder & { own?: object } = {},
   answers: Answers = {},
   subjects?: Subject[],
@@ -31,13 +31,13 @@ async function open(
   await press(",", { ctrlKey: true });
   const element = await screen.findByRole("dialog", { name: "Preferences" });
   const dialog = within(element);
-  if (tab !== "General") {
-    // Bits UI's tabs open as the press starts.
-    await fireEvent.mouseDown(dialog.getByRole("tab", { name: tab }), { button: 0 });
-    await fireEvent.click(dialog.getByRole("tab", { name: tab }));
-  }
+  await fireEvent.click(dialog.getByRole("option", { name: part }));
   return { ...window, dialog, element };
 }
+
+/** The options of the list of choices that is open: the parts of the dialog are options too. */
+const choices = () =>
+  screen.queryAllByRole("option").filter((each) => !each.closest("[aria-label='Preferences']"));
 
 describe("the general settings", () => {
   it.each([
@@ -45,8 +45,8 @@ describe("the general settings", () => {
     ["Hotkeys", "hotkeys.json", "hotkeys"],
   ] as const)(
     "under %s are kept while another program holds %s, which is said",
-    async (tab, file, what) => {
-      const { dialog, core } = await open(tab, { own: { "appearance.uiScale": 120 } });
+    async (part, file, what) => {
+      const { dialog, core } = await open(part, { own: { "appearance.uiScale": 120 } });
       core.tell({ event: "settings.changed", payload: { file, text: null, unreadable: true } });
       await dialog.findByText(
         new RegExp(`^${file} could not be read, so the editor goes on with the ${what} it has`),
@@ -112,8 +112,7 @@ describe("the theme", () => {
     const { dialog, written } = await open("General", mine);
     expect(box(dialog).textContent).toContain("Kanagawa Dragon");
     await fireEvent.keyDown(box(dialog), { key: "Enter" });
-    const options = await screen.findAllByRole("option");
-    expect(options).toHaveLength(allThemes().length);
+    await waitFor(() => expect(choices()).toHaveLength(allThemes().length));
     const option = screen.getByRole("option", { name: "Mine" });
     await fireEvent.pointerUp(option, { pointerType: "mouse" });
     await waitFor(() => expect(box(dialog).textContent).toContain("Mine"));
@@ -151,7 +150,7 @@ describe("the theme", () => {
       await fireEvent.keyDown(list, { key: "Enter" });
       const choice = await screen.findByRole("option", { name: option });
       await fireEvent.pointerUp(choice, { pointerType: "mouse" });
-      await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
+      await waitFor(() => expect(choices()).toEqual([]));
       expect(list.textContent).toContain(option);
     };
     await picks("Theme", "Kanagawa Dragon");
@@ -233,7 +232,7 @@ describe("the theme scripts are drawn in", () => {
     const box = await dialog.findByRole("combobox", { name: "Code theme" });
     expect(box.textContent).toContain("Dark Plus");
     await fireEvent.keyDown(box, { key: "Enter" });
-    expect(await screen.findAllByRole("option")).toHaveLength(64);
+    await waitFor(() => expect(choices()).toHaveLength(64));
     const option = screen.getByRole("option", { name: "Monokai" });
     await fireEvent.pointerUp(option, { pointerType: "mouse" });
     await waitFor(() => expect(box.textContent).toContain("Monokai"));

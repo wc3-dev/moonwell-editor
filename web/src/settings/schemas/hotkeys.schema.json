@@ -569,6 +569,118 @@
       "default": [],
       "description": "Show or hide the playable area and camera bounds"
     },
+    "mapDescription": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's name, players, description and author"
+    },
+    "mapOptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's options"
+    },
+    "mapWater": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's water"
+    },
+    "loadingScreen": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's loading screen"
+    },
+    "mapPreferences": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's preferences"
+    },
+    "postProcessing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's post processing"
+    },
+    "mapPlayers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's players"
+    },
+    "mapForces": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's forces"
+    },
+    "startPriorities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Where players start near or far from each other"
+    },
+    "mapTechtree": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The units and items that each player can have"
+    },
+    "mapAbilities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The abilities that each player can have"
+    },
+    "mapUpgrades": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The upgrades that each player can have"
+    },
+    "mapConstants": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's gameplay constants"
+    },
+    "mapInterface": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's game interface"
+    },
     "mapBounds": {
       "type": "array",
       "items": {
@@ -977,22 +1089,6 @@
       "default": [],
       "description": "Put the field selected back to the standard"
     },
-    "resetSettings": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "default": [],
-      "description": "Put all of the map settings' section that shows back to the standard"
-    },
-    "addForce": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "default": [],
-      "description": "New force in the map settings"
-    },
     "importFiles": {
       "type": "array",
       "items": {
@@ -1192,14 +1288,6 @@
       },
       "default": ["Ctrl+7"],
       "description": "Show the AI Editor"
-    },
-    "showMapSettings": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "default": ["Ctrl+8"],
-      "description": "Show the Map Settings"
     },
     "nextPage": {
       "type": "array",

@@ -8,10 +8,9 @@ import { FakeSettings, showSettings } from "./testing.ts";
 
 afterEach(cleanup);
 
+const menu = () => screen.findByRole("listbox", { name: "Map Settings" });
 const show = async (name: string) =>
-  fireEvent.click(
-    within(screen.getByRole("listbox", { name: "Map settings" })).getByRole("option", { name }),
-  );
+  fireEvent.click(within(await menu()).getByRole("option", { name }));
 const stage = (name: string) => screen.findByRole("region", { name });
 const type = async (name: string, value: string) => {
   await fireEvent.input(await screen.findByRole("textbox", { name }), { target: { value } });
@@ -29,8 +28,6 @@ const pick = async (name: string, choice: string) => {
   });
   await fireEvent.pointerUp(option);
 };
-const run = (subject: ReturnType<typeof showSettings>["subject"], id: string) =>
-  subject.commands?.find((command) => command.id === id)?.run();
 
 describe("the map's settings", () => {
   it("has every section once, each with a name and an icon", () => {
@@ -95,17 +92,45 @@ describe("the map's settings", () => {
     await screen.findByText("Read only: The map has no info.");
   });
 
-  it("goes back to the section before", async () => {
-    const { settings, subject } = showSettings();
-    await stage("Description");
-    const description = subject.page?.place?.();
-    await show("Players");
-    await stage("Players");
-    expect(settings.visited.map(({ key }) => key)).toEqual(["mapSettings:players"]);
-    expect(subject.page?.place?.()?.name()).toBe("Players");
+  it("opens on each section from the Map menu, in the order of its own menu", async () => {
+    const { subject, run } = showSettings();
+    const commands = subject.everywhere ?? [];
+    expect(commands.map(({ id }) => id)).toEqual(
+      sections.map((section) => sectionLooks[section].command),
+    );
+    expect(commands.map(({ menu }) => menu)).toEqual(
+      groups.flatMap(({ sections }, at) => sections.map(() => `map.${at + 1}`)),
+    );
+    for (const section of sections) {
+      run(sectionLooks[section].command);
+      const { name } = sectionLooks[section];
+      await stage(name);
+      expect(
+        within(await menu())
+          .getByRole("option", { selected: true })
+          .textContent?.trim(),
+      ).toBe(name);
+    }
+  });
 
-    description?.show();
-    await stage("Description");
+  it("goes through its menu by the arrow keys", async () => {
+    showSettings();
+    await fireEvent.keyDown(await menu(), { key: "ArrowDown" });
+    await stage("Options");
+    await fireEvent.keyDown(await menu(), { key: "End" });
+    await stage("Game Interface");
+  });
+
+  it("sends what is typed as it closes, and is closed then", async () => {
+    const { settings, subject } = showSettings();
+    expect(subject.inDialog?.open).toBe(true);
+    await fireEvent.input(await screen.findByRole("textbox", { name: "Name" }), {
+      target: { value: "Yours" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(settings.asked("set")).toHaveLength(1));
+    expect(subject.inDialog?.open).toBe(false);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });
 
@@ -174,12 +199,14 @@ describe("the forces", () => {
   it("shows none for a map without its own", async () => {
     const settings = new FakeSettings();
     settings.players = { ...settings.players, customForces: false };
-    const { subject } = showSettings(settings);
+    showSettings(settings);
     await show("Forces");
     await fireEvent.click(await screen.findByRole("button", { name: "Custom Forces" }));
     await waitFor(() => expect(settings.asked("useForces")).toEqual([{ custom: true }]));
     expect(screen.queryByRole("region", { name: "Us" })).toBeNull();
-    expect(subject.commands?.find(({ id }) => id === "addForce")?.ready?.()).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "New Force" }).disabled).toBe(
+      true,
+    );
   });
 });
 
@@ -313,11 +340,11 @@ describe("the technology", () => {
   });
 
   it("shows only what the map changes, and what the filter leaves", async () => {
-    const { subject } = showSettings();
+    const { run } = showSettings();
     await shown("Techtree");
-    run(subject, "changedOnly");
+    run("changedOnly");
     await waitFor(() => expect(screen.getAllByRole("treeitem")).toHaveLength(3));
-    run(subject, "clearFilters");
+    run("clearFilters");
     await fireEvent.input(screen.getByRole("textbox", { name: "Filter objects" }), {
       target: { value: "grunt" },
     });

@@ -1,23 +1,31 @@
-import { type Command, t } from "../controls/index.ts";
+import { type Command, type Shell, t } from "../controls/index.ts";
 import type { MapSettingsEditor } from "./editor.svelte.ts";
+import { groups, sectionLooks } from "./sections.ts";
 
-/** The page's commands. Those for the fields are the object editor's too. */
+/** What opens the dialog, on each of its sections: the first groups of the Map menu, on every page. */
+export function openingCommands(editor: MapSettingsEditor, shell: Shell): Command[] {
+  return groups.flatMap(({ sections }, at) =>
+    sections.map(
+      (section): Command => ({
+        id: sectionLooks[section].command,
+        menu: `map.${at + 1}`,
+        name: sectionLooks[section].opens,
+        keys: [],
+        ready: () => shell.map !== null,
+        run: () => editor.openOn(section),
+      }),
+    ),
+  );
+}
+
+/** The commands that count while the dialog is open. They are the object editor's too, and in no menu here, as the dialog is over those. */
 export function commandsOf(editor: MapSettingsEditor): Command[] {
-  const { panel, players, technology } = editor;
+  const { panel, technology } = editor;
   const shows = () => editor.sheet !== null && editor.object !== null;
   const selected = () => shows() && panel.selected !== null;
   return [
     {
-      id: "addForce",
-      menu: "edit.2",
-      name: t("command.addForce"),
-      keys: [],
-      ready: () => editor.section === "forces" && players.editable && !!players.view?.customForces,
-      run: players.addForce,
-    },
-    {
       id: "copy",
-      menu: "edit.3",
       name: t("command.copy"),
       keys: ["Ctrl+C"],
       ready: selected,
@@ -27,7 +35,6 @@ export function commandsOf(editor: MapSettingsEditor): Command[] {
     },
     {
       id: "paste",
-      menu: "edit.3",
       name: t("command.paste"),
       keys: ["Ctrl+V"],
       ready: selected,
@@ -37,23 +44,13 @@ export function commandsOf(editor: MapSettingsEditor): Command[] {
     },
     {
       id: "resetField",
-      menu: "edit.4",
       name: t("command.resetField"),
       keys: [],
       ready: () => editor.sheet !== null && panel.canReset,
       run: panel.resetSelected,
     },
     {
-      id: "resetSettings",
-      menu: "edit.4",
-      name: t("command.resetSettings"),
-      keys: [],
-      ready: () => editor.canReset,
-      run: editor.reset,
-    },
-    {
       id: "filterFields",
-      menu: "view.3",
       name: t("command.filterFields"),
       keys: ["Ctrl+F"],
       ready: () => editor.canFilter,
@@ -61,7 +58,6 @@ export function commandsOf(editor: MapSettingsEditor): Command[] {
     },
     {
       id: "fieldIds",
-      menu: "view.3",
       name: t("command.fieldIds"),
       keys: [],
       once: true,
@@ -72,7 +68,6 @@ export function commandsOf(editor: MapSettingsEditor): Command[] {
     },
     {
       id: "changedOnly",
-      menu: "view.3",
       name: t("command.changedOnly"),
       keys: [],
       once: true,
@@ -84,7 +79,6 @@ export function commandsOf(editor: MapSettingsEditor): Command[] {
     },
     {
       id: "clearFilters",
-      menu: "view.3",
       name: t("command.clearFilters"),
       keys: [],
       ready: () => editor.canFilter,
@@ -95,7 +89,6 @@ export function commandsOf(editor: MapSettingsEditor): Command[] {
     },
     {
       id: "collapseAll",
-      menu: "view.4",
       name: t("command.collapseAll"),
       keys: [],
       ready: () => editor.canFilter,
@@ -103,7 +96,6 @@ export function commandsOf(editor: MapSettingsEditor): Command[] {
     },
     {
       id: "expandAll",
-      menu: "view.4",
       name: t("command.expandAll"),
       keys: [],
       ready: () => editor.canFilter,

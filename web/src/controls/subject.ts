@@ -10,7 +10,10 @@ export type Icon = Component<{ size?: number; class?: string }>;
  * knows the shell only as `Shell`.
  */
 export type Subject = {
-  page: Page;
+  /** Without one it has a dialog (`inDialog`). */
+  page?: Page;
+  /** For what has a dialog in the place of a page. That is among its `dialogs`, and its commands count while it is open. */
+  inDialog?: InDialog;
   /** What it asks the user, over whichever page shows. */
   dialogs?: View;
   commands: Command[];
@@ -35,6 +38,12 @@ export type Subject = {
   /** For the subject that has the map's files: brings some in for the others. */
   importer?: Importer;
 };
+
+/** A subject that has a page. */
+export type PageSubject = Subject & { page: Page };
+
+/** The dialog that a subject has in the place of a page: what it is called, and whether it is open. */
+export type InDialog = { name: string; readonly open: boolean };
 
 /** Which triggers use something on the map. */
 export type UsedBy = {

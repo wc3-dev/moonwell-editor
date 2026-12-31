@@ -14,7 +14,7 @@ import { sounds } from "./sounds/index.ts";
 import { terrain } from "./terrain/index.ts";
 import { triggers } from "./triggers/index.ts";
 
-/** The subjects, in the order the switch at the top has their pages. A map opens on the first. This is the one place that lists them. */
+/** The subjects, in the order the switch at the top has their pages. A map opens on the first. The map's settings have no page. This is the one place that lists them. */
 export function subjects(shell: Shell): Subject[] {
   const lists = new ObjectLists(shell);
   const code = new SharedCode();

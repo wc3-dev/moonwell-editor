@@ -6,9 +6,9 @@ import {
   icons,
   nameWithKey,
   type Shell,
+  TextButton,
   type Tool,
   Toolbar,
-  ToolbarButton,
   t,
 } from "../controls/index.ts";
 import { FilterBar } from "../fields/index.ts";
@@ -45,21 +45,21 @@ const views = $derived<Tool[]>([
 </script>
 
 {#if section === "forces"}
-  <ToolbarButton
-    name={t("mapSettings.addForce")}
-    icon={icons.plus}
-    named="@[260px]:inline"
+  <TextButton
     disabled={!players.editable || !players.view?.customForces}
     onclick={() => void players.addForce()}
-  />
+  >
+    <icons.plus size={13} />
+    {t("mapSettings.addForce")}
+  </TextButton>
 {/if}
 {#if sheet}
-  <div class="ml-auto flex min-w-0 max-w-[520px] flex-[1_1_230px] items-center gap-1">
+  <div class="flex min-w-0 max-w-[460px] flex-[3_1_300px] items-center gap-1">
     <FilterBar {panel} />
     <Toolbar label={t("details.tools")} tools={views} class="shrink-0" />
   </div>
 {:else if technology.kind}
-  <div class="ml-auto flex min-w-0 max-w-[420px] flex-[1_1_200px] items-center gap-1">
+  <div class="flex min-w-0 max-w-[420px] flex-[3_1_260px] items-center gap-1">
     <FilterBox
       class="h-[22px] min-w-0 flex-1 px-2"
       label={t("tree.filterPlaceholder")}
@@ -77,7 +77,4 @@ const views = $derived<Tool[]>([
     />
     <Toolbar label={t("mapSettings.rows")} tools={folds} class="shrink-0" />
   </div>
-{:else}
-  <!-- As tall as with a filter. -->
-  <span class="h-[22px]"></span>
 {/if}

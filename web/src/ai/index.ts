@@ -1,4 +1,4 @@
-import { editorIcons, type Shell, type Subject, t, view } from "../controls/index.ts";
+import { editorIcons, type PageSubject, type Shell, t, view } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import type { SharedCode } from "../scripts/index.ts";
 import AiContents from "./AiContents.svelte";
@@ -13,7 +13,7 @@ import { AiEditor } from "./editor.svelte.ts";
  * The computer players' AIs as a subject: those in the map and in files of World Editor's AI Editor (.wai), and the map's scripts (.ai)
  * that were made of none.
  */
-export function ai(shell: Shell, lists: ObjectLists, code: SharedCode): Subject {
+export function ai(shell: Shell, lists: ObjectLists, code: SharedCode): PageSubject {
   const editor = new AiEditor(shell, lists, code);
   const shelf = view(AiShelf, { editor });
   return {

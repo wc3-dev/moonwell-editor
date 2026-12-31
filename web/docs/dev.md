@@ -26,7 +26,7 @@ Each folder in `src/` is a module. What another module may use of it is what its
 | `functions`    | A function in words, and what a parameter of it can be set to               | Controls, bridge, lists                                                    |
 | `triggers`     | The trigger page: the tree, what is selected in it, and dialogs             | Controls, bridge, settings, lists, functions, scripts                      |
 | `ai`           | The AI page: the parts of an AI, its lists, and what can be added to them   | Controls, bridge, settings, lists, values, functions, scripts              |
-| `mapSettings`  | The page of the map's settings: its fields, players, forces and technology  | Controls, bridge, settings, lists, values, fields                          |
+| `mapSettings`  | The map's settings in a dialog: fields, players, forces and technology      | Controls, bridge, settings, lists, values, fields                          |
 | `console`      | What is wrong with the map, and the shells, in xterm.js                     | Controls, bridge, settings                                                 |
 | `shell`        | Everything around the pages (below)                                         | Controls, bridge, settings                                                 |
 
@@ -68,6 +68,10 @@ The shell is everything around the pages: the top bar with the menus and the swi
 how large, the status bar, the start page, the command palette, the settings, and opening, saving and closing. It knows no
 subject. A subject is a function that takes the `Shell` and gives a `Subject`: its page, by the areas below, its commands, and
 what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls each one.
+
+- **A subject can have a dialog in the place of a page** (`Subject.inDialog`), as the map's settings do. Its commands count while that
+  is open, with undo, redo and save, and nothing else does. A dialog lets them run with `commands`; any other has all keys, also one
+  that comes over it (`dialogHasKeys`).
 
 - **A command** has an id, a name, its keys, and what it does. Once a subject has it, it is in the palette and in the list of
   hotkeys, and its key works while the subject's page shows. The id is its name in the user's `hotkeys.json`, so it never
@@ -124,6 +128,8 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   it does nothing more in what has the focus then (`controls/dialogs.ts`).
 - **The buttons of a dialog** go from the main one to the one that leaves it. `Dialog` has that last one itself, called Cancel unless
   `leave` says otherwise, and `actions` has only the others. A dialog with a red button opens with the focus on Cancel.
+- **A dialog of several parts** has a menu of them at its left (mdlsvensson, 2026-12-31) and no tabs: `SideDialog`. The arrow keys go
+  through the menu, and the dialog is as large whichever part shows.
 - **A panel under a button** (`Popover`) takes the focus from the button and gives it back. It leaves it in a text or a box that has it,
   such as the text that a colour is picked for.
 - **What is open over the page closes for what comes.** A command, by its key too, closes the menus and the lists of choices before it
@@ -634,10 +640,12 @@ condition that shows in `Condition`.
 - **One thing at a time is done to the lines** (`Lines.#inTurn`), as their places are right only once the last edit shows. A line that is
   added waits for the one before it. A move does not wait, it is left out: so a key held down goes on when the last step shows.
 
-## The page of the map's settings
+## The dialog of the map's settings
 
-`MapSettingsEditor` (`mapSettings/editor.svelte.ts`) is what the page shows: one section of the settings (`sections.ts`), which the
-contents list. A section is a sheet of fields, or one of players, forces, start priorities and the three kinds of technology.
+The map's settings have no page: each section is in the Map menu, and opens the one dialog with all of them in its menu (mdlsvensson,
+2026-12-31). `MapSettingsEditor` (`mapSettings/editor.svelte.ts`) is what that shows: one section of the settings (`sections.ts`). A
+section is a sheet of fields, or one of players, forces, start priorities and the three kinds of technology. An edit counts at once, as on
+a page, so the dialog has nothing to confirm.
 
 - **A sheet shows as an object's fields do** (`Fields`): the core gives its settings in the same form (`HasFields`). What is said of a kind
   of object, such as its favourites and hidden categories, is said of a sheet by its name. Its categories stand as they come.

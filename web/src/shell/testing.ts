@@ -4,7 +4,14 @@ import { flushSync } from "svelte";
 import { vi } from "vitest";
 import { connect, type GameDataState, type MapState } from "../bridge/index.ts";
 import { answered, FakeCore, mapAt } from "../bridge/testing.ts";
-import { type Command, type Console, type Shell, type Subject, view } from "../controls/index.ts";
+import {
+  type Command,
+  type Console,
+  type PageSubject,
+  type Shell,
+  type Subject,
+  view,
+} from "../controls/index.ts";
 import { startSettings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { EditorShell } from "./shell.svelte.ts";
@@ -68,7 +75,7 @@ export const command = (id: string, ...keys: string[]): Command => ({
 const nothing = (() => ({})) as never;
 
 /** A subject with an empty page. */
-export function aSubject(id: string, name: string, ...commands: Command[]): Subject {
+export function aSubject(id: string, name: string, ...commands: Command[]): PageSubject {
   return { page: { id, name, icon: nothing, stage: view(nothing, {}) }, commands };
 }
 

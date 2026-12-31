@@ -6,7 +6,7 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 
 ### Added
 
-- **Map Settings**, on a page of their own called Map (`Ctrl+8`), with everything that World Editor's Scenario menu sets:
+- **Map Settings**, in the Map menu, with everything that World Editor's Scenario menu sets. They open in one window with a menu at its left:
   - the map's name, suggested players, description and author,
   - its options, fog, camera zoom, water, weather, light and sound environment, graphics modes and data set,
   - the loading screen with its texts, and the prologue screen of a map that has one,
@@ -20,6 +20,10 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - **Post processing**: all 32 values of World Editor's dialog.
 - All settings have a filter, "Changed only", favourites, copy and paste, undo, and a way back to the standard value, as the fields of the
   Object Editor do. Icons, pictures, models and music are picked from the game's and the map's own.
+
+### Changed
+
+- Preferences has a menu at its left in place of tabs, and stays the same size whichever part shows.
 
 ## 0.4.2 (2026-12-31)
 

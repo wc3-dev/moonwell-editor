@@ -1,4 +1,3 @@
-import { tick } from "svelte";
 import {
   type ChoiceList,
   errorText,
@@ -9,7 +8,7 @@ import {
   type SettingSheet,
   type SheetView,
 } from "../bridge/index.ts";
-import { type Place, type Shell, sendTyped, t } from "../controls/index.ts";
+import { type Shell, sendTyped, t } from "../controls/index.ts";
 import { FieldPanel, type FieldsHost, type HasFields } from "../fields/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import { settingParts } from "./parts.ts";
@@ -19,10 +18,13 @@ import { Technology } from "./technology.svelte.ts";
 
 const messages = part("mapSettings");
 
-/** The editor of the map's settings: the section that shows, and what is in it. */
+/** The editor of the map's settings: their dialog, the section that shows, and what is in it. */
 export class MapSettingsEditor implements FieldsHost {
-  /** What shows. It stays from map to map. */
+  /** What shows. */
   section = $state.raw<Section>("description");
+  /** Whether the user has the dialog open. */
+  #asked = $state(false);
+  readonly isOpen: boolean = $derived.by(() => this.#asked && this.#shell.map !== null);
 
   readonly lists: ObjectLists;
   /** The settings of a section that are single values. */
@@ -109,6 +111,7 @@ export class MapSettingsEditor implements FieldsHost {
 
   /** Goes to an object, on its page. */
   open(kind: Kind, id: string): void {
+    this.close();
     this.#shell.showObject?.(kind, id);
   }
 
@@ -123,50 +126,27 @@ export class MapSettingsEditor implements FieldsHost {
     return this.sheet !== null || technologyOf(this.section) !== null;
   }
 
-  // Going from section to section.
+  // What shows.
 
-  /** Shows a section, to which back goes from the next one. */
+  /** Shows a section. */
   readonly show = (section: Section): void => {
     if (section === this.section) return;
-    this.#shell.visit(this.#placeOf(section));
-    this.#show(section);
-  };
-
-  #show(section: Section): void {
     // What is typed is for the section that shows still.
     sendTyped();
     this.section = section;
     // A name that was looked for in one is seldom in the next.
     this.panel.filter = "";
     this.technology.filter = "";
-  }
+  };
 
-  /** What shows now, as a place to go back to. */
-  readonly placeNow = (): Place => this.#placeOf(this.section);
+  /** Opens the dialog on a section. */
+  readonly openOn = (section: Section): void => {
+    this.show(section);
+    this.#asked = true;
+  };
 
-  /** A section as a place to go back to, scrolled as it was. */
-  #placeOf(section: Section): Place {
-    let scrolled = 0;
-    const sheet = sheetOf(section);
-    return {
-      key: `mapSettings:${section}`,
-      name: () => sectionLooks[section].name,
-      note: "",
-      leave: () => {
-        if (!sheet) return;
-        // Another page may show by now, and the list be gone.
-        const { list } = this.panel;
-        scrolled = list?.scrollTop ?? this.panel.scrolledOf({ kind: sheet, id: sheet }) ?? 0;
-      },
-      show: async () => {
-        this.#show(section);
-        if (!sheet) return;
-        await this.#sheets.caughtUp({ sheet });
-        await tick();
-        const { list } = this.panel;
-        // The user may have gone on already.
-        if (this.section === section && list) list.scrollTop = scrolled;
-      },
-    };
-  }
+  readonly close = (): void => {
+    sendTyped();
+    this.#asked = false;
+  };
 }

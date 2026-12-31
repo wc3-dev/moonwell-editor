@@ -1,4 +1,11 @@
-import { editorIcons, type Fact, type Shell, type Subject, t, view } from "../controls/index.ts";
+import {
+  editorIcons,
+  type Fact,
+  type PageSubject,
+  type Shell,
+  t,
+  view,
+} from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import { commandsOf, mapCommands } from "./commands.ts";
 import TerrainContents from "./contents/TerrainContents.svelte";
@@ -13,7 +20,7 @@ import { TerrainEditor } from "./terrain.svelte.ts";
 const pageId = "showTerrain";
 
 /** The map's terrain as a subject: the map drawn, with what stands on it, and the tools that change it. */
-export function terrain(shell: Shell, lists: ObjectLists): Subject {
+export function terrain(shell: Shell, lists: ObjectLists): PageSubject {
   const editor = new TerrainEditor(shell);
   return {
     page: {

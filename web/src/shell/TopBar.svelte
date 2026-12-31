@@ -142,7 +142,7 @@ const button =
     role="group"
     aria-label={t("topBar.pages")}
   >
-    {#each shell.subjects as subject (subject.page.id)}
+    {#each shell.pages as subject (subject.page.id)}
       {@const { id, name, icon: Icon } = subject.page}
       {@const shows = shell.page === subject.page}
       <button

@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
-import { flushSync } from "svelte";
-import { SvelteMap } from "svelte/reactivity";
+import { createRawSnippet, flushSync } from "svelte";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answered, mapAt, refused } from "../bridge/testing.ts";
 import {
   allMade,
+  Dialog,
   Heading,
   NumberInput,
+  type PageSubject,
   Select,
   type Subject,
   sendTyped,
@@ -184,6 +186,60 @@ describe("a key", () => {
     expect(await press("s", { ctrlKey: true })).toBe(false);
     expect(await press("q", { ctrlKey: true })).toBe(true);
     expect(asked("map.save")).toEqual([]);
+  });
+
+  it("is of the subject whose dialog is open, else undo and save, and of nothing under that", async () => {
+    const open = new SvelteSet<string>();
+    const [filters, copies] = [command("filterFields", "Ctrl+F"), command("copy", "Ctrl+C")];
+    const under = [command("filterContents", "Ctrl+F"), command("copy", "Ctrl+C")] as const;
+    const props = {
+      title: "Water",
+      oncancel: () => open.clear(),
+      commands: true,
+      children: createRawSnippet(() => ({ render: () => "<p>Deep</p>" })),
+    };
+    const settings: Subject = {
+      inDialog: {
+        name: "Settings",
+        get open() {
+          return open.has("water");
+        },
+      },
+      commands: [filters, copies],
+      everywhere: [{ ...command("mapWater", "F8"), run: () => open.add("water") }],
+    };
+    const { shell, asked } = await showWindow({ "map.save": () => refused("failed") }, undefined, [
+      aSubject("showTerrain", "Terrain Editor", ...under),
+      aSubject("showObjects", "Object Editor"),
+      settings,
+    ]);
+    await shell.session.open("A");
+    expect(shell.pages.map(({ page }) => page.name)).toEqual(["Terrain Editor", "Object Editor"]);
+    await press("f", { ctrlKey: true });
+    expect(under[0].run).toHaveBeenCalledOnce();
+
+    await press("F8");
+    const { unmount } = render(Dialog, { props });
+    await press("f", { ctrlKey: true });
+    await press("c", { ctrlKey: true });
+    await press("Tab", { ctrlKey: true });
+    await press("s", { ctrlKey: true });
+    expect([filters.run, copies.run].map((run) => vi.mocked(run).mock.calls.length)).toEqual([
+      1, 1,
+    ]);
+    expect(under.map(({ run }) => vi.mocked(run).mock.calls.length)).toEqual([1, 0]);
+    expect(shell.page?.name).toBe("Terrain Editor");
+    expect(asked("map.save")).toHaveLength(1);
+
+    // One that comes over it has the keys, as any other.
+    const over = render(Dialog, { props: { ...props, title: "Sure?", commands: false } });
+    await press("f", { ctrlKey: true });
+    expect(filters.run).toHaveBeenCalledOnce();
+    over.unmount();
+    unmount();
+    open.clear();
+    await press("c", { ctrlKey: true });
+    expect(under[1].run).toHaveBeenCalledOnce();
   });
 
   it("is a dialog's while one is open", async () => {
@@ -952,7 +1008,7 @@ describe("the areas", () => {
   });
 
   it("come back with F11 also when the shelf came after the others were folded away", async () => {
-    const [terrain, objects] = twoPages() as [Subject, Subject];
+    const [terrain, objects] = twoPages() as [PageSubject, PageSubject];
     const lists = new SvelteMap([["shelf", false]]);
     const { shelf } = terrain.page;
     Object.defineProperty(terrain.page, "shelf", {

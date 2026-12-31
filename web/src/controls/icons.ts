@@ -63,6 +63,7 @@ import hammer from "./icons/hammer.svg?raw";
 import house from "./icons/house.svg?raw";
 import housePlus from "./icons/housePlus.svg?raw";
 import image from "./icons/image.svg?raw";
+import keyboard from "./icons/keyboard.svg?raw";
 import leaf from "./icons/leaf.svg?raw";
 import loading from "./icons/loading.svg?raw";
 import lock from "./icons/lock.svg?raw";
@@ -71,7 +72,6 @@ import lower from "./icons/lower.svg?raw";
 import map from "./icons/map.svg?raw";
 import mapFile from "./icons/mapFile.svg?raw";
 import mapPlus from "./icons/mapPlus.svg?raw";
-import mapSettings from "./icons/mapSettings.svg?raw";
 import minus from "./icons/minus.svg?raw";
 import mirrorX from "./icons/mirrorX.svg?raw";
 import mirrorY from "./icons/mirrorY.svg?raw";
@@ -182,6 +182,7 @@ export const icons = {
   house: drawn(house),
   housePlus: drawn(housePlus),
   image: drawn(image),
+  keyboard: drawn(keyboard),
   leaf: drawn(leaf),
   loading: drawn(loading),
   lock: drawn(lock),
@@ -190,7 +191,6 @@ export const icons = {
   map: drawn(map),
   mapFile: drawn(mapFile),
   mapPlus: drawn(mapPlus),
-  mapSettings: drawn(mapSettings),
   minus: drawn(minus),
   mirrorX: drawn(mirrorX),
   mirrorY: drawn(mirrorY),
