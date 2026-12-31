@@ -58,6 +58,8 @@ export type Host = {
   moved(): void;
   /** The map looks another way from above (`picture`): there is another, or more of it has loaded. */
   changed(): void;
+  /** The graphics card is lost, so that nothing shows, or is back. */
+  lost(is: boolean): void;
   /** Whether the user moves the camera as with a touchpad (steering.ts). */
   touchpad(): boolean;
   /** How fast the camera flies, in the map's units a second. */
@@ -158,6 +160,8 @@ export class MapView {
     this.canvas = document.createElement("canvas");
     this.canvas.className = "block h-full w-full outline-none";
     this.canvas.tabIndex = 0;
+    this.canvas.addEventListener("webglcontextlost", () => host.lost(true));
+    this.canvas.addEventListener("webglcontextrestored", () => host.lost(false));
     steer(this.canvas, this);
   }
 

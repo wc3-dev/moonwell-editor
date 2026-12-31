@@ -6,6 +6,7 @@ class FakeCanvas extends EventTarget {
   lost = false;
   /** Which corner of a triangle it was told to go by, each time. */
   readonly told: number[] = [];
+  readonly style = { opacity: "" };
 
   getContext(): object {
     return {
@@ -52,6 +53,14 @@ describe("GlHost", () => {
     expect([made, dropped]).toEqual([[1], [1]]);
     canvas.restore();
     expect([made, dropped]).toEqual([[1, 2], [1]]);
+  });
+
+  it("hides the canvas while it is lost, on which the browser draws a white page", () => {
+    const { canvas } = hosted();
+    canvas.lose();
+    expect(canvas.style.opacity).toBe("0");
+    canvas.restore();
+    expect(canvas.style.opacity).toBe("");
   });
 
   it("drops what there was when there is something else to make", () => {

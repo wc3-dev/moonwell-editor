@@ -25,6 +25,10 @@ internal sealed class PageView : Control
     private const int MostEnds = 3;
     private const long EndsWithin = 60_000;
 
+    // The browser gives a page no graphics card any more once that was lost twice, as it cannot know which page is to blame. This
+    // one is the only page, and draws in Classic when the other graphics are too much for the card.
+    private const string BrowserArguments = "--disable-domain-blocking-for-3d-apis";
+
     // A page that does not say that it has painted is broken. It is shown all the same after this long, with what it says of it.
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(3);
 
@@ -120,7 +124,8 @@ internal sealed class PageView : Control
         CoreWebView2Environment environment;
         try
         {
-            environment = await CoreWebView2Environment.CreateAsync(userDataFolder: _source.BrowserData);
+            environment = await CoreWebView2Environment.CreateAsync(
+                userDataFolder: _source.BrowserData, options: new CoreWebView2EnvironmentOptions(BrowserArguments));
         }
         catch (Exception) when (begun != _begun)
         {

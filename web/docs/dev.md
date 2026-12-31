@@ -260,6 +260,9 @@ the page asks the development host for few at a time.
 - **The renderer can be made again at any time.** The graphics card may take the canvas's context away, and a map that is read
   again, or looks another way, needs another. `GlHost` then makes a new `MapRenderer` from the view's `Shown`, so everything it
   draws has to be in there.
+- **A graphics card that is lost twice within two minutes** has too much to do. The terrain page then sets the graphics mode to Classic, in the
+  user's settings too, and says so over the map (`terrain/card.svelte.ts`). The browser itself would give the page no WebGL any more
+  from the second time on: the window has it not do that (`PageView` in the app).
 - **It lives as long as the page does.** `attach` puts its canvas in an element, and it draws only while it is in one. What it
   has loaded stays, so coming back from another page shows the map at once.
 

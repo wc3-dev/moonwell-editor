@@ -13,6 +13,7 @@ import { allLayers, type Layers, MapView, type Mark, type View } from "../mapVie
 import { settings } from "../settings/index.ts";
 import { Folding } from "../values/index.ts";
 import { viewThrough } from "./aim.ts";
+import { Card } from "./card.svelte.ts";
 import { around } from "./change.ts";
 import { areaAfter, areaRect, type Corners } from "./choosing.ts";
 import { Chosen, type Held, type Some, someOf } from "./chosen.svelte.ts";
@@ -60,6 +61,7 @@ const nothing: ReadonlySet<number> = new Set();
 export class TerrainEditor implements Kit {
   readonly view: MapView;
   readonly drawn: DrawnMap;
+  readonly card = new Card();
   readonly tools: Tools;
   readonly offers: Offers;
   readonly chosen: Chosen;
@@ -122,6 +124,12 @@ export class TerrainEditor implements Kit {
       },
       changed: () => {
         this.pictures++;
+      },
+      lost: (is) => {
+        // The map before a change of mode still shows until the new one is there.
+        const mode = settings.graphicsMode === "sd" ? "sd" : this.mode;
+        if (!is) this.card.isLost = false;
+        else if (this.card.lose(mode)) settings.graphicsMode = "sd";
       },
       touchpad: () => settings.cameraControls === "touchpad",
       flySpeed: () => this.sight.flySpeed,
@@ -262,6 +270,12 @@ export class TerrainEditor implements Kit {
     const notes: Note[] = [];
     if (problem) notes.push({ text: t("terrain.failed", { error: problem }), warn: true });
     else if (!ready) notes.push({ text: t("terrain.loading"), warn: false });
+    const { failed, isLost } = this.card;
+    if (isLost) notes.push({ text: t("terrain.cardLost"), warn: true });
+    if (failed) {
+      const mode = t(`graphics.${failed}`);
+      notes.push({ text: t("terrain.cardFailed", { mode }), warn: true });
+    }
     if (graphics === "none") notes.push({ text: t("terrain.noWebGl"), warn: true });
     if (graphics === "software") notes.push({ text: t("terrain.software"), warn: true });
     for (const text of scene?.problems ?? []) notes.push({ text, warn: true });
@@ -526,6 +540,9 @@ export class TerrainEditor implements Kit {
         }
         this.#corners = scene;
       });
+    });
+    $effect(() => {
+      if (settings.graphicsMode !== "sd") this.card.failed = null;
     });
     $effect(() => {
       view.limited = this.sight.limited;

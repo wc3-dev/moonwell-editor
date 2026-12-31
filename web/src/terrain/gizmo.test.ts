@@ -27,6 +27,7 @@ function viewOf(camera: typeof above): MapView {
   const view = new MapView({
     read: async () => null,
     moved: () => {},
+    lost: () => {},
     changed: () => {},
     touchpad: () => false,
     flySpeed: () => 1000,

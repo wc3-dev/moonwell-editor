@@ -83,6 +83,8 @@ what is being typed is lost, and what runs in the terminal ends.
 - **A page that does not answer** may only be busy, and nobody can know which. WebView2 says so once, 16 seconds after the first
   click or key it did not take, and never says that it is over. So the window asks the user whether to wait or to load the page
   again, and asks once more after a while. A script that waits in the page ends when it is free, and the question goes with it.
+- **The browser's process for the graphics card** starts again by itself when it ended, and the page draws the map anew. From the second
+  time on the browser would keep the card from the page for good, which `PageView` has it not do (`BrowserArguments`).
 
 ## The log of errors
 

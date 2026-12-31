@@ -17,6 +17,7 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - In the Trigger Editor, `Tab` and `Shift+Tab` go to every value of a line, also to those inside another: from "Unit-type of (Triggering unit)" to "Triggering unit", and then to the next. `Enter` still takes a value with all that is in it.
 - A map that has one of those rains, in a region or everywhere, is read whole: its regions could not be edited.
 - Player 24's start location has World Editor's colour on the minimap.
+- The map no longer stays white, with a small sad face, when the graphics card stops. It comes back by itself, and shows in Classic when Reforged or Definitive Edition stop the card twice.
 
 ## 0.4.0 (2026-12-30)
 

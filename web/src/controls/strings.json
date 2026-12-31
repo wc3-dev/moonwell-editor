@@ -1002,6 +1002,8 @@
   "terrain.cameraChosen": "Camera",
   "terrain.cameraFromView": "New camera from view",
   "terrain.cameraLook": "Look through",
+  "terrain.cardFailed": "The graphics card stopped twice in {mode}, so the map shows in Classic now.",
+  "terrain.cardLost": "The graphics card stopped. The map shows again once it is back.",
   "terrain.chance": "Chance %",
   "terrain.chanceLeft": "{left}% for nothing",
   "terrain.chanceOver": "{over}% over 100",

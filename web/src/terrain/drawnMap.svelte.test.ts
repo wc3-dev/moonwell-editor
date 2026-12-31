@@ -24,6 +24,7 @@ beforeEach(async () => {
   view = new MapView({
     read: async () => null,
     moved: () => {},
+    lost: () => {},
     changed: () => {},
     touchpad: () => false,
     flySpeed: () => 1000,

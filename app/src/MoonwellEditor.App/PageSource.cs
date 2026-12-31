@@ -14,13 +14,14 @@ internal sealed record PageSource
 
     /// <summary>
     /// The page beside the program. A Debug build shows the one at <c>MOONWELL_EDITOR_DEV_URL</c> instead when that is set.
-    /// WebView2's files are not in the old editor's folder, as each may be open while the other is.
+    /// WebView2's files are not in the old editor's folder, nor in that of 0.4.0 and before (<c>WebView2</c>), as each may be open while the
+    /// other is: programs share a folder only when they start the browser with the same arguments. Other arguments need another folder.
     /// </summary>
     public static PageSource OfProgram() => new()
     {
         Folder = Path.Combine(AppContext.BaseDirectory, "wwwroot"),
         BrowserData = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MoonwellEditor", "app", "WebView2"),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MoonwellEditor", "app", "Browser"),
 #if DEBUG
         Server = Environment.GetEnvironmentVariable("MOONWELL_EDITOR_DEV_URL") is { Length: > 0 } url ? url : null,
 #endif
