@@ -234,7 +234,14 @@ export class FakeAis {
     this.views = this.views.map((view, at) => (at === of ? { ...view, ...change } : view));
     const part = { version: this.#version, changes: 0 };
     const parts = { ai: part, imports: part, triggers: part, objects: { version: 1, changes: 0 } };
-    const state = { dirty: false, canUndo: false, canRedo: false, parts };
+    const state = {
+      dirty: false,
+      canUndo: false,
+      canRedo: false,
+      title: null,
+      options: null,
+      parts,
+    };
     this.#map.set("open", { id: idOf(info.path), info, state });
   }
 

@@ -177,7 +177,7 @@ export class EditorShell implements Shell {
   get facts(): readonly Fact[] {
     const { map } = this;
     if (!map) return [];
-    return [...mapFacts(map.info), ...this.subjects.flatMap(({ facts }) => facts?.() ?? [])];
+    return [...mapFacts(map), ...this.subjects.flatMap(({ facts }) => facts?.() ?? [])];
   }
 
   /** Whether the user can open a map now. */

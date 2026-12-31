@@ -19,7 +19,14 @@ const place = document.body.appendChild(document.createElement("span"));
 
 function open() {
   connect(new FakeCore(() => answered({ samples: [footman({ model: "Tree.mdl" })] })));
-  const state = { dirty: false, canUndo: false, canRedo: false, parts: {} };
+  const state = {
+    dirty: false,
+    canUndo: false,
+    canRedo: false,
+    title: null,
+    options: null,
+    parts: {},
+  };
   const pictures = new TypePictures({ map: { id: 1, info: mapAt("C:\\Maps\\Sample"), state } });
   /** The picture some time after its place has come into view. */
   return async () => {

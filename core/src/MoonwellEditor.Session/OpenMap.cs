@@ -22,6 +22,9 @@ public sealed class OpenMap
     private readonly HashSet<IMapPart> _found = [];
     private bool _editing;
 
+    // The map's name as its info has it, a TRIGSTR_n for most maps; null when it has no info file the editor can read.
+    private string? _name;
+
     // Whether a save that failed wrote files outside the map before that: what the edits left of those is unsaved again once the
     // edits are undone.
     private bool _wroteOutside;
@@ -42,6 +45,9 @@ public sealed class OpenMap
         _files = new MapFiles(store);
         Store = store;
         Options = MapFiles.OnDisk(() => MapOptions.Read(store));
+        var header = MapFiles.OnDisk(() => MapOptions.Header(store));
+        _name = header?.Name;
+        Expansion = header?.Expansion;
         Strings = new MapStrings(this);
         Parts = parts(this);
         Problems =
@@ -63,6 +69,12 @@ public sealed class OpenMap
     /// save, as the mark of a melee map is part of it (<see cref="MeleeMark"/>).
     /// </summary>
     public MapOptions? Options { get; private set; }
+
+    /// <summary>The map's name as it is now, for the user; null when it has no info file the editor can read.</summary>
+    public string? Title => _name is { } name ? Strings.Shown(name) : null;
+
+    /// <summary>Whether it is a Frozen Throne map; null when it has no info file the editor can read.</summary>
+    public bool? Expansion { get; }
 
     /// <summary>The extension with which an archive of the map keeps its data version (<see cref="MapOptions.ExtensionOf"/>).</summary>
     /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: the map cannot be read.</exception>
@@ -202,6 +214,19 @@ public sealed class OpenMap
             {
                 edit.Touch(part);
             }
+        }
+    }
+
+    /// <summary>Follows, in the same edit, the name that the edit gives the map in its info (<see cref="Title"/>).</summary>
+    /// <param name="edit">The edit that is being made.</param>
+    /// <param name="after">The name now, which can be the same, and a <c>TRIGSTR_n</c>.</param>
+    public void SetName(Edit edit, string after)
+    {
+        var before = _name;
+        if (before != after)
+        {
+            _name = after;
+            edit.Did(() => _name = after, () => _name = before);
         }
     }
 
@@ -416,7 +441,7 @@ public sealed class OpenMap
     {
         var parts = Parts.ToDictionary(part => part.Name, part => new PartState(_versions[part], ChangesOf(part)));
         var dirty = _files.PartlySaved || ((_history.Dirty || _wroteOutside) && parts.Values.Any(part => part.Changes > 0));
-        return new MapState(dirty, _history.CanUndo, _history.CanRedo, parts);
+        return new MapState(dirty, _history.CanUndo, _history.CanRedo, Title, Options, parts);
     }
 
     // A reason in one can come from Windows or a library, with line ends of its own.
@@ -501,8 +526,11 @@ public sealed record CopyFiles(IReadOnlyList<(string Name, byte[]? Bytes)> Files
 /// <param name="Dirty">True when there are edits that are not saved.</param>
 /// <param name="CanUndo">True when there is an edit to undo.</param>
 /// <param name="CanRedo">True when there is an undone edit to make again.</param>
+/// <param name="Title">The map's name from its info file (Scenario > Map Description); null when it has none.</param>
+/// <param name="Options">Its game data option; null when its info file does not say.</param>
 /// <param name="Parts">Each subject's part of the map, by the subject's name (<c>objects</c>).</param>
-public sealed record MapState(bool Dirty, bool CanUndo, bool CanRedo, IReadOnlyDictionary<string, PartState> Parts);
+public sealed record MapState(
+    bool Dirty, bool CanUndo, bool CanRedo, string? Title, MapOptions? Options, IReadOnlyDictionary<string, PartState> Parts);
 
 /// <summary>Where one subject's part of the open map stands.</summary>
 /// <param name="Version">

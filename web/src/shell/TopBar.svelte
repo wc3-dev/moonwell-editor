@@ -21,7 +21,7 @@ type Way = "back" | "forward";
 
 let { shell }: { shell: EditorShell } = $props();
 
-const info = $derived(shell.map?.info);
+const map = $derived(shell.map);
 const window = $derived(shell.frame.state);
 const steps = $derived<Record<Way, Step[]>>({
   back: shell.history.behind,
@@ -162,9 +162,9 @@ const button =
     {/each}
   </div>
   <div class="flex min-w-0 items-center justify-end self-stretch">
-    <span class="min-w-0 truncate px-2" title={info?.path}>
-      {#if info}
-        <b class="font-semibold text-normal">{titleOf(info)}</b>
+    <span class="min-w-0 truncate px-2" title={map?.info.path}>
+      {#if map}
+        <b class="font-semibold text-normal">{titleOf(map)}</b>
       {:else}
         <span class="text-muted">{t("window.app")}</span>
       {/if}

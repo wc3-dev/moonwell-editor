@@ -35,6 +35,8 @@ export const stateOf = (version: number, dirty = false): MapState => ({
   dirty,
   canUndo: dirty,
   canRedo: false,
+  title: null,
+  options: null,
   parts: { objects: { version, changes: dirty ? 1 : 0 } },
 });
 /** What the core tells when the map has changed. */

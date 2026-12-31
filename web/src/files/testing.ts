@@ -78,7 +78,14 @@ export class ImportsCore {
 
   get state(): MapState {
     const imports = { version: this.#version, changes: this.#version - 1 };
-    return { dirty: false, canUndo: false, canRedo: false, parts: { imports } };
+    return {
+      dirty: false,
+      canUndo: false,
+      canRedo: false,
+      title: null,
+      options: null,
+      parts: { imports },
+    };
   }
 
   /** What the page asked by a command, in order. */

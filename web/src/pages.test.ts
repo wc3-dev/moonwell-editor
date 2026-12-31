@@ -32,7 +32,7 @@ let version = 1;
 const state = (dirty: boolean): MapState => {
   const part = { version, changes: dirty ? 1 : 0 };
   const parts = { triggers: part, objects: part, terrain: part, sounds: part, imports: part };
-  return { dirty, canUndo: dirty, canRedo: false, parts };
+  return { dirty, canUndo: dirty, canRedo: false, title: null, options: null, parts };
 };
 
 /** The core's answer to an edit. */

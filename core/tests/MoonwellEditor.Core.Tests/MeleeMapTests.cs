@@ -126,14 +126,15 @@ public sealed class MeleeMapTests : IDisposable
     {
         await Open();
         Change(info => info.GameDataVersion = GameDataVersion.TFT);
-        var before = (await _page.Ask("map.open", new { path = _files.Map, discard = true })).GetProperty("options").GetRawText();
+        async Task<string> Options() => (await _page.Ask("map.current")).GetProperty("state").GetProperty("options").GetRawText();
+        await _page.Ask("map.open", new { path = _files.Map, discard = true });
+        var before = await Options();
         await _page.Ask("terrain.place", Placed("unit", "hfoo", 0));
 
-        var saved = (await _page.Ask("map.saveAs", new { path = _files.Map })).GetProperty("map").GetProperty("options").GetRawText();
+        await _page.Ask("map.saveAs", new { path = _files.Map });
 
         Assert.False(Marked);
-        Assert.NotEqual(before, saved);
-        Assert.Equal(saved, (await _page.Ask("map.current")).GetProperty("map").GetProperty("options").GetRawText());
+        Assert.NotEqual(before, await Options());
     }
 
     // What the editor cannot change yet.

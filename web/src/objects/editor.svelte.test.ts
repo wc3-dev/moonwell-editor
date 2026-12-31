@@ -133,7 +133,11 @@ class Objects {
 
 function openMap(path: string, version = 1, info = mapAt(path)): OpenMap {
   const parts = { objects: { version, changes: 0 } };
-  return { id: idOf(path), info, state: { dirty: false, canUndo: false, canRedo: false, parts } };
+  return {
+    id: idOf(path),
+    info,
+    state: { dirty: false, canUndo: false, canRedo: false, title: null, options: null, parts },
+  };
 }
 
 let core: Objects;

@@ -1237,10 +1237,17 @@ describe("the top bar", () => {
     expect(stop.run).toHaveBeenCalledTimes(1);
   });
 
-  it("says which map is open, and where in its tooltip", async () => {
-    const info = mapAt("C:\\Maps\\Arena", { title: "|cffff0000Troll|r Arena", expansion: true });
-    await showWindow({ "map.current": () => answered({ map: info, state: stateOf(1) }) });
-    expect(screen.getByTitle("C:\\Maps\\Arena").textContent?.trim()).toBe("Troll Arena");
+  it("says which map is open, by its name as it is now, and where in its tooltip", async () => {
+    const state = { ...stateOf(1), title: "|cffff0000Troll|r Arena" };
+    const { core, shell } = await showWindow({
+      "map.current": () => answered({ map: mapAt("C:\\Maps\\Arena"), state }),
+    });
+    const shown = () => screen.getByTitle("C:\\Maps\\Arena").textContent?.trim();
+    expect(shown()).toBe("Troll Arena");
+    core.tell(changed({ ...stateOf(2, true), title: "Orc Arena" }));
+    flushSync();
+    expect(shown()).toBe("Orc Arena");
+    expect(shell.facts[0]?.value).toBe("Orc Arena");
   });
 
   it("has the window's buttons, but not in a browser", async () => {
@@ -1347,12 +1354,12 @@ describe("the status bar", () => {
     values: "custom_v1",
     objects: "base",
   };
-  const open = (more: object) => ({
-    "map.current": () => answered({ map: mapAt("A", more), state: stateOf(1) }),
+  const open = (map: object, state: object = {}) => ({
+    "map.current": () => answered({ map: mapAt("A", map), state: { ...stateOf(1), ...state } }),
   });
 
   it("names the game's data and the tables the map reads", async () => {
-    await showWindow(open({ options }));
+    await showWindow(open({}, { options }));
     const text = screen.getByText("Game data Warcraft III · custom_v1");
     expect(text.title).toBe(
       "C:\\Warcraft III\nCustom · Frozen Throne: the values of custom_v1, the objects of the base tables.",

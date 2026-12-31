@@ -87,7 +87,7 @@ export function refused(code: ErrorCode, message = `Refused: ${code}`): Answer {
 
 /** A map folder at a path, with nothing known of it but what is given. */
 export function mapAt(path: string, more: Partial<MapInfo> = {}): MapInfo {
-  const unknown = { title: null, expansion: null, options: null, problems: [] };
+  const unknown = { expansion: null, problems: [] };
   return { name: path, path, archive: false, ...unknown, ...more };
 }
 

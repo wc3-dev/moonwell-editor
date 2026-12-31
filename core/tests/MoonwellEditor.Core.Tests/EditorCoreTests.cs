@@ -428,7 +428,12 @@ public sealed class EditorCoreTests
         using var files = TempMap.OfArchive("we-heavy-archive/ObjectEditorTest.w3x");
         using var page = new Page();
         await page.Core.Start();
-        async Task<string?> MapName() => Text(await page.Ask("map.open", new { path = files.Map }), "title");
+        async Task<string?> MapName()
+        {
+            await page.Ask("map.open", new { path = files.Map });
+            return Text((await page.Ask("map.current")).GetProperty("state"), "title");
+        }
+
         Task Rename(string value) =>
             page.Ask("objects.set", new { kind = "unit", id = "hfoo", values = new[] { new { field = "unam", level = 0, value } } });
 

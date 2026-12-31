@@ -143,7 +143,14 @@ describe("what the core tells", () => {
     const core = new FakeCore(() => undefined);
     connect(core);
     const heard: boolean[] = [];
-    const state = { dirty: true, canUndo: true, canRedo: false, parts: {} };
+    const state = {
+      dirty: true,
+      canUndo: true,
+      canRedo: false,
+      title: null,
+      options: null,
+      parts: {},
+    };
 
     const stop = on("map", "changed", ({ dirty }) => heard.push(dirty));
     core.tell({ event: "map.changed", payload: state });

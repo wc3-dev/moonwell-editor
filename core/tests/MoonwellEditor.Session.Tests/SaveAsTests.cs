@@ -88,7 +88,7 @@ public sealed class SaveAsTests : IDisposable
         // Windows puts one behind the name itself.
         Assert.Equal(".w3m", _dialogs.Extension);
         var map = saved.GetProperty("map");
-        Assert.Equal((At(name), version), (map.GetProperty("path").GetString(), map.GetProperty("options").GetProperty("dataVersion").GetString()));
+        Assert.Equal((At(name), version), (map.GetProperty("path").GetString(), _subject.Need().State().Options?.DataVersion));
         var note = saved.GetProperty("note").GetString()!;
         Assert.True(version == "Reign of Chaos" ? note.Length == 0 : note.Contains(version, StringComparison.Ordinal), note);
     }

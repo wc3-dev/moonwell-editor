@@ -134,7 +134,7 @@ export class FakePage implements FieldsHost {
       map: {
         id: 1,
         info: mapAt("A"),
-        state: { dirty: false, canUndo: false, canRedo: false, parts },
+        state: { dirty: false, canUndo: false, canRedo: false, title: null, options: null, parts },
       },
       opening: false,
       problems: [],

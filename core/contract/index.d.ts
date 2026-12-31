@@ -2264,7 +2264,7 @@ export type MapForce = {
 /** What the forces of a map share among their players. */
 export type MapForceShare = "allied" | "alliedVictory" | "vision" | "control" | "advancedControl";
 
-/** The map that was opened or read again. */
+/** The map that was opened or read again. What an edit can change of it is in MapState. */
 export type MapInfo = {
   /** The map folder's name, or the archive's file name (`Arena.w3x`). */
   name: string;
@@ -2272,12 +2272,8 @@ export type MapInfo = {
   path: string;
   /** True for an archive (`.w3x`, `.w3m`), false for a folder. */
   archive: boolean;
-  /** The map's name from its info file (Scenario > Map Properties); null when it has none. */
-  title: string | null;
   /** True for a Frozen Throne map, false for a Reign of Chaos one; null when its info file does not say. */
   expansion: boolean | null;
-  /** Its game data option; null when its info file does not say. */
-  options: MapOptions | null;
   /** What was wrong with its files. */
   problems: string[];
 };
@@ -2359,6 +2355,10 @@ export type MapState = {
   canUndo: boolean;
   /** True when there is an undone edit to make again. */
   canRedo: boolean;
+  /** The map's name from its info file (Scenario > Map Description); null when it has none. */
+  title: string | null;
+  /** Its game data option; null when its info file does not say. */
+  options: MapOptions | null;
   /** Each subject's part of the map, by the subject's name (`objects`). */
   parts: Record<string, PartState>;
 };

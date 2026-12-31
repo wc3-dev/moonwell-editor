@@ -171,7 +171,8 @@ it has edits that are not saved: the page asks the user about those (`map.otherG
 replaces nothing while the game there has the same build and language.
 
 After every change the page hears `map.changed`, with a version for each part. A version is never used twice, whatever map is
-open, so a page reads its part again when the version is another one than it has.
+open, so a page reads its part again when the version is another one than it has. What an edit can change of the map as a whole, its
+name and its game data option, comes with it too (`MapState`); `MapInfo` has what stays until the map is read again.
 
 ### A save
 

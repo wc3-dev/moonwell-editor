@@ -155,7 +155,14 @@ export class FakeSettings {
     change();
     const part = { version: ++this.#version, changes: 0 };
     const parts = { mapSettings: part, terrain: part, strings: part, objects: part };
-    const state = { dirty: false, canUndo: false, canRedo: false, parts };
+    const state = {
+      dirty: false,
+      canUndo: false,
+      canRedo: false,
+      title: null,
+      options: null,
+      parts,
+    };
     this.#map.set("open", { id: idOf("A"), info: this.#info, state });
   }
 

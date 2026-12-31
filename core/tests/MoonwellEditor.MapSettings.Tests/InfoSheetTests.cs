@@ -121,6 +121,30 @@ public sealed class InfoSheetTests : IDisposable
         Assert.Equal("One\nTwo, \"three\"", _map.Field(SettingSheet.Description, "description").Value);
     }
 
+    [Theory]
+    [InlineData("TRIGSTR_007")]
+    [InlineData("Before")]
+    public void The_map_goes_by_its_new_name_and_data_at_once_and_by_the_old_after_an_undo(string name)
+    {
+        _map.Put("war3map.wts", "STRING 7\r\n{\r\nBefore\r\n}\r\n");
+        _map.PutInfo(info => info.MapName = name);
+        (string?, string?) Told() => (_map.Map.State().Title, _map.Map.State().Options?.DataSet);
+        Assert.Equal(("Before", "Default"), Told());
+
+        _map.Set(SettingSheet.Description, "name", "After");
+        _map.Set(SettingSheet.Options, "dataSet", "1");
+        Assert.Equal(("After", "Custom"), Told());
+
+        _map.Map.Undo();
+        _map.Map.Undo();
+        Assert.Equal(("Before", "Default"), Told());
+        _map.Map.Redo();
+        Assert.Equal(("After", "Default"), Told());
+
+        _map.Save();
+        Assert.Equal(("After", "Default"), Told());
+    }
+
     [Fact]
     public void A_text_that_a_sound_has_for_its_dialogue_too_stays()
     {

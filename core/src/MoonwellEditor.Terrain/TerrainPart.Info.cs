@@ -49,7 +49,9 @@ public sealed partial class TerrainPart
                     terrain.SetInfo(info);
                     StartLocations.Add(terrain, info.Players.Select(player => player.Id).Except(before.Players.Select(player => player.Id)));
                 });
-                _map.SetOptions(edit, MapOptions.Of(_map.Store, State.NeedInfo()));
+                var after = State.NeedInfo();
+                _map.SetOptions(edit, MapOptions.Of(_map.Store, after));
+                _map.SetName(edit, after.MapName ?? "");
             },
             joins);
     }

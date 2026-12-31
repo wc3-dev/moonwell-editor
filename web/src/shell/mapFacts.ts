@@ -1,13 +1,14 @@
 import type { MapInfo } from "../bridge/index.ts";
-import { type Fact, t } from "../controls/index.ts";
+import { type Fact, type OpenMap, t } from "../controls/index.ts";
 import { tablesOf, titleOf } from "./names.ts";
 
-/** What the editor knows of a map from its own files. */
-export function mapFacts(info: MapInfo): Fact[] {
-  const { options, path } = info;
+/** What the editor knows of a map from its own files, as they are now. */
+export function mapFacts(map: Pick<OpenMap, "info" | "state">): Fact[] {
+  const { info, state } = map;
+  const { options } = state;
   return [
-    { name: t("mapFacts.name"), value: titleOf(info) },
-    { name: t("mapFacts.path"), value: path, mono: true },
+    { name: t("mapFacts.name"), value: titleOf(map) },
+    { name: t("mapFacts.path"), value: info.path, mono: true },
     { name: t("mapFacts.kind"), value: kindOf(info) },
     ...(options
       ? [

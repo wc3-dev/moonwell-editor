@@ -24,7 +24,7 @@ beforeEach(async () => {
     command === "objects.tree" ? answered(trees[(args as { kind: Kind }).kind] ?? []) : answered(),
   );
   connect(core);
-  const state = { dirty: false, canUndo: false, canRedo: false };
+  const state = { dirty: false, canUndo: false, canRedo: false, title: null, options: null };
   const parts = { objects: { version: 1, changes: 0 } };
   lists = new ObjectLists({ map: { id: 1, info: mapAt("A"), state: { ...state, parts } } });
 });
