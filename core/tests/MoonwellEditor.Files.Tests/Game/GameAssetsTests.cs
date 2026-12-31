@@ -94,6 +94,8 @@ public class GameAssetsTests
         Assert.Equal([1, 2, 3], assets.File(asked, GraphicsMode.Hd));
         Assert.Equal([1, 2, 3], assets.Short(asked, GraphicsMode.Hd, null, 256));
         Assert.True(assets.IsMaps(asked));
+        Assert.True(assets.IsMaps(asked, GraphicsMode.Hd));
+        Assert.Equal(!file.StartsWith("_HD", StringComparison.Ordinal), assets.IsMaps(asked, GraphicsMode.De));
         Assert.Null(assets.OfMap(asked));
     }
 

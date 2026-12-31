@@ -35,6 +35,16 @@ describe("texturePaths", () => {
     expect(texturePaths(tif, filling(cliff), true)).toEqual([tif]);
     expect(texturePaths(tif, filling(null, true), true)).toEqual([tif]);
   });
+
+  it("takes the map's own cliff under its old name as it is, before the install's HD one there", () => {
+    const own = String.raw`ReplaceableTextures\Cliff\Cliff1.blp`;
+    const hdOwn = String.raw`ReplaceableTextures\Cliff\Cliff1_diffuse.blp`;
+    expect(texturePaths(11, filling(own, true), true)).toEqual([own]);
+    expect(texturePaths(11, filling(own, true), false)).toEqual([own]);
+    expect(texturePaths(11, filling(hdOwn, true), true)).toEqual([hdOwn]);
+    // A model that is no cliff has the install's.
+    expect(texturePaths(11, filling(own), true)).toEqual([hdOwn, own]);
+  });
 });
 
 describe("mapPaths", () => {
@@ -57,6 +67,16 @@ describe("mapPaths", () => {
     ]);
     expect(mapPaths(layer, filling(null), "normal")).toEqual(["Textures/normal.blp"]);
     expect(mapPaths(layer, filling(null), "orm")).toEqual([]);
+  });
+
+  it("takes none for a cliff of the map's own that is no HD texture", () => {
+    const own = (name: string) =>
+      filling(String.raw`ReplaceableTextures\Cliff` + `\\${name}.blp`, true);
+    expect(mapPaths(layer, own("Cliff1"), "normal")).toEqual([]);
+    expect(mapPaths(layer, own("Cliff1"), "orm")).toEqual([]);
+    expect(mapPaths(layer, own("Cliff1_diffuse"), "orm")).toEqual([
+      String.raw`ReplaceableTextures\Cliff\Cliff1_orm.blp`,
+    ]);
   });
 
   it("gives none for a Classic layer", () => {

@@ -15,7 +15,9 @@ const isFilled = (texture: string | number) =>
  * is 256 by 256 and laid out for the Classic model; seen in the install 2026-10-29). None for any other number.
  *
  * A cliff or ramp has its cliff type's texture whatever its model names (seen in 3.0.1): HD's cliffs name a file the
- * install does not have, Cliff1_Diffuse.tif, and its city ramps Textures\white.blp.
+ * install does not have, Cliff1_Diffuse.tif, and its city ramps Textures\white.blp. The core gives one below
+ * ReplaceableTextures\Cliff only when the map has that very file, which is then the one to read: the install has a
+ * `_diffuse` there too, for old ramps.
  */
 export function texturePaths(
   texture: LayerTexture["name"],
@@ -29,7 +31,8 @@ export function texturePaths(
   const extension = /\.[a-z0-9]+$/i.exec(filling.texture)?.[0] ?? "";
   const stem = extension ? filling.texture.slice(0, -extension.length) : filling.texture;
   const file = `${stem}${extension || ".blp"}`;
-  return hd ? [`${stem}_diffuse${extension || ".blp"}`, file] : [file];
+  const isMaps = filling.cliff && /^ReplaceableTextures\\Cliff\\/i.test(file);
+  return hd && !isMaps ? [`${stem}_diffuse${extension || ".blp"}`, file] : [file];
 }
 
 /**
@@ -45,5 +48,7 @@ export function mapPaths(
   const named = hd[map]?.name;
   const [first] = texturePaths(texture.name, filling, true);
   if (!first || first === texture.name) return typeof named === "string" ? [named] : [];
-  return [first.replace(/(_diffuse)+(\.[a-z0-9]+)$/i, `_${map}$2`)];
+  // A map's own cliff that is no HD texture has none beside it. World Editor lights it oddly then, in grey facets.
+  const beside = first.replace(/(_diffuse)+(\.[a-z0-9]+)$/i, `_${map}$2`);
+  return beside === first ? [] : [beside];
 }

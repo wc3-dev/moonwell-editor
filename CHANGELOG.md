@@ -2,6 +2,12 @@
 
 What changed in each version of the Moonwell Editor. The newest is first, and what is not released yet is at the top.
 
+## Unreleased
+
+### Fixed
+
+- Cliffs show the textures that a map has for them as `ReplaceableTextures\Cliff\Cliff0.blp` and `Cliff1.blp`, in every graphics mode.
+
 ## 0.4.1 (2026-12-31)
 
 ### Added
