@@ -432,9 +432,10 @@ public sealed class PageViewTests
         Assert.Single(window.Page.Controls.OfType<WebView2>());
     });
 
-    // Without its own say in it, the browser gives the card back only the first time.
+    // Without its own say in it, the browser gives the card back only the first time. After the third time it gives up whatever it is
+    // told on a computer without a card, as GitHub's are.
     [WindowFact]
-    public Task The_page_gets_the_graphics_card_back_each_time_its_process_ended() => Desk.Test(async desk =>
+    public Task The_page_gets_the_graphics_card_back_the_second_time_its_process_ended_too() => Desk.Test(async desk =>
     {
         using var window = await Window.Open(desk);
         var draws = await Desk.Run(window.Page, """
@@ -449,11 +450,11 @@ public sealed class PageViewTests
             """);
         if (draws != "true")
         {
-            // A computer that draws nothing in 3D, as GitHub's can be.
+            // A computer that draws nothing in 3D.
             return;
         }
 
-        for (var times = 1; times <= 3; times++)
+        for (var times = 1; times <= 2; times++)
         {
             await window.Page.Browser!.CallDevToolsProtocolMethodAsync("Browser.crashGpuProcess", "{}");
             await Desk.Until(window.Page, $"back === {times} && !gl.isContextLost()");
