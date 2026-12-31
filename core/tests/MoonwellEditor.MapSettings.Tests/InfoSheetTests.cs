@@ -1,5 +1,7 @@
 using MoonwellEditor.Terrain;
+using War3Net.Build.Audio;
 using War3Net.Build.Common;
+using War3Net.Build.Extensions;
 using War3Net.Build.Info;
 
 namespace MoonwellEditor.MapSettings.Tests;
@@ -117,6 +119,41 @@ public sealed class InfoSheetTests : IDisposable
         Assert.Equal(
             "\uFEFFSTRING 7\r\n{\r\nAfter\r\n}\r\n\r\nSTRING 8\r\n{\r\nOne\r\nTwo, \"three\"\r\n}\r\n\r\n", _map.Text("war3map.wts"));
         Assert.Equal("One\nTwo, \"three\"", _map.Field(SettingSheet.Description, "description").Value);
+    }
+
+    [Fact]
+    public void A_text_that_a_sound_has_for_its_dialogue_too_stays()
+    {
+        _map.Put("war3map.wts", "STRING 7\r\n{\r\nBefore\r\n}\r\n");
+        _map.PutInfo(info => info.MapName = "TRIGSTR_007");
+        var sounds = new MapSounds(MapSoundsFormatVersion.v3);
+        sounds.Sounds.Add(new Sound
+        {
+            Name = "gg_snd_Line",
+            FilePath = "line.wav",
+            EaxSetting = "",
+            SoundName = "",
+            FacialAnimationLabel = "",
+            FacialAnimationGroupLabel = "",
+            FacialAnimationSetFilepath = "",
+            Unk2 = "",
+            Unk5 = "",
+            Unk7 = "",
+            DialogueTextKey = 7,
+            DialogueSpeakerNameKey = -1,
+        });
+        using var bytes = new MemoryStream();
+        using (var writer = new BinaryWriter(bytes))
+        {
+            writer.Write(sounds);
+        }
+
+        _map.Put(MapSounds.FileName, bytes.ToArray());
+
+        _map.Set(SettingSheet.Description, "name", "After");
+
+        Assert.Equal(("TRIGSTR_008", "Before"), (_map.Info.MapName, _map.Map.Strings.Get(7)));
+        Assert.Equal("After", _map.Field(SettingSheet.Description, "name").Value);
     }
 
     [Fact]

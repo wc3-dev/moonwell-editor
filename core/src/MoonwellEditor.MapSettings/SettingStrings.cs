@@ -41,7 +41,8 @@ internal static class SettingStrings
         try
         {
             var ownScript = map.Now("war3map.wtg") == null ? ScriptFile.Names.Where(name => map.Store.IsArchive || !name.Contains('\\')) : [];
-            return map.Part<ObjectsPart>().UsesOf(number)
+            var objects = map.Part<ObjectsPart>();
+            return objects.UsesOf(number) + (objects.SoundNames(number) ? 1 : 0)
                 + Files.Concat(ownScript).Select(map.Now).OfType<byte[]>().Sum(bytes => MapStrings.EntriesIn(bytes).Count(entry => entry == number));
         }
         catch (RefusedException)
