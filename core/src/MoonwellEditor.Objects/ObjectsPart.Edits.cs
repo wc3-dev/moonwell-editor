@@ -3,6 +3,8 @@ using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.Session;
+using War3Net.Build.Audio;
+using War3Net.Build.Extensions;
 
 namespace MoonwellEditor.Objects;
 
@@ -208,12 +210,37 @@ public sealed partial class ObjectsPart
     /// </summary>
     public int UsesOf(int entry) => _unreadable.Count > 0 ? int.MaxValue / 2 : TriggerStrings().Count(each => each.Number == entry);
 
+    /// <summary>
+    /// Whether a sound has an entry of the map's strings for its dialogue or its speaker. Sounds store those as numbers in
+    /// <c>war3map.w3s</c> rather than as TRIGSTR_n text. True while that file cannot be read.
+    /// </summary>
+    public bool SoundNames(int number)
+    {
+        if (_map.Now(MapSounds.FileName) is not { } bytes)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var stream = new MemoryStream(bytes, writable: false);
+            using var reader = new BinaryReader(stream);
+            var file = reader.ReadMapSounds();
+            return file.FormatVersion >= MapSoundsFormatVersion.v2
+                && file.Sounds.Any(sound => sound.DialogueTextKey == number || sound.DialogueSpeakerNameKey == number);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return true;
+        }
+    }
+
     // Whether one of the map's other files names an entry of the strings file, as its info does for the map's own name.
     private bool IsNamedElsewhere(int number)
     {
         try
         {
-            return OtherTexts.Where(name => _map.Store.IsArchive || !name.Contains('\\'))
+            return SoundNames(number) || OtherTexts.Where(name => _map.Store.IsArchive || !name.Contains('\\'))
                 .Select(_map.Now).OfType<byte[]>()
                 .SelectMany(MapStrings.EntriesIn)
                 .Contains(number);

@@ -27,7 +27,8 @@ export const copyUniforms = ["copies", "list", "listed"] as const;
 
 /**
  * `void takeCopy()`: finds which copy is drawn, after which `copyMatrix`, `copyTint`, `copyTeam` and `copyNumber` are its own
- * (see batches.ts); for a vertex shader.
+ * (see batches.ts); for a vertex shader, below all of its attributes: Chromium's graphics process crashes, or reads others, for
+ * one declared after `gl_InstanceID` is used (seen in 126 and 138, and in 148).
  */
 export const copyGlsl = `
 uniform highp sampler2D copies;

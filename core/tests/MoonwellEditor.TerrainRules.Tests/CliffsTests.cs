@@ -1,3 +1,5 @@
+using Moonwell.GameData;
+using MoonwellEditor.Files;
 using War3Net.Build.Environment;
 using War3Net.Common.Extensions;
 using Xunit.Abstractions;
@@ -229,10 +231,35 @@ public sealed class CliffsTests(ITestOutputHelper output)
         var terrain = InstallMaps.Terrain(InstallMaps.LostTemple);
         foreach (var mode in new[] { GraphicsMode.Sd, GraphicsMode.Hd })
         {
-            var textures = Cliffs.Textures(terrain, files);
+            var textures = Cliffs.Textures(terrain, files, mode);
             Assert.Equal(terrain.CliffTypes.Count, textures.Count);
             Assert.All(textures, texture => Assert.NotNull(files.File(texture, mode)));
         }
+    }
+
+    // What the map has below ReplaceableTextures\Cliff, and what the types Ice_Cliff1, Ice_Cliff0 and GCliff0 have then. All of it was
+    // tried in World Editor 3.0.1.
+    [InstallTheory]
+    [InlineData("", GraphicsMode.Sd, "- - -")]
+    [InlineData("Cliff1.blp", GraphicsMode.Sd, "Cliff1 - -")]
+    [InlineData("Cliff1.blp", GraphicsMode.De, "Cliff1 - -")]
+    [InlineData("Cliff0.dds", GraphicsMode.Sd, "- Cliff0 Cliff0")]
+    [InlineData("Cliff0.blp Cliff1.blp Cliff0_diffuse.dds", GraphicsMode.Sd, "Cliff1 Cliff0 Cliff0")]
+    [InlineData("Cliff0.blp Cliff1.blp Cliff0_diffuse.dds", GraphicsMode.Hd, "Cliff1 Cliff0_diffuse Cliff0_diffuse")]
+    [InlineData("_HD.w3mod Cliff0_diffuse.dds", GraphicsMode.Hd, "- Cliff0_diffuse Cliff0_diffuse")]
+    [InlineData("_HD.w3mod Cliff0_diffuse.dds", GraphicsMode.De, "- - -")]
+    public void A_cliff_texture_of_the_map_under_its_old_name_is_that_of_every_type_that_had_it(string has, GraphicsMode mode, string expected)
+    {
+        var names = has.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var folder = names.Contains("_HD.w3mod") ? @"_HD.w3mod\" : "";
+        using var files = new MapsFiles([.. names.Select(name => folder + @"ReplaceableTextures\Cliff\" + name), @"TerrainArt\Icecrown\Ice_Cliff1.blp"]);
+        var terrain = Grids.Flat(2, 2);
+        terrain.CliffTypes.AddRange(new[] { "CIsn", "CIrb", "CGdi" }.Select(type => (CliffType)type.FromRawcode()));
+
+        var textures = Cliffs.Textures(terrain, files, mode);
+
+        string[] own = [@"TerrainArt\Icecrown\Ice_Cliff1.blp", @"TerrainArt\Icecrown\Ice_Cliff0.blp", @"TerrainArt\Dungeon2\GCliff0.blp"];
+        Assert.Equal(expected.Split(' ').Zip(own, (name, its) => name == "-" ? its : $@"ReplaceableTextures\Cliff\{name}.blp"), textures);
     }
 
     [Fact]
@@ -294,6 +321,30 @@ public sealed class CliffsTests(ITestOutputHelper output)
         Assert.Equal(2, pieces.Count(Side));
         Assert.DoesNotContain(pieces, piece => !Side(piece) && piece.Column is (5 or 6));
         Assert.All(pieces, piece => Assert.NotNull(TestGame.Files.File(piece.Model, GraphicsMode.Sd)));
+    }
+
+    // The game's tables, with a map that has some files.
+    private sealed class MapsFiles(string[] paths) : IGameFiles, IMapImports, IDisposable
+    {
+        private GameAssets? _assets;
+
+        private GameAssets Assets => _assets ??= new GameAssets(() => this);
+
+        public byte[]? ReadImport(string path) => paths.Contains(path) ? [1] : null;
+
+        public byte[]? File(string path, GraphicsMode mode, string? tileset = null) => Assets.File(path, mode, tileset);
+
+        public bool Has(string path, GraphicsMode mode, string? tileset = null) => Assets.Has(path, mode, tileset);
+
+        public bool IsMaps(string path) => Assets.IsMaps(path);
+
+        public bool IsMaps(string path, GraphicsMode mode) => Assets.IsMaps(path, mode);
+
+        public IReadOnlyList<string> List(string folder, string extension, GraphicsMode mode) => [];
+
+        public IReadOnlyList<MetaRow>? Table(string path) => TestGame.Files.Table(path);
+
+        public void Dispose() => _assets?.Dispose();
     }
 
     // Flat ground whose corners name no cliff type but those in `named` ("column,row=type"), among six types.

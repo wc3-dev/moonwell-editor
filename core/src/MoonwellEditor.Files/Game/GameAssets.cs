@@ -118,7 +118,10 @@ public sealed class GameAssets : IDisposable, IGameFiles
         FromMap(path, mode).Bytes != null || Game.Has(path, mode, tileset);
 
     /// <inheritdoc/>
-    public bool IsMaps(string path) => Enum.GetValues<GraphicsMode>().Any(mode => FromMap(path, mode).Bytes != null);
+    public bool IsMaps(string path) => Enum.GetValues<GraphicsMode>().Any(mode => IsMaps(path, mode));
+
+    /// <inheritdoc/>
+    public bool IsMaps(string path, GraphicsMode mode) => FromMap(path, mode).Bytes != null;
 
     /// <inheritdoc/>
     public IReadOnlyList<string> List(string folder, string extension, GraphicsMode mode)

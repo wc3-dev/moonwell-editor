@@ -21,6 +21,15 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - All settings have a filter, "Changed only", favourites, copy and paste, undo, and a way back to the standard value, as the fields of the
   Object Editor do. Icons, pictures, models and music are picked from the game's and the map's own.
 
+### Fixed
+
+- Maps show in Reforged and Definitive Edition also with an older WebView2, such as version 131, where the graphics stopped each time.
+- Cliffs show the textures that a map has for them as `ReplaceableTextures\Cliff\Cliff0.blp` and `Cliff1.blp`, in every graphics mode.
+- Two regions or two cameras whose names become one name in the script, such as "Spawn 1" and "Spawn_1", no longer break the map's script.
+- A new text for an object leaves a sound's dialogue and its speaker as they are, also when they shared that text.
+- A point can be added to a light's direction also where a point beside it has a direction of only zeros.
+- A save no longer puts an entry without a name in the map's list of imports for a light that has no file.
+
 ## 0.4.1 (2026-12-31)
 
 ### Added

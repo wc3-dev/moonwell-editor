@@ -217,8 +217,8 @@ internal static class Timelines
         for (var step = 0; step < Steps; step++)
         {
             var (first, second) = (Off(1 / 3f), Off(2 / 3f));
-            leaves = Quaternion.Normalize(leaves + (((first * 2) - second) * (9 / 4f)));
-            comes = Quaternion.Normalize(comes + (((second * 2) - first) * (9 / 4f)));
+            leaves = Normalized(leaves + (((first * 2) - second) * (9 / 4f)));
+            comes = Normalized(comes + (((second * 2) - first) * (9 / 4f)));
         }
 
         return (NumbersOf(leaves), NumbersOf(comes));
@@ -237,7 +237,9 @@ internal static class Timelines
             return Beside(TurnOf(LightDay.At(track, time, turn: true)), now) - now;
         }
 
-        static Quaternion TurnOf(float[] value) => Quaternion.Normalize(new Quaternion(value[0], value[1], value[2], value[3]));
+        static Quaternion TurnOf(float[] value) => Normalized(new Quaternion(value[0], value[1], value[2], value[3]));
+
+        static Quaternion Normalized(Quaternion turn) => turn.Length() == 0 ? Quaternion.Identity : Quaternion.Normalize(turn);
 
         static float[] NumbersOf(Quaternion turn) => [turn.X, turn.Y, turn.Z, turn.W];
 

@@ -94,7 +94,7 @@ public sealed record Scene(
             terrain.Bottom,
             ((char)terrain.Tileset).ToString(),
             state.TexturesIn(mode).All,
-            TerrainRules.Cliffs.Textures(terrain, game),
+            TerrainRules.Cliffs.Textures(terrain, game, mode),
             state.CliffsIn(mode).Pieces,
             TerrainRules.Water.Of(terrain, state.Info, game, mode),
             DayLights.Of(terrain, state.Info, game, mode, own: own),

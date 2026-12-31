@@ -64,6 +64,21 @@ public sealed class LightPartTests : IDisposable
     }
 
     [Fact]
+    public void An_enabled_light_without_a_path_is_not_added_to_the_list_of_imports()
+    {
+        var file = LightFile.Read(Fixtures.Bytes("we-lights/war3map.w3l"));
+        Assert.True(file.TerrainCustomLightOn);
+        file.TerrainModelPath = "";
+        Put(LightFile.FileName, file.ToBytes());
+
+        var (map, light) = Open();
+        light.Turn(LightKind.Units, false, GraphicsMode.De);
+        map.Save();
+
+        Assert.DoesNotContain("", Imports());
+    }
+
+    [Fact]
     public void One_drag_of_a_point_is_one_edit_and_only_that_line_of_the_model_changes()
     {
         var (map, light) = Open();

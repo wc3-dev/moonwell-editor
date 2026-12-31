@@ -26,6 +26,9 @@ public interface IGameFiles
     /// <summary>Whether the map has a file of its own at a path, which is then the one drawn.</summary>
     bool IsMaps(string path);
 
+    /// <summary>The same in a graphics mode, where a file that the map has for another mode alone does not count.</summary>
+    bool IsMaps(string path, GraphicsMode mode) => IsMaps(path);
+
     /// <summary>The paths of the game's files below a folder with an extension (<c>.mdx</c>), in a graphics mode.</summary>
     IReadOnlyList<string> List(string folder, string extension, GraphicsMode mode);
 
