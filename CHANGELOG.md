@@ -2,7 +2,7 @@
 
 What changed in each version of the Moonwell Editor. The newest is first, and what is not released yet is at the top.
 
-## Unreleased
+## 0.4.1 (2026-12-31)
 
 ### Added
 
