@@ -53,6 +53,18 @@ public sealed class InfoSheetTests : IDisposable
         }
     }
 
+    [InstallFact]
+    public void Every_weather_of_the_game_is_offered()
+    {
+        using var map = new SettingsMap(install: true);
+        var view = map.Sheets.View(SettingSheet.Options);
+        var offered = view.Choices[view.Fields.Single(field => field.Id == "weather").Choice!].Entries.Select(entry => entry.Value).ToList();
+
+        // World Editor's 48, and none.
+        Assert.Equal(49, offered.Count);
+        Assert.Superset(new HashSet<string>(["RAhs", "RAls", "RLhs", "RLls"]), offered.ToHashSet());
+    }
+
     [Theory]
     [MemberData(nameof(InfoSheets))]
     public void Every_setting_keeps_another_value_through_a_save(SettingSheet sheet)

@@ -514,8 +514,8 @@ What the page sends bit by bit, as a brush's stroke or things placed in one drag
   start location where a town can be (`StartLocations`, Terrain). World Editor puts it anywhere.
 - **Technology is what a player does not have** (`Unavailable`), **upgrades also what they have from the start.** Several players with the same are one
   entry in the info, and so are several levels, as World Editor writes them.
-- **Weather that War3Net does not know is not offered** (`SettingChoices`): the game's data have four kinds of rain with a splash that it can
-  write and not read again.
+- **Weather that War3Net does not know is not offered** (`SettingChoices`), as it would write it and not read the map's info again. It knows all
+  48 of World Editor's since 6.1.2-moonwell.10, but a later game can have others.
 
 `tests/MoonwellEditor.MapSettings.Tests` has the files and the info after each kind of edit. Whether World Editor agrees was seen by giving
 a map another value in every setting, saving it in World Editor, and comparing the two: the info, the four files, the strings and the script are the

@@ -89,7 +89,7 @@ internal static class SettingChoices
     }
 
     /// <summary>
-    /// Whether War3Net reads a map's info with a weather again: with one of the four rains with only a splash (<c>RAls</c>) it does not.
+    /// Whether War3Net reads a map's info with a weather again. It knows all of the game's (3.0.1), but a later game can have others.
     /// </summary>
     private static bool IsRead(string weather) => Enum.IsDefined((WeatherType)weather.FromRawcode());
 
