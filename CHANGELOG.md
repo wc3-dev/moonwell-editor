@@ -6,6 +6,7 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 
 ### Fixed
 
+- Maps show in Reforged and Definitive Edition also with an older WebView2, such as version 131, where the graphics stopped each time.
 - Cliffs show the textures that a map has for them as `ReplaceableTextures\Cliff\Cliff0.blp` and `Cliff1.blp`, in every graphics mode.
 - Two regions or two cameras whose names become one name in the script, such as "Spawn 1" and "Spawn_1", no longer break the map's script.
 - A new text for an object leaves a sound's dialogue and its speaker as they are, also when they shared that text.
