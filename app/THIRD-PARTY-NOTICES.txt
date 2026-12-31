@@ -174,7 +174,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Moonwell.War3Net.Build.Core 6.1.2-moonwell.9 (MIT), https://github.com/mdlsvensson/War3Net
+Moonwell.War3Net.Build.Core 6.1.2-moonwell.10 (MIT), https://github.com/mdlsvensson/War3Net
 Moonwell.War3Net.IO.Mpq 6.0.3-moonwell.4 (MIT)
 Moonwell.War3Net.IO.Slk 6.0.2-moonwell.3 (MIT)
 War3Net.CodeAnalysis 6.0.2 (MIT), https://github.com/Drake53/War3Net

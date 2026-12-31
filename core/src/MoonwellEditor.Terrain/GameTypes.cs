@@ -91,8 +91,8 @@ internal sealed class GameTypes(IGameFiles game)
     }
 
     /// <summary>
-    /// The weathers a region can have, by name: all but the few that War3Net does not read (the rains without a sound,
-    /// <c>RAls</c>).
+    /// The weathers a region can have, by name. One that War3Net does not know would keep it from reading the regions again; it knows
+    /// all of the game's (3.0.1).
     /// </summary>
     public IReadOnlyList<WeatherKind> Weathers() =>
     [
