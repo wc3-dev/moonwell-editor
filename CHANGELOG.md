@@ -25,6 +25,10 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 
 - Preferences has a menu at its left in place of tabs, and stays the same size whichever part shows.
 
+### Fixed
+
+- What you type in the box of an icon or a model after going there with Tab takes the place of its path, and is no longer added after it.
+
 ## 0.4.2 (2026-12-31)
 
 ### Fixed
