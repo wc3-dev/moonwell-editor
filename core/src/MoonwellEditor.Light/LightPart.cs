@@ -104,7 +104,8 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
         }
 
         // A model in a folder can be there for something else, so it stays in the list as it stays in the map.
-        var on = Now.All.Where(light => light.On).Select(light => ImportList.Normal(light.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var on = Now.All.Where(light => light.On && light.Path.Length > 0)
+            .Select(light => ImportList.Normal(light.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var off = Lights.Saved.All.Where(light => light.On && IsInRoot(light.Path) && !on.Contains(light.Path)).Select(light => light.Path);
         foreach (var path in off.Concat(gone))
         {
