@@ -29,7 +29,8 @@ internal sealed class RegionsPart : PlacedPart
 
         return new Content
         {
-            Variables = ScriptLines.Variables(files, "rect", files.Regions.Select(region => TriggerNames.Region(region.Name))),
+            Variables = ScriptLines.Variables(
+                files, "rect", files.Regions.Select(region => TriggerNames.Region(region.Name)).Distinct(StringComparer.Ordinal)),
             Calls = Calls,
         }.With(Section.Regions, ScriptLines.Functions(files, writer =>
         {
@@ -112,7 +113,8 @@ internal sealed class CamerasPart : PlacedPart
         // World Editor's Lua has no blank lines in CreateCameras.
         return new Content
         {
-            Variables = ScriptLines.Variables(files, "camerasetup", cameras.Cameras.Select(camera => TriggerNames.Camera(camera.Name))),
+            Variables = ScriptLines.Variables(
+                files, "camerasetup", cameras.Cameras.Select(camera => TriggerNames.Camera(camera.Name)).Distinct(StringComparer.Ordinal)),
             Calls = Calls,
         }.With(Section.Cameras, files.Lua ? [.. lines.Where(line => line.Trim().Length > 0), ""] : lines);
     }
