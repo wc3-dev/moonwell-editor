@@ -84,11 +84,16 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
         var inEvent = found.Function.Type == TriggerFunctionType.Event;
         var empty = EventValues.Empty(catalog, trigger);
         var number = NumberOf(type, found);
-        var ready = Ready(type, AtHand.For(catalog, trigger, path), inEvent);
+        var hands = AtHand.For(catalog, trigger, path);
+        var ready = Ready(type, hands, inEvent);
         if (number is { Angle: true })
         {
             // Of all that a unit has as a number, only this is a direction.
-            ready = ready.Select(each => each with { Rare = each.Value.Value != ReadyValues.Facing || each.From == ReadyFrom.Variable });
+            var usual = hands.Where(hand => !hand.Also).Select(hand => hand.Name).ToHashSet();
+            ready = ready.Select(each => each with
+            {
+                Rare = each.Value is not { Value: ReadyValues.Facing, Inside: [{ } unit] } || !usual.Contains(unit.Value),
+            });
         }
 
         return new ParameterChoices(

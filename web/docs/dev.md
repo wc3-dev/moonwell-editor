@@ -551,7 +551,8 @@ written and its names looked up, and what a parameter can be set to, so the page
   is in the list and what the typed text finds. `TriggerEditor.parameter` is the one that is open with those around it. When an undo
   takes the function away that it was one of, it is the one around it. The value or line that is open goes with the function that it is
   in or under (`dropGone`), and the lines have the keys then, unless the user has gone to something else. While values are filled in
-  one after the other, `Here.filling` says which are passed and where it ends. A text can be empty on purpose, and is offered so: one
+  one after the other, `Here.filling` says which are passed and where it ends. Tab goes to every value in the order they are read, each
+  before those that it is made of, and Enter takes a value with all that is in it. A text can be empty on purpose, and is offered so: one
   that holds nothing keeps the triggers out of the script.
 - **A new line is written in the trigger** (`WriteLine.svelte`), and `Here.writing` is where it goes. The core reads what is typed and
   says what it can mean (`meanings`), each with its values, and that goes back as it is when the user takes it. The next line or value

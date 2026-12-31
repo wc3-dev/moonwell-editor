@@ -16,6 +16,13 @@ export type OpenParameter = {
 export const parametersOf = ({ sentence }: FunctionView): ParameterView[] =>
   sentence.flatMap(({ parameter }) => parameter ?? []);
 
+/** Some parameters and all that is in them, in the order they are read: each before what it is made of. */
+export const withInner = (parameters: readonly ParameterView[]): ParameterView[] =>
+  parameters.flatMap((each) => {
+    const inner = each.function ? parametersOf(each.function) : each.index ? [each.index] : [];
+    return [each, ...withInner(inner)];
+  });
+
 /** What a function does or asks, in words. */
 export const textOf = ({ sentence }: FunctionView): string =>
   sentence.map(({ text }) => text).join("");

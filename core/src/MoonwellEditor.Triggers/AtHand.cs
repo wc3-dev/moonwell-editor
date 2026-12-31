@@ -6,7 +6,8 @@ namespace MoonwellEditor.Triggers;
 /// <param name="Name">Its name.</param>
 /// <param name="Type">The type of what it gives.</param>
 /// <param name="From">Where that comes from.</param>
-internal sealed record Hand(string Name, string Type, ReadyFrom From);
+/// <param name="Also">Whether it is another name for the triggering unit, such as <c>GetDyingUnit</c>.</param>
+internal sealed record Hand(string Name, string Type, ReadyFrom From, bool Also = false);
 
 /// <summary>What there is at a place of a trigger: of its events, of the actions before, and of the loops it is in.</summary>
 internal static class AtHand
@@ -24,10 +25,10 @@ internal static class AtHand
         var own = steps.TakeWhile((step, at) => at == 0 || step[0] == 'c').Count();
         var names = InParameters(catalog, trigger, steps, own)
             .Concat(Around(trigger, string.Join('/', steps[..own]), found.Index));
-        return Known(catalog, trigger, names);
+        return Known(catalog, trigger, names, EventValues.AlsoTold(catalog, trigger));
     }
 
-    /// <summary>What there is for a new function at a place.</summary>
+    /// <summary>What there is for a new function at a place, each thing by one name.</summary>
     public static IReadOnlyList<Hand> For(TriggerCatalog catalog, TriggerDefinition trigger, FunctionPlace place, FunctionKind kind)
     {
         if (kind == FunctionKind.Event)
@@ -41,7 +42,7 @@ internal static class AtHand
         var beside = list.Where(each => parent == null ? each.Type == type : each.Branch == place.Branch).ToList();
         var next = place.Before == null ? null : Found.In(trigger, place.Before).Function;
         var before = beside.TakeWhile(each => each != next).Reverse().SelectMany(Left);
-        return Known(catalog, trigger, parent == null ? before : before.Concat(In(trigger, Found.AtPlaces(trigger, place.Parent!))));
+        return Known(catalog, trigger, parent == null ? before : before.Concat(In(trigger, Found.AtPlaces(trigger, place.Parent!))), []);
     }
 
     // A condition such as "Units in region matching ..." goes over the units it is asked for, and "... and do Action" too.
@@ -106,18 +107,19 @@ internal static class AtHand
 
     // A loop is nearer than the event, and that is known better than what an action made.
     private static IReadOnlyList<Hand> Known(
-        TriggerCatalog catalog, TriggerDefinition trigger, IEnumerable<(string Name, ReadyFrom From)> names)
+        TriggerCatalog catalog, TriggerDefinition trigger, IEnumerable<(string Name, ReadyFrom From)> names, IEnumerable<string> also)
     {
-        var all = names.ToList();
+        var all = names.Select(each => (each.Name, each.From, Also: false)).ToList();
         return
         [
             .. all.Where(each => each.From == ReadyFrom.Loop)
-                .Concat(EventValues.Told(catalog, trigger).Select(name => (Name: name, From: ReadyFrom.Event)))
+                .Concat(EventValues.Told(catalog, trigger).Select(name => (Name: name, From: ReadyFrom.Event, Also: false)))
+                .Concat(also.Select(name => (Name: name, From: ReadyFrom.Event, Also: true)))
                 .Concat(all.Where(each => each.From == ReadyFrom.Action))
                 .DistinctBy(each => each.Name)
                 .Select(each => (each, Function: catalog.Function(FunctionKind.Call, each.Name)))
                 .Where(each => each.Function != null)
-                .Select(each => new Hand(each.each.Name, each.Function!.Returns, each.each.From)),
+                .Select(each => new Hand(each.each.Name, each.Function!.Returns, each.each.From, each.each.Also)),
         ];
     }
 }

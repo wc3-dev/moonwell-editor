@@ -2,6 +2,16 @@
 
 What changed in each version of the Moonwell Editor. The newest is first, and what is not released yet is at the top.
 
+## Unreleased
+
+### Changed
+
+- In the Trigger Editor, the event's own name for the triggering unit, such as "Dying unit" or "Attacked unit", is listed under "From this trigger" and no longer among the functions. A value made of it, such as "Unit-type of (Dying unit)", is found by typing its name.
+
+### Fixed
+
+- In the Trigger Editor, `Tab` and `Shift+Tab` go to every value of a line, also to those inside another: from "Unit-type of (Triggering unit)" to "Triggering unit", and then to the next. `Enter` still takes a value with all that is in it.
+
 ## 0.4.0 (2026-12-30)
 
 About 200 fixes since 0.3.1, and these changes:
