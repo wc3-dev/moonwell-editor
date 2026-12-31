@@ -31,13 +31,14 @@ internal sealed partial class Script
             return false;
         }
 
-        // From the last place to the first, so that one found stays right.
+        // Look up TriggerPlaces last, after PutWatched and PutCall have finished shifting lines.
         var variables = code.Variables.Count + code.Watched.Count > 0;
-        if (!HasGlobals || TriggerPlaces() is not var (items, triggers)
+        if (!HasGlobals
             || !PutWatched(code.Watched)
             || !PutCall("InitGlobals", variables || MainCalls("InitGlobals"))
             || !PutCall("InitCustomTriggers", code.Starts)
-            || !PutCall("RunInitializationTriggers", code.RunsAtStart))
+            || !PutCall("RunInitializationTriggers", code.RunsAtStart)
+            || TriggerPlaces() is not var (items, triggers))
         {
             return false;
         }
