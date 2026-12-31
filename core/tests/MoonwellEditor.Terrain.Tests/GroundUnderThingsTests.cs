@@ -218,13 +218,13 @@ public sealed class GroundUnderThingsTests : IDisposable
     public void Pasting_tiles_with_a_doodad_elsewhere_keeps_cells_the_map_opened()
     {
         var tilesAndThings = new PasteParts(Tiles: true, Heights: false, Cliffs: false, Water: false, Things: true);
-        var footman = Place(ThingKind.Unit, Footman, 1024);
-        var bench = Place(ThingKind.Doodad, "DObh", 1536);
-        var clip = TerrainClip.Of(State, new CopyThingsArgs([footman, bench], new CornerArea(6, 28, 14, 32)));
+        var bench = Place(ThingKind.Doodad, "DObh", 960);
+        var footman = Place(ThingKind.Unit, Footman, 1216);
+        var clip = TerrainClip.Of(State, new CopyThingsArgs([bench, footman], new CornerArea(6, 28, 12, 32)));
         Stroke(1, GroundTool.CliffUp, null, true, Middle + 2048);
 
-        // Open the cliff side cells where the footman will land (5504, 3840).
-        var (column, row) = State.Ground!.TileAt(5504, Middle);
+        // Open the cliff side cells where the footman will land (5568, 3840), 256 to the right of the bench (5312, 3840).
+        var (column, row) = State.Ground!.TileAt(5568, Middle);
         for (var y = (row - 1) * Pathing.CellsAcross; y < (row + 2) * Pathing.CellsAcross; y++)
         {
             for (var x = (column - 1) * Pathing.CellsAcross; x < (column + 2) * Pathing.CellsAcross; x++)
@@ -233,8 +233,8 @@ public sealed class GroundUnderThingsTests : IDisposable
             }
         }
 
-        // Clip middle is corner (10, 30) = (1280, 3840), so pasting at 5760 puts the footman at 5504 and the bench at 6016 (on the flat top).
-        var pasted = _map.Terrain.Paste(clip, new PasteArgs(5760, Middle, tilesAndThings));
+        // Clip middle is corner (9, 30) = (1152, 3840), so pasting at 5504 puts the bench at 5312 (col 41) and the footman at 5568 (col 43).
+        var pasted = _map.Terrain.Paste(clip, new PasteArgs(5504, Middle, tilesAndThings));
         Assert.Equal(2, pasted.Count);
     }
 

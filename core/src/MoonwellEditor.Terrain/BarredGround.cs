@@ -138,9 +138,9 @@ internal sealed class BarredGround
             {
                 var (column, row) = ground.TileAt(stamp!.X, stamp.Y);
                 var reach = stamps.ReachOf(stamp);
-                for (var y = Math.Max(0, row - reach); y <= Math.Min(ground.Rows - 2, row + reach); y++)
+                for (var y = Math.Max(0, row - reach); y < Math.Min(ground.Rows - 1, row + reach); y++)
                 {
-                    for (var x = Math.Max(0, column - reach); x <= Math.Min(ground.Columns - 2, column + reach); x++)
+                    for (var x = Math.Max(0, column - reach); x < Math.Min(ground.Columns - 1, column + reach); x++)
                     {
                         tiles.Add((x, y));
                     }
