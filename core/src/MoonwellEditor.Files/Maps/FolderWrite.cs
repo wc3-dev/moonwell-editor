@@ -41,7 +41,7 @@ internal sealed class FolderWrite(string folder, IReadOnlyList<(string Name, str
             // What went wrong is what the user should hear of, and not that one of these cannot be deleted either.
             foreach (var path in files.Where(file => file.Bytes != null).Select(file => file.Path!))
             {
-                Disk.TryDelete(path + Writing);
+                Disk.TryDelete(StagingOf(path));
                 DeleteEmpty(Path.GetDirectoryName(path)!);
             }
 
@@ -64,10 +64,14 @@ internal sealed class FolderWrite(string folder, IReadOnlyList<(string Name, str
         return false;
     }
 
+    // A leading dot keeps staging files out of MapFolder.CanHold and MapFolder.Sizes so they cannot collide with real map files.
+    private static string StagingOf(string path) =>
+        Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}{Writing}");
+
     private static void Prepare(string path, byte[] bytes)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllBytes(path + Writing, bytes);
+        File.WriteAllBytes(StagingOf(path), bytes);
     }
 
     private void Put(string name, string? path, byte[]? bytes)
@@ -86,12 +90,13 @@ internal sealed class FolderWrite(string folder, IReadOnlyList<(string Name, str
         }
         else
         {
-            if (!File.Exists(path + Writing))
+            var staging = StagingOf(path);
+            if (!File.Exists(staging))
             {
                 Prepare(path, bytes);
             }
 
-            File.Move(path + Writing, path, true);
+            File.Move(staging, path, true);
         }
 
         _done.Add((name, path, before, time));
@@ -116,14 +121,15 @@ internal sealed class FolderWrite(string folder, IReadOnlyList<(string Name, str
                 }
                 else
                 {
+                    var staging = StagingOf(path);
                     Prepare(path, before);
-                    File.SetLastWriteTimeUtc(path + Writing, time);
-                    File.Move(path + Writing, path, true);
+                    File.SetLastWriteTimeUtc(staging, time);
+                    File.Move(staging, path, true);
                 }
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                Disk.TryDelete(path + Writing);
+                Disk.TryDelete(StagingOf(path));
                 left.Insert(0, name);
             }
         }
