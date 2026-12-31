@@ -183,6 +183,10 @@ internal static class EventValues
     public static IEnumerable<string> Told(TriggerCatalog catalog, TriggerDefinition trigger) =>
         Events(trigger).SelectMany(each => Told(catalog, each) ?? []).Where(name => !SameAsTriggeringUnit.Contains(name)).Distinct();
 
+    /// <summary>The other names that the events of a trigger have for the triggering unit: the dying unit, where one dies.</summary>
+    public static IEnumerable<string> AlsoTold(TriggerCatalog catalog, TriggerDefinition trigger) =>
+        Events(trigger).SelectMany(each => Told(catalog, each) ?? []).Where(SameAsTriggeringUnit.Contains).Distinct();
+
     /// <summary>
     /// The functions that give nothing in a trigger, as none of its events tells what they ask. None while it has no event, or one that
     /// is not known: another trigger can run it.

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { flushSync } from "svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CameraMark } from "../bridge/index.ts";
 import { answered, refused } from "../bridge/testing.ts";
 import { cameraMark, footman, regionMark } from "../mapView/testing.ts";
+import { settings } from "../settings/index.ts";
 import { areaOutline } from "./choosing.ts";
 import { type Desk, type Given, openTerrain } from "./desk.svelte.testing.ts";
 import { kindsSwitched } from "./layers.ts";
@@ -38,6 +39,69 @@ describe("what is said over the map", () => {
     answer = refused("terrainFile", "The terrain cannot be read.");
     await desk.changed({});
     expect(texts()[0]).toBe("The map could not be drawn: The terrain cannot be read.");
+  });
+});
+
+describe("a graphics card that is lost", () => {
+  const failed =
+    "The graphics card stopped twice in Definitive Edition, so the map shows in Classic now.";
+  const lost = "The graphics card stopped. The map shows again once it is back.";
+  const tell = (what: "lost" | "restored") => {
+    desk.editor.view.canvas.dispatchEvent(new Event(`webglcontext${what}`));
+    flushSync();
+  };
+  /** What is said of the card alone: jsdom has no WebGL, which is said too. */
+  const said = () => texts().filter((text) => text.includes("graphics card"));
+  let now = 0;
+  beforeEach(async () => {
+    now = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    settings.graphicsMode = "de";
+    await open();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    settings.graphicsMode = "de";
+  });
+
+  it("is said until it is back, and changes nothing else the first time", () => {
+    tell("lost");
+    expect(said()).toEqual([lost]);
+    tell("restored");
+    expect(said()).toEqual([]);
+    expect(settings.graphicsMode).toBe("de");
+  });
+
+  it("has the map show in Classic the second time, until the user chooses another mode", () => {
+    tell("lost");
+    tell("restored");
+    now += 20_000;
+    tell("lost");
+    expect(settings.graphicsMode).toBe("sd");
+    expect(desk.editor.wanted?.mode).toBe("sd");
+    tell("restored");
+    expect(said()).toEqual([failed]);
+
+    settings.graphicsMode = "de";
+    flushSync();
+    expect(said()).toEqual([]);
+    // It is tried anew: once is chance again.
+    now += 20_000;
+    tell("lost");
+    expect(settings.graphicsMode).toBe("de");
+  });
+
+  it("is chance when the last time is long ago, and nothing helps in Classic", () => {
+    tell("lost");
+    now += 200_000;
+    tell("lost");
+    expect(settings.graphicsMode).toBe("de");
+    settings.graphicsMode = "sd";
+    flushSync();
+    now += 1000;
+    tell("lost");
+    tell("restored");
+    expect(said()).toEqual([]);
   });
 });
 

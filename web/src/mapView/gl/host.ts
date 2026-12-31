@@ -38,10 +38,15 @@ export class GlHost {
     canvas.addEventListener("webglcontextlost", (event) => {
       // Without this the browser does not give the context back.
       event.preventDefault();
+      // The browser draws a white page with a sad face in place of a lost one. Hidden any other way it would lose the keyboard.
+      canvas.style.opacity = "0";
       this.clear();
       if (this.gl) forgetPrograms(this.gl);
     });
-    canvas.addEventListener("webglcontextrestored", () => this.make());
+    canvas.addEventListener("webglcontextrestored", () => {
+      canvas.style.opacity = "";
+      this.make();
+    });
   }
 
   /** Makes everything anew, in place of what was made before. A lost context waits until it is back. */

@@ -432,6 +432,35 @@ public sealed class PageViewTests
         Assert.Single(window.Page.Controls.OfType<WebView2>());
     });
 
+    // Without its own say in it, the browser gives the card back only the first time. After the third time it gives up whatever it is
+    // told on a computer without a card, as GitHub's are.
+    [WindowFact]
+    public Task The_page_gets_the_graphics_card_back_the_second_time_its_process_ended_too() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+        var draws = await Desk.Run(window.Page, """
+            (() => {
+              const canvas = document.body.appendChild(document.createElement("canvas"));
+              window.back = 0;
+              window.gl = canvas.getContext("webgl2");
+              canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
+              canvas.addEventListener("webglcontextrestored", () => back++);
+              return gl !== null;
+            })()
+            """);
+        if (draws != "true")
+        {
+            // A computer that draws nothing in 3D.
+            return;
+        }
+
+        for (var times = 1; times <= 2; times++)
+        {
+            await window.Page.Browser!.CallDevToolsProtocolMethodAsync("Browser.crashGpuProcess", "{}");
+            await Desk.Until(window.Page, $"back === {times} && !gl.isContextLost()");
+        }
+    });
+
     [WindowFact]
     public Task A_page_that_is_not_there_is_named() => Desk.Test(async desk =>
     {

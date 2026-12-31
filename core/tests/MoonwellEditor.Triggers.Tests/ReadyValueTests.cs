@@ -56,6 +56,31 @@ public sealed class ReadyValueTests
     }
 
     [InstallFact]
+    public void Another_name_of_the_triggering_unit_is_offered_as_a_unit_and_found_for_what_is_made_of_it()
+    {
+        _trial.AddFunction(_id, FunctionKind.Event, "TriggerRegisterAnyUnitEventBJ");
+        var compare = _trial.AddFunction(_id, FunctionKind.Condition, "OperatorCompareUnitCode");
+        var create = _trial.AddFunction(_id, FunctionKind.Action, "CreateNUnitsAtLoc");
+        var kill = _trial.AddFunction(_id, FunctionKind.Action, "KillUnit");
+
+        Assert.Equal(["Triggering unit", "Killing unit", "Dying unit", "Last created unit"], Usual(_trial.Choices(_id, kill + "/p0")));
+
+        // The unit in a unit's type is a unit too, and the type is there by one name.
+        Assert.Equal(["Triggering unit", "Killing unit", "Dying unit"], Usual(_trial.Choices(_id, compare + "/p0/p0")));
+        var type = _trial.Choices(_id, compare + "/p0");
+        Assert.Equal(["Unit-type of (Triggering unit)", "Unit-type of (Killing unit)"], Usual(type));
+        Assert.True(Assert.Single(type.Ready, ready => ready.Text == "Unit-type of (Dying unit)").Rare);
+
+        // Also where only one of the numbers is a direction.
+        Assert.True(Assert.Single(_trial.Choices(_id, create + "/p4").Ready, ready => ready.Text == "Facing of (Dying unit)").Rare);
+
+        // Another event has another name for it.
+        var attacked = InstallCatalog.Catalog.Presets.Single(preset => preset.Code == "EVENT_PLAYER_UNIT_ATTACKED");
+        _trial.Set(_id, _trial.View(_id).Events[0].Path + "/p0", ParameterKind.Preset, attacked.Key);
+        Assert.Equal(["Triggering unit", "Attacking unit", "Attacked unit"], Usual(_trial.Choices(_id, compare + "/p0/p0")));
+    }
+
+    [InstallFact]
     public void Nothing_is_empty_in_a_trigger_that_others_run()
     {
         var kill = _trial.AddFunction(_id, FunctionKind.Action, "KillUnit");
