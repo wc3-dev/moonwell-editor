@@ -16,7 +16,6 @@ public sealed class TriggersSubject(MapSubject map, GameFunctions functions) : S
         Command.Of<CategoryArgs, IReadOnlyList<CardView>>(
             "cards", args => Triggers.Document.Cards(args.Category, Triggers.Names)),
         Command.Of<ItemArgs, TriggerView>("trigger", args => Triggers.Document.Trigger(args.Id, Triggers.Names)),
-        Command.Of<ItemArgs, VariableView>("variable", args => Triggers.Document.Variable(args.Id, Triggers.Names)),
         Command.Of<FunctionArgs, ParameterChoices>(
             "choices", args => Triggers.Document.Choices(args.Trigger, args.Path, Triggers.Names)),
         Command.Of<MeaningsArgs, IReadOnlyList<Meaning>>("meanings", args => Triggers.Document.Meanings(

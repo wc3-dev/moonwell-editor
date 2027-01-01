@@ -39,7 +39,7 @@ public sealed class ThingEditsTests
         map.Do(edit => ThingEdits.Turn(edit, new TurnArgs(numbers, -45, false)));
         Assert.Equal((x + 10, y + 20), map.PlaceOf(numbers[0]));
         Assert.Equal([315f, 225f], numbers.Select(map.FacingOf));
-        map.Do(edit => ThingEdits.Own(edit, new OwnArgs(numbers, 2)));
+        map.Do(edit => Properties.Set(edit, new SetPropertiesArgs(numbers, new ThingValues(Owner: 2))));
         drawn.Follow();
         drawn.AssertWhole();
         map.Do(edit => ThingEdits.Remove(edit, new ThingsArgs(numbers)));
@@ -134,7 +134,7 @@ public sealed class ThingEditsTests
         var (x, y) = map.OpenGround();
         var (unit, tree) = (map.Place(ThingKind.Unit, "hfoo", x, y), map.Place(ThingKind.Destructable, "LTlt", x + 256, y));
         map.Do(edit => ThingEdits.Turn(edit, new TurnArgs([unit], 30, false)));
-        map.Do(edit => ThingEdits.Own(edit, new OwnArgs([unit], 2)));
+        map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([unit], new ThingValues(Owner: 2))));
         var start = map.State.Things.All.First(thing => thing.Value.IsStart()).Key;
         var count = map.State.Things.All.Count;
 
@@ -441,12 +441,12 @@ public sealed class ThingEditsTests
         // One goes to no player who has one, to no neutral one and to none that the map does not have.
         foreach (var player in new[] { 0, 27, 9 })
         {
-            map.Do(edit => ThingEdits.Own(edit, new OwnArgs([start], player)));
+            map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([start], new ThingValues(Owner: player))));
             Assert.Equal(1, map.Terrain.Properties(start).Owner);
         }
 
         map.Do(edit => ThingEdits.Remove(edit, new ThingsArgs([map.State.StartOf(3)!.Value])));
-        map.Do(edit => ThingEdits.Own(edit, new OwnArgs([start], 3)));
+        map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([start], new ThingValues(Owner: 3))));
         Assert.Equal(3, map.Terrain.Properties(start).Owner);
     }
 
@@ -496,8 +496,8 @@ public sealed class ThingEditsTests
         Assert.Equal([24, 27, 3, 24, -1], map.Things().Select(thing => thing.Owner));
         Assert.Equal([24, 27, 3, 24], map.Things().SkipLast(1).Select(thing => thing.Player));
 
-        map.Terrain.Do(edit => ThingEdits.Own(edit, new OwnArgs([1], PlayerRules.NeutralPassive)));
-        map.Terrain.Do(edit => ThingEdits.Own(edit, new OwnArgs([3], PlayerRules.NeutralHostile)));
+        map.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([1], new ThingValues(Owner: PlayerRules.NeutralPassive))));
+        map.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([3], new ThingValues(Owner: PlayerRules.NeutralHostile))));
         map.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Item, "ratf", 0, [new PlaceSpot(512, 0)])));
         map.Map.Save();
 
@@ -598,9 +598,6 @@ public sealed class ThingEditsTests
         var thing = Assert.Single(map.Things());
         Assert.Equal((1, 1), (thing.Owner, thing.Player));
         Assert.Equal(1, map.Terrain.Properties(thing.Number).Owner);
-
-        map.Terrain.Do(edit => ThingEdits.Own(edit, new OwnArgs([thing.Number], 2)));
-        Assert.Equal(Uprooted | 2, ((UnitData)map.Terrain.State.Need(thing.Number)).OwnerId);
 
         map.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([thing.Number], new ThingValues(Owner: 3))));
         Assert.Equal(Uprooted | 3, ((UnitData)map.Terrain.State.Need(thing.Number)).OwnerId);

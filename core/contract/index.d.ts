@@ -140,7 +140,6 @@ export type Bridge = {
       minimapIsOld: { args: Record<string, never>; answer: boolean };
       move: { args: MoveArgs; answer: null };
       moveCliffs: { args: MoveCliffsArgs; answer: number };
-      own: { args: OwnArgs; answer: null };
       palette: { args: ViewArgs; answer: Palette };
       paste: { args: PasteArgs; answer: number[] };
       place: { args: PlaceArgs; answer: number[] };
@@ -291,7 +290,6 @@ export type Bridge = {
       tree: { args: Record<string, never>; answer: TriggerTree };
       trigger: { args: ItemArgs; answer: TriggerView };
       uses: { args: UsesArgs; answer: TriggerUses };
-      variable: { args: ItemArgs; answer: VariableView };
     };
     tells: Record<never, never>;
     events: Record<never, never>;
@@ -2699,14 +2697,6 @@ export type OpenArgs = {
 export type OtherGame = {
   /** The map, once it was read again; null when it was not, as it has unsaved edits or cannot be read. It still has the data of the game before then. */
   map: CurrentMap | null;
-};
-
-/** Units to give to a player. */
-export type OwnArgs = {
-  /** Their numbers. */
-  numbers: number[];
-  /** The player, from 0. */
-  owner: number;
 };
 
 /** What `window.fault` takes: something that went wrong in the page's own code, for the log. */

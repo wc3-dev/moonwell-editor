@@ -127,12 +127,7 @@ export function mixOklab(from: string, to: string, amount: number): string {
   return fromOklab(between(toOklab(from), toOklab(to), amount));
 }
 
-/** A colour's OKLCH lightness, from 0 to 1. */
-export function oklchLightness(color: string): number {
-  return toOklab(color)[0];
-}
-
-/** A colour with its OKLCH lightness held to `min` and `max`, its chroma and hue kept. */
+/** A colour with its OKLCH lightness held to `min` and `max`, both from 0 to 1, its chroma and hue kept. */
 export function clampLightness(color: string, limit: { max?: number; min?: number }): string {
   const [light, a, b] = toOklab(color);
   const held = Math.max(limit.min ?? 0, Math.min(limit.max ?? 1, light));
