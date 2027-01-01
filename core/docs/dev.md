@@ -677,7 +677,8 @@ happens when the first sound is asked for, once for each game folder.
   length that the game and World Editor work out from its first frame, which can be far from how long it plays. Some files have something
   else before it, so a frame that is not at the beginning counts only when another one follows it. What the script
   says already stays while the file is the same, as other versions measured other lengths. A file that is not there gets World
-  Editor's 4 seconds, or none in a script that has none for it, as before 1.31.
+  Editor's 4 seconds, or none in a script that has none for it, as before 1.31. So does one of the game's that cannot be read: the save
+  says which, and the next one measures it again.
 - **The game keeps sounds under the name of another kind**: a path that ends in `.ogg` often is a FLAC file. So a path is compared
   without its extension, and what a file is comes from its first bytes.
 - **A map's file comes before the game's of the same path,** and there the extension does not count either (`MapSoundFiles`), as

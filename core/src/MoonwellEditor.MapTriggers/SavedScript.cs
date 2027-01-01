@@ -112,13 +112,13 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
                 : new TriggersBefore(
                     triggers.Kept(saved!, script.Info),
                     new[] { War3Net.Build.Script.MapTriggers.FileName, MapCustomTextTriggers.FileName }.ToDictionary(name => name, Before)));
-            var (bytes, parts, keeps) = script.Text == null
+            var (bytes, parts, keeps, unread) = script.Text == null
                 ? Leave(script, save, Before, changed)
                 : Rewrite(script, script.Text, save, Before, changed, triggers, had);
             _left = new Behind(
                 parts.ToDictionary(part => part, part => behind.Parts.GetValueOrDefault(part) ?? files),
                 keeps && had != null ? had with { Known = had.Known with { Script = ScriptFile.HashOf(bytes) } } : null,
-                parts.Contains(Texts.Get("script.part.sounds")) ? replaced : new HashSet<string>());
+                parts.Contains(Texts.Get("script.part.sounds")) ? replaced : unread);
 
             // A save that fails can have written some of the files without the script being another one.
             if (!save.Copies)
@@ -213,10 +213,11 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
             return _left.Triggers?.Known;
         }
 
+        var objects = ObjectsIn(save);
         var change = PlacedScript.Write(
             ScriptFile.TextOf(Blank(name)!)!,
             ScriptObjects.Before(map, game, sounds, Blank).With(Blank),
-            ObjectsIn(save).With(file => Whole(save, file)),
+            objects.With(file => Whole(save, file)),
             PlacedScript.SourceFiles.ToHashSet(StringComparer.Ordinal),
             code,
             map.Store.WriteProblem(MapDoodads.FileName) == null);
@@ -225,6 +226,7 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
             save.Note(note);
         }
 
+        var unread = NoteUnread(save, objects, change);
         PutMarks(save, change.Doodads);
         var bytes = change.Text is { } text ? PutScript(save, name, ScriptFile.BytesOf(text)) : PutScript(save, name, Blank(name)!);
         foreach (var old in ScriptFile.Names.Where(old => ScriptFile.IsIn(old, Other(info.ScriptLanguage)) && save.Read(old) != null).ToList())
@@ -236,7 +238,7 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
         _left = new Behind(
             change.Behind.ToDictionary(part => part, _ => (FilesBefore)files),
             change.TriggersBehind ? new TriggersBefore(had with { Script = ScriptFile.HashOf(bytes) }, files) : null,
-            new HashSet<string>());
+            unread);
         if (!save.Copies)
         {
             _switched = info.ScriptLanguage;
@@ -341,15 +343,20 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
     }
 
     // Leaves a script that cannot be read or written as it was: all that the save changes is behind then.
-    private (byte[] Script, IReadOnlyList<string> Parts, bool KeepsTriggers) Leave(
+    private (byte[] Script, IReadOnlyList<string> Parts, bool KeepsTriggers, IReadOnlySet<string> Unread) Leave(
         ScriptBefore script, SaveFiles save, Func<string, byte[]?> before, IReadOnlySet<string> changed)
     {
         PutMarks(save, PlacedScript.KeepMarks(before, save.Read));
-        return (PutScript(save, script.Name, before(script.Name)!), [.. PlacedScript.PartsFrom(changed).Union(_behind!.Parts.Keys)], true);
+        return (
+            PutScript(save, script.Name, before(script.Name)!),
+            [.. PlacedScript.PartsFrom(changed).Union(_behind!.Parts.Keys)],
+            true,
+            new HashSet<string>());
     }
 
-    // Writes the parts of the script again that changed or are behind, and gives what is behind after that.
-    private (byte[] Script, IReadOnlyList<string> Parts, bool KeepsTriggers) Rewrite(
+    // Writes the parts of the script again that changed or are behind, and gives what is behind after that, and the sounds' files that could
+    // not be read for it.
+    private (byte[] Script, IReadOnlyList<string> Parts, bool KeepsTriggers, IReadOnlySet<string> Unread) Rewrite(
         ScriptBefore script,
         string text,
         SaveFiles save,
@@ -380,6 +387,7 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
             save.Note(note);
         }
 
+        var unread = NoteUnread(save, objects, change);
         if (problem != null)
         {
             save.Note(Texts.Get("script.triggersKept", ("reason", problem)));
@@ -389,7 +397,23 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
 
         // One that stays as it was is put too: a save that failed may have written another over it.
         var bytes = PutScript(save, script.Name, change.Text is { } written ? ScriptFile.BytesOf(written) : before(script.Name)!);
-        return (bytes, change.Behind, triggers == null || problem != null || change.TriggersBehind);
+        return (bytes, change.Behind, triggers == null || problem != null || change.TriggersBehind, unread);
+    }
+
+    // Gives the files of the sounds that the script has without having their lengths.
+    private static IReadOnlySet<string> NoteUnread(SaveFiles save, ScriptObjects objects, ScriptChange change)
+    {
+        if (change.Behind.Contains(Texts.Get("script.part.sounds")))
+        {
+            return new HashSet<string>();
+        }
+
+        foreach (var name in objects.Unread)
+        {
+            save.Note(Texts.Get("script.soundUnread", ("name", name)));
+        }
+
+        return objects.Unread;
     }
 
     // A file as the save has it, for the script to be made from. A damaged one is not the same as none: what the script has from it has to
@@ -434,6 +458,7 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
     private sealed record TriggersBefore(KeptTriggers Known, FilesBefore Files);
 
     // What of a script is behind the map's files: parts, by what a note calls them, each with the files it was made from; the triggers it
-    // has, null when it has the map's; and the sounds' files that are other ones than those it has the lengths of.
+    // has, null when it has the map's; and the sounds' files that are other ones than those it has the lengths of, or that could not be read
+    // for them.
     private sealed record Behind(IReadOnlyDictionary<string, FilesBefore> Parts, TriggersBefore? Triggers, IReadOnlySet<string> Sounds);
 }

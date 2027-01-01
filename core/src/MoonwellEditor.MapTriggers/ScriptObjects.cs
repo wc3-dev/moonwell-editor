@@ -14,6 +14,10 @@ namespace MoonwellEditor.MapTriggers;
 internal sealed class ScriptObjects(ObjectsPart objects, GameSounds sounds, MapSoundFiles files)
 {
     private readonly Dictionary<(ObjectKind Kind, string Id), Dictionary<string, string?>?> _values = [];
+    private readonly HashSet<string> _unread = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The sounds' files that were asked for and that the game has, but that could not be read.</summary>
+    public IReadOnlySet<string> Unread => _unread;
 
     /// <summary>The objects as the map had them before a save, for one that changes them.</summary>
     /// <param name="map">The open map.</param>
@@ -36,8 +40,22 @@ internal sealed class ScriptObjects(ObjectsPart objects, GameSounds sounds, MapS
         IsAbility = id => objects.Find(ObjectKind.Ability, id) != null,
         // Without the tables every sound would lose the game's values.
         SoundLabel = name => sounds.HasLabels ? sounds.Label(name) : throw new InvalidDataException(Texts.Get("script.noSoundTables")),
-        SoundLength = path => sounds.FileOf(path, files).Milliseconds,
+        SoundLength = SoundLength,
     };
+
+    // One that cannot be read is as one that is not there, or the script would have none of the map's sounds.
+    private int SoundLength(string path)
+    {
+        try
+        {
+            return sounds.FileOf(path, files).Milliseconds;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            _unread.Add(path);
+            return 0;
+        }
+    }
 
     private string? BaseOf(string ability) => objects.BaseOf(ObjectKind.Ability, ability) is var standard && standard != ability ? standard : null;
 

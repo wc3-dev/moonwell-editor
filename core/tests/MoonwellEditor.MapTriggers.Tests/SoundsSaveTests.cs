@@ -1,5 +1,7 @@
 using System.Text;
+using Moonwell.GameData;
 using MoonwellEditor.Files;
+using MoonwellEditor.Files.Game;
 using MoonwellEditor.Files.Sounds;
 using MoonwellEditor.Session;
 using MoonwellEditor.Sounds;
@@ -57,6 +59,29 @@ public sealed class SoundsSaveTests
         Assert.Equal("", map.Save());
         Assert.DoesNotContain("InitSounds", map.Script);
         Assert.DoesNotContain("gg_snd_", map.Script);
+    }
+
+    // As when the game was updated beside the editor, which then does not find its files where they were.
+    [InstallFact]
+    public void A_sound_of_the_game_that_cannot_be_read_does_not_keep_the_map_from_being_saved()
+    {
+        var game = new ChangedGame(TestGame.Files);
+        using var map = EditedMap.Small(install: true, sounds: new GameSounds(game));
+        map.Sounds.Add([$"{Rain}RainOfFireLoop1.flac", $"{Rain}RainOfFireTarget1.flac"], music: false);
+
+        game.Unreadable = $"{Rain}RainOfFireTarget1.flac";
+        var note = $"The map was saved, but the game's {game.Unreadable} could not be read, so the script has 4 seconds as its length.";
+        Assert.Equal(note, map.Save());
+        Assert.False(map.Map.State().Dirty);
+        Assert.Contains("SetSoundDuration(gg_snd_RainOfFireLoop1, ", map.Script);
+        Assert.Contains("SetSoundDuration(gg_snd_RainOfFireTarget1, 4000)", map.Script);
+
+        // It is measured again until it can be read.
+        Assert.Equal(note, map.Save());
+        game.Unreadable = null;
+        Assert.Equal("", map.Save());
+        Assert.Contains("SetSoundDuration(gg_snd_RainOfFireTarget1, 3000)", map.Script);
+        Assert.Empty(map.Map.Save().Written);
     }
 
     // As in tests/fixtures/we-sounds: a sound for each case of World Editor's rules, which it wrote the script of.
@@ -290,5 +315,21 @@ public sealed class SoundsSaveTests
         var from = map.Script.IndexOf("function InitSounds()", StringComparison.Ordinal);
         Assert.Equal(parts[1], map.Script[from..(map.Script.IndexOf("\nend\n", from, StringComparison.Ordinal) + "\nend\n".Length)]);
         Assert.Contains("InitSounds()\n", map.Script[map.Script.IndexOf("function main()", StringComparison.Ordinal)..]);
+    }
+
+    private sealed class ChangedGame(IGameFiles files) : IGameFiles
+    {
+        public string? Unreadable { get; set; }
+
+        public byte[]? File(string path, GraphicsMode mode, string? tileset = null) =>
+            path == Unreadable ? throw new InvalidDataException("a file is not BLTE-encoded") : files.File(path, mode, tileset);
+
+        public bool Has(string path, GraphicsMode mode, string? tileset = null) => files.Has(path, mode, tileset);
+
+        public bool IsMaps(string path) => files.IsMaps(path);
+
+        public IReadOnlyList<string> List(string folder, string extension, GraphicsMode mode) => files.List(folder, extension, mode);
+
+        public IReadOnlyList<MetaRow>? Table(string path) => files.Table(path);
     }
 }
