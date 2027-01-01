@@ -63,6 +63,21 @@ describe("birthsOf", () => {
     ).toEqual(new Float32Array());
   });
 
+  it("is worked out in no more steps for a sequence that lasts for days by mistake", () => {
+    const length = 100_000_000;
+    const day: Loop = { from: 0, to: length, hold: null, globals: [], length };
+    const rate = keyed([0, 10], [length, 50]);
+    const { Keys } = rate;
+    let asked = 0;
+    const get = () => {
+      asked++;
+      return Keys;
+    };
+    Object.defineProperty(rate, "Keys", { get });
+    expect(birthsOf(emitter({ EmissionRate: rate }), day, 100_000).births).not.toHaveLength(0);
+    expect(asked).toBeLessThan(100_000);
+  });
+
   it("goes round only once its longest lived particles are gone", () => {
     const { births, round } = birthsOf(
       emitter({ LifeSpan: 5, Visibility: keyed([1000, 0], [2000, 1]) }),
