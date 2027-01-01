@@ -99,6 +99,49 @@ public sealed class TriggerDocumentTests
         Assert.Empty(document.FilesFor(_ => customText));
     }
 
+    // All that reads, shows and writes them calls itself for each, and a stack that overflows ends the program. War3Net's reader is the
+    // first of it.
+    [Theory]
+    [InlineData(238, null)]
+    [InlineData(239, "\"Deep\" has more than 240 functions or array indexes inside each other.")]
+    [InlineData(20_000, "the file has too many things inside each other")]
+    public void Triggers_with_too_much_inside_each_other_are_a_problem_and_never_written(int more, string? why)
+    {
+        var set = new TriggerFunction { Type = TriggerFunctionType.Action, Name = "SetVariable", IsEnabled = true };
+        set.Parameters.Add(new TriggerFunctionParameter
+        {
+            Type = TriggerFunctionParameterType.Variable, Value = "Count", ArrayIndexer = Functions.Typed("1"),
+        });
+        set.Parameters.Add(Functions.Typed("5"));
+        var triggers = new MapTriggers(MapTriggersFormatVersion.v7, MapTriggersSubVersion.v4);
+        triggers.TriggerItems.Add(TriggerFiles.NewRoot());
+        triggers.TriggerItems.Add(new TriggerDefinition(TriggerItemType.Gui)
+        {
+            Id = ItemIds.Of(TriggerItemType.Gui, 0), ParentId = 0, Name = "Deep", Description = "", IsEnabled = true, Functions = { set },
+        });
+        var file = Bytes(writer => writer.Write(triggers));
+
+        // The variable, with no function and with an index: what stands for the index comes next.
+        byte[] indexed = [.. BitConverter.GetBytes((int)TriggerFunctionParameterType.Variable), .. "Count\0"u8, .. BitConverter.GetBytes(0), .. BitConverter.GetBytes(1)];
+        var at = file.AsSpan().IndexOf(indexed);
+        file = [.. file[..at], .. Enumerable.Repeat(indexed, more).SelectMany(each => each), .. file[at..]];
+
+        var document = Read(file, catalog: MadeCatalog.Of("""
+            [TriggerTypes]
+            AnyGlobal=0,0,0,X
+            Null=0,0,0,X
+            [TriggerActions]
+            SetVariable=0,AnyGlobal,Null
+            """));
+
+        Assert.Equal(why == null ? null : Texts.Get("trigger.unreadable", ("reason", why)), document.Problem);
+        Assert.Equal(why == null ? 2 : 1, document.Tree.Count);
+        if (why != null)
+        {
+            Assert.Empty(document.FilesFor(_ => file));
+        }
+    }
+
     // The file has how many items of each type there ever were, and War3Net makes one for each that is not in it. With a number
     // near two billion that takes all memory; the one here is harmless without the check.
     [Fact]

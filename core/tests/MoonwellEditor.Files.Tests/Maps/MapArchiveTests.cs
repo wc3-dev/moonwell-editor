@@ -911,6 +911,7 @@ public sealed class MapArchiveTests : IDisposable
     [Theory]
     [InlineData("war3map.w3grp")]
     [InlineData(@"scripts\war3map.lua")]
+    [InlineData("war3mapPostProcessing.txt")]
     public void A_file_that_a_map_can_have_is_known_without_a_listfile(string name) =>
         Assert.Equal(0, MapArchive.Open(WithoutNames("Map.w3x", null, name)).Unnamed);
 

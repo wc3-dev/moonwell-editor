@@ -39,7 +39,7 @@ public sealed class MapSettingsPart(OpenMap map, GameData game) : IMapPart
     /// <summary>The game's data.</summary>
     internal GameData Game => game;
 
-    private HeldValue<SettingFiles> Files => _files ??= new HeldValue<SettingFiles>(map, this, ReadFiles, () => { }, () => _unread);
+    private HeldValue<SettingFiles> Files => _files ??= new HeldValue<SettingFiles>(map, this, ReadFiles, Check, () => _unread);
 
     /// <summary>How many values of the files are others than on disk, and 1 more when the map's info is another one.</summary>
     public int Changes() => (map.Part<TerrainPart>().InfoDiffers ? 1 : 0) + (Files.IsHeld
@@ -59,15 +59,16 @@ public sealed class MapSettingsPart(OpenMap map, GameData game) : IMapPart
             return;
         }
 
-        foreach (var name in SettingFiles.Names)
+        // One that cannot be read has no edits, and nobody keeps another program from changing it.
+        foreach (var name in SettingFiles.Names.Where(name => !_unreadable.ContainsKey(name)))
         {
             // One that is what it was stays to the last byte, though it can be written in another way.
-            var bytes = Now[name] == Files.Saved[name] || SameValues(name) ? _read.GetValueOrDefault(name) : Now[name].Write();
+            var bytes = SameValues(name) ? _read[name] : Now[name].Write();
             if (bytes != null)
             {
                 save.Put(name, bytes);
             }
-            else if (!_unreadable.ContainsKey(name))
+            else
             {
                 save.Remove(name);
             }
@@ -163,12 +164,16 @@ public sealed class MapSettingsPart(OpenMap map, GameData game) : IMapPart
             throw new RefusedException(MapSettingsError.MapSettingsFile, problem);
         }
 
-        if (!Files.IsHeld && SettingFiles.Names.FirstOrDefault(IsOther) is { } other)
+        Files.Do((edit, files) => files.With(name, change(edit, files[name])));
+    }
+
+    // Whether the files can be edited. The map holds them from then on, so that no save writes over what another program puts in them.
+    private void Check()
+    {
+        if (SettingFiles.Names.FirstOrDefault(IsOther) is { } other)
         {
             throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("mapSettings.changedOnDisk", ("name", other)));
         }
-
-        Files.Do((edit, files) => files.With(name, change(edit, files[name])));
 
         bool IsOther(string file) => !_unreadable.ContainsKey(file) && !FileBytes.Same(map.Read(file), _read[file]);
     }

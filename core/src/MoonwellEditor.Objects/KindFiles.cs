@@ -151,7 +151,7 @@ internal sealed record MapObject(string Id, string BaseId, bool Custom, ObjectEn
         {
             foreach (var mod in Entry(ofSkin)?.Mods ?? [])
             {
-                mods[(ofSkin, mod.Field, mod.Level)] = mod;
+                mods[(ofSkin, mod.FieldId(), mod.Level)] = mod;
             }
         }
 
@@ -163,9 +163,15 @@ internal sealed record MapObject(string Id, string BaseId, bool Custom, ObjectEn
 internal static class Entries
 {
     /// <summary>
+    /// The id of the field that a modification is of, as the game's data has it: Curse's chance to miss is <c>Crs</c>, and a file has
+    /// that with a zero behind it, as its ids are of four letters.
+    /// </summary>
+    public static string FieldId(this FieldMod mod) => mod.Field.TrimEnd('\0');
+
+    /// <summary>
     /// The modification of a field at a level that counts, or null when there is none. Of several it is the last: World Editor keeps
     /// that one's value alone.
     /// </summary>
     public static FieldMod? Last(this ObjectEntry entry, string field, int level) =>
-        entry.Mods.LastOrDefault(mod => mod.Field == field && mod.Level == level);
+        entry.Mods.LastOrDefault(mod => mod.Level == level && mod.FieldId() == field);
 }

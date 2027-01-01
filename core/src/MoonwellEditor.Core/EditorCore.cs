@@ -1,6 +1,7 @@
 using Moonwell.GameData;
 using MoonwellEditor.Ai;
 using MoonwellEditor.Bridge;
+using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.Files.Sounds;
 using MoonwellEditor.Imports;
@@ -45,7 +46,7 @@ public sealed class EditorCore : IDisposable
     public EditorCore(EditorHost host)
     {
         _host = host;
-        _settings = new SettingsFolder(host.SettingsFolder);
+        _settings = new SettingsFolder(host.SettingsFolder, CutOffSave.AttributesOf);
         _settings.GameFolderChanged += ChangeGame;
         _assets = new GameAssets(() => _map!.Nearest?.Part<ImportsPart>());
         _game = new GameDataSubject(LoadGame, _assets, host.Dialogs);

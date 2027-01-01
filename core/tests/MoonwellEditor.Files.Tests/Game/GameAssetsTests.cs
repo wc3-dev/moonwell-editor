@@ -101,7 +101,7 @@ public class GameAssetsTests
 
     // A unit's model without an extension is no picture of the same name.
     [Fact]
-    public void A_picture_is_not_taken_for_a_model()
+    public async Task A_picture_is_not_taken_for_a_model()
     {
         using var map = TempMap.Of(null);
         File.WriteAllBytes(Path.Combine(map.Map, "Ship.tga"), OnePixel);
@@ -109,22 +109,22 @@ public class GameAssetsTests
 
         Assert.Null(assets.File("Ship"));
         Assert.Null(assets.File("Ship.mdl"));
-        Assert.NotNull(assets.Icon("Ship"));
+        Assert.NotNull(await assets.Icon("Ship"));
     }
 
     [InstallFact]
-    public void An_icon_that_another_program_had_open_is_read_later()
+    public async Task An_icon_that_another_program_had_open_is_read_later()
     {
         var map = new HeldImport("BTNShip.tga");
         using var assets = new GameAssets(() => map);
         assets.Use(Moonwell.GameData.GameFiles.Open(Moonwell.GameData.GameInstall.Find()!));
 
-        Assert.Null(assets.Icon("BTNShip.tga"));
-        Assert.Null(assets.IconOfMap("BTNShip.tga"));
+        Assert.Null(await assets.Icon("BTNShip.tga"));
+        Assert.Null(await assets.IconOfMap("BTNShip.tga"));
         map.Held = null;
 
-        Assert.NotNull(assets.Icon("BTNShip.tga"));
-        Assert.NotNull(assets.IconOfMap("BTNShip.tga"));
+        Assert.NotNull(await assets.Icon("BTNShip.tga"));
+        Assert.NotNull(await assets.IconOfMap("BTNShip.tga"));
     }
 
     [Fact]
@@ -154,9 +154,37 @@ public class GameAssetsTests
         Assert.False(icons.TryGet("large", out _));
     }
 
+    [Fact]
+    public async Task Only_two_large_pictures_are_made_into_icons_at_once_and_small_ones_do_not_wait()
+    {
+        using var map = TempMap.Of(null);
+        File.WriteAllBytes(Path.Combine(map.Map, "small.tga"), OnePixel);
+        foreach (var name in new[] { "a.tga", "b.tga", "c.tga" })
+        {
+            // 1,032 rows of 8 runs of 128 pixels.
+            File.WriteAllBytes(
+                Path.Combine(map.Map, name),
+                [0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 8, 4, 8, 0, .. Enumerable.Repeat<byte[]>([0xFF, 7], 8 * 1032).SelectMany(run => run)]);
+        }
+
+        using var assets = new GameAssets(() => MapFolder.Open(map.Map));
+        await assets.LargeAtOnce.WaitAsync();
+        Assert.NotNull(await assets.IconOfMap("a.tga"));
+        Assert.Equal(1, assets.LargeAtOnce.CurrentCount);
+
+        await assets.LargeAtOnce.WaitAsync();
+        var (b, c) = (assets.IconOfMap("b.tga"), assets.IconOfMap("c.tga"));
+        Assert.NotNull(await assets.IconOfMap("small.tga"));
+        Assert.False(b.IsCompleted || c.IsCompleted);
+
+        assets.LargeAtOnce.Release();
+        Assert.All(await Task.WhenAll(b, c), Assert.NotNull);
+        Assert.Equal(1, assets.LargeAtOnce.CurrentCount);
+    }
+
     // The page of the map's files shows each of them, also one that a graphics mode has another in the place of.
     [Fact]
-    public void A_file_of_the_map_is_found_by_its_own_path_whatever_the_mode_has_in_its_place()
+    public async Task A_file_of_the_map_is_found_by_its_own_path_whatever_the_mode_has_in_its_place()
     {
         var map = Directory.CreateTempSubdirectory("moonwell-editor-assets");
         try
@@ -172,9 +200,9 @@ public class GameAssetsTests
             Assert.Equal(high, assets.OfMap(@"_HD.w3mod\a.tga"));
             Assert.Null(assets.OfMap("b.tga"));
 
-            Assert.NotNull(assets.IconOfMap("a.tga"));
-            Assert.NotEqual(assets.Icon("a.tga", GraphicsMode.Hd), assets.IconOfMap("a.tga"));
-            Assert.Equal(assets.Icon("a.tga", GraphicsMode.Sd), assets.IconOfMap("a.tga"));
+            Assert.NotNull(await assets.IconOfMap("a.tga"));
+            Assert.NotEqual(await assets.Icon("a.tga", GraphicsMode.Hd), await assets.IconOfMap("a.tga"));
+            Assert.Equal(await assets.Icon("a.tga", GraphicsMode.Sd), await assets.IconOfMap("a.tga"));
         }
         finally
         {

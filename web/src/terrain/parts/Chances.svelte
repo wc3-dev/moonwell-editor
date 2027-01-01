@@ -57,6 +57,7 @@ function add(): void {
         name={t("terrain.takeOut")}
         icon={icons.x}
         size={13}
+        once
         onclick={() => onset(chances.toSpliced(at, 1))}
       />
     </div>

@@ -134,11 +134,14 @@ internal sealed class TerrainState
     /// <summary>The cameras.</summary>
     public Numbered<Camera> Cameras { get; }
 
+    /// <summary>The map's files as they were read, in the layout that its info asks for now.</summary>
+    public TerrainFiles Files => _files.For(Info);
+
     /// <summary>Whether the doodads' file has room for a pitch and a roll.</summary>
     public bool Tilts => _files.Tilts;
 
     /// <summary>Whether the cameras' file has room for a local pitch, yaw and roll.</summary>
-    public bool LocalAngles => _files.LocalAngles;
+    public bool LocalAngles => Files.LocalAngles;
 
     /// <summary>The ground's heights; null without a ground.</summary>
     public TerrainGrid? Grid => Ground == null ? null : _grid ??= TerrainGrid.From(Ground.Terrain, MapWater.Height, Info);
@@ -194,6 +197,16 @@ internal sealed class TerrainState
         if (_readOnly(name) is { } why)
         {
             throw new RefusedException(TerrainError.TerrainFile, why);
+        }
+    }
+
+    /// <summary>Refuses an info with which a file gets another layout, when a save could not write that.</summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.TerrainFile"/>.</exception>
+    public void NeedRaised(string name)
+    {
+        if (_readOnly(name) is { } why)
+        {
+            throw new RefusedException(TerrainError.TerrainFile, Texts.Get("terrain.notRaised", ("reason", why)));
         }
     }
 
@@ -276,7 +289,7 @@ internal sealed class TerrainState
         ?? throw new RefusedException(TerrainError.NoThing, Texts.Get("terrain.noThing", ("number", thing)));
 
     /// <inheritdoc cref="TerrainFiles.KeepsSkin"/>
-    public bool KeepsSkin(WidgetData thing) => _files.KeepsSkin(thing);
+    public bool KeepsSkin(WidgetData thing) => Files.KeepsSkin(thing);
 
     /// <summary>What placing things goes by.</summary>
     public ThingTypes Placing => new(LooksIn(GraphicsMode.Sd));

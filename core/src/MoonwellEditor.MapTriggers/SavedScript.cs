@@ -5,6 +5,7 @@ using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
 using MoonwellEditor.Triggers;
+using War3Net.Build.Extensions;
 using War3Net.Build.Info;
 using War3Net.Build.Widget;
 using FilesBefore = System.Collections.Generic.IReadOnlyDictionary<string, byte[]?>;
@@ -131,11 +132,66 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
     }
 
     /// <summary>
+    /// Why no other script, made from the map's files, can take the place of the one there is: that has code which is in none of them, such
+    /// as the triggers of a protected map. Null when one can, and when the map has no script.
+    /// </summary>
+    /// <param name="read">Gives a file as it is on disk.</param>
+    /// <param name="triggers">The triggers.</param>
+    /// <param name="saved">What they are on disk.</param>
+    public string? AgainstAnew(Func<string, byte[]?> read, TriggerDocument triggers, TriggerState saved)
+    {
+        try
+        {
+            if (TriggersPart.InfoIn(read) is not { } info)
+            {
+                return null;
+            }
+
+            // It can be in another language than the info says.
+            var (language, found) = new[] { info.ScriptLanguage, Other(info.ScriptLanguage) }
+                .Select(each => (each, ScriptFile.Find(each, map.Store.IsArchive, read))).FirstOrDefault(each => each.Item2 != null);
+            if (found is not { } name)
+            {
+                return null;
+            }
+
+            info.ScriptLanguage = language;
+            var reason = Texts.Get("script.notText", ("name", name));
+            if (ScriptFile.TextOf(read(name)!) is not { } text || triggers.Code(Then(saved), info, out reason) is not { } code)
+            {
+                return Texts.Get("script.notCompared", ("reason", reason));
+            }
+
+            byte[]? Before(string file) => file == MapInfo.FileName ? Bytes(info)
+                : _behind?.Triggers?.Files.TryGetValue(file, out var made) == true ? made
+                : read(file);
+            var behind = _behind?.Parts.ToDictionary(part => part.Key, part => SourcesOf(part.Value, Before));
+            return PlacedScript.Alone(text, ScriptObjects.Before(map, game, sounds, read).With(Before), code, behind) is { } alone
+                ? Texts.Get("script.alone", ("names", alone))
+                : null;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // War3Net throws whatever a broken file makes it throw.
+            return Texts.Get("script.notCompared", ("reason", exception.Message));
+        }
+
+        static byte[] Bytes(MapInfo info)
+        {
+            using var stream = new MemoryStream();
+            using var writer = new BinaryWriter(stream);
+            writer.Write(info);
+            writer.Flush();
+            return stream.ToArray();
+        }
+    }
+
+    /// <summary>
     /// Puts a script in the other language in the place of the one there is: that of a map with nothing in it, with all that is made from
-    /// this map's files and its triggers. What somebody has written into the script by hand is not in it, as after a save of World Editor.
+    /// this map's files and its triggers. One with code that is in none of them stays as it is (<see cref="AgainstAnew"/>).
     /// </summary>
     /// <inheritdoc cref="Write"/>
-    public KeptTriggers? Switch(SaveFiles save, TriggerDocument? triggers)
+    public KeptTriggers? Switch(SaveFiles save, TriggerDocument? triggers, TriggerState? saved)
     {
         var info = TriggersPart.InfoIn(name => Whole(save, name))!;
         var name = ScriptFile.NameOf(info.ScriptLanguage);
@@ -143,12 +199,18 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
         byte[]? Blank(string file) => blank.GetValueOrDefault(file);
         var none = TriggerDocument.Read(Blank, functions.Need());
         var had = none.Kept(none.State, TriggersPart.InfoIn(Blank));
-        string? problem = null;
-        if (map.Store.WriteProblem(name) is { } closed || triggers?.Code(info, out problem, had) is not { } code)
+
+        // A save that failed can have put a script there already, and that one is made from the map's files. JASS would be in the Lua as it is:
+        // code that was switched off when the map got the other language, or that of a map whose info says another one than its script has.
+        var problem = map.Store.WriteProblem(name)
+            ?? (triggers != null && _switched == null ? AgainstAnew(save.Before, triggers, saved!) : null)
+            ?? (info.ScriptLanguage == ScriptLanguage.Lua ? triggers?.CodeFrom(Then(saved!)) : null);
+        var code = problem == null ? triggers?.Code(info, out problem, had) : null;
+        if (code == null)
         {
-            save.Note(Texts.Get("script.notSwitched", ("reason", map.Store.WriteProblem(name) ?? problem ?? "")));
-            _left = _behind;
-            return _behind!.Triggers?.Known;
+            save.Note(Texts.Get("script.notSwitched", ("reason", problem ?? "")));
+            _left = Stays(save, triggers, saved);
+            return _left.Triggers?.Known;
         }
 
         var change = PlacedScript.Write(
@@ -190,6 +252,35 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
         _switched = null;
         _behind = _left;
     }
+
+    // What is behind once a save has left the script in the language that it had.
+    private Behind Stays(SaveFiles save, TriggerDocument? triggers, TriggerState? saved)
+    {
+        var (behind, files) = (_behind!, PlacedScript.SourceFiles.ToDictionary(file => file, save.Before));
+        var changed = files.Keys.Where(name => !FileBytes.Same(files[name], save.Read(name))).ToHashSet(StringComparer.Ordinal);
+        var had = behind.Triggers;
+        if (had == null && triggers?.State.SameTriggers(saved!) == false && ScriptFile.Names.FirstOrDefault(name => save.Read(name) != null) is { } script)
+        {
+            var info = TriggersPart.InfoIn(save.Before);
+            if (info != null)
+            {
+                info.ScriptLanguage = ScriptFile.IsIn(script, ScriptLanguage.Lua) ? ScriptLanguage.Lua : ScriptLanguage.Jass;
+            }
+
+            had = new TriggersBefore(
+                triggers.Kept(saved!, info) with { Script = ScriptFile.HashOf(save.Read(script)!) }, OwnCode.ToDictionary(name => name, save.Before));
+        }
+
+        return new Behind(
+            PlacedScript.PartsFrom(changed).Union(behind.Parts.Keys).ToDictionary(part => part, part => behind.Parts.GetValueOrDefault(part) ?? files),
+            had,
+            behind.Sounds.Union(SoundsIn(save)).ToHashSet(StringComparer.OrdinalIgnoreCase));
+    }
+
+    // The triggers that the script was made with: older ones than those on disk while it has kept them.
+    private TriggerState Then(TriggerState saved) => _behind?.Triggers is { Files: { Count: > 0 } files }
+        ? TriggerDocument.Read(files.GetValueOrDefault, functions.Need()).State
+        : saved;
 
     private static ScriptLanguage Other(ScriptLanguage language) => language == ScriptLanguage.Lua ? ScriptLanguage.Jass : ScriptLanguage.Lua;
 
@@ -273,7 +364,9 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
         // Triggers that make what the script has were changed back.
         code = code != null && code.Hash() == had?.Known.Code ? null : code;
         var objects = ObjectsIn(save);
-        var objectsBefore = PlacedScript.ObjectFiles.Any(changed.Contains) ? ScriptObjects.Before(map, game, sounds, before) : objects;
+
+        // Their standard values go by the map's info, which says the data version.
+        var objectsBefore = PlacedScript.ObjectFiles.Append(MapInfo.FileName).Any(changed.Contains) ? ScriptObjects.Before(map, game, sounds, before) : objects;
         var change = PlacedScript.Write(
             text,
             objectsBefore.With(before) with { OlderCode = had?.Files.Count == 0 || OwnCode.Any(save.IsDamaged) },

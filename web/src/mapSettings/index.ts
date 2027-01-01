@@ -21,7 +21,8 @@ export function mapSettings(shell: Shell, lists: ObjectLists, ground: GroundSett
     settings: {
       id: tabId,
       name: t("mapSettings.title"),
-      ready: () => shell.map !== null,
+      // The core would do what is typed here with the map that opens.
+      ready: () => shell.map !== null && !shell.opening,
       groups: menu,
       get shown() {
         return editor.section;

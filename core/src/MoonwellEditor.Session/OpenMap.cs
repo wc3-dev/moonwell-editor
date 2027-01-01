@@ -25,6 +25,9 @@ public sealed class OpenMap
     // The map's name as its info has it, a TRIGSTR_n for most maps; null when it has no info file the editor can read.
     private string? _name;
 
+    // Whether the map is marked as a melee map, which its options go by too. Only a save changes that, and no edit, undo or redo.
+    private bool _melee;
+
     // Whether a save that failed wrote files outside the map before that: what the edits left of those is unsaved again once the
     // edits are undone.
     private bool _wroteOutside;
@@ -44,7 +47,7 @@ public sealed class OpenMap
         _nextVersion = nextVersion ?? (() => ++own);
         _files = new MapFiles(store);
         Store = store;
-        Options = MapFiles.OnDisk(() => MapOptions.Read(store));
+        ReadOptions();
         var header = MapFiles.OnDisk(() => MapOptions.Header(store));
         _name = header?.Name;
         Expansion = header?.Expansion;
@@ -53,6 +56,7 @@ public sealed class OpenMap
         Problems =
         [
             .. IsMoonwellBuildOutput(store.Path) ? [Texts.Get("map.buildOutput")] : Array.Empty<string>(),
+            .. MapFiles.OnDisk(() => CutOffSave.Problem(store)) is { } cutOff ? [cutOff] : Array.Empty<string>(),
             .. Parts.SelectMany(part => part.Problems),
         ];
         NewVersions(Parts);
@@ -193,13 +197,16 @@ public sealed class OpenMap
         TellFound(edit.Empty ? [] : edit.Parts);
     }
 
-    /// <summary>Has each part follow, in the same edit, the game data option that the edit gives the map.</summary>
+    /// <summary>
+    /// Has each part follow, in the same edit, the game data option that the edit gives the map. Each is asked for by whether the map is marked
+    /// as a melee map, as a save between the edit and its undo can change that (<see cref="MeleeMark"/>).
+    /// </summary>
     /// <param name="edit">The edit that is being made.</param>
-    /// <param name="after">The option now, which can be the same.</param>
-    public void SetOptions(Edit edit, MapOptions after)
+    /// <param name="before">Gives the option before.</param>
+    /// <param name="after">Gives the option now, which can be the same.</param>
+    public void SetOptions(Edit edit, Func<bool, MapOptions> before, Func<bool, MapOptions> after)
     {
-        var before = Options;
-        if (before == after)
+        if (before(_melee) == after(_melee))
         {
             return;
         }
@@ -207,9 +214,9 @@ public sealed class OpenMap
         Put(after);
         edit.Did(() => Put(after), () => Put(before));
 
-        void Put(MapOptions? options)
+        void Put(Func<bool, MapOptions> options)
         {
-            Options = options;
+            Options = options(_melee);
             foreach (var part in Parts.Where(part => part.OptionsChanged()))
             {
                 edit.Touch(part);
@@ -338,7 +345,7 @@ public sealed class OpenMap
         _history.Saved();
         if (report.Written.Contains(MeleeInfo.FileName, StringComparer.OrdinalIgnoreCase))
         {
-            Options = MapFiles.OnDisk(() => MapOptions.Read(Store));
+            ReadOptions();
         }
 
         foreach (var part in Parts)
@@ -447,6 +454,9 @@ public sealed class OpenMap
     // A reason in one can come from Windows or a library, with line ends of its own.
     private static string NoteOf(IEnumerable<string> notes) =>
         string.Join('\n', notes.Where(note => note.Length > 0).Select(note => note.ReplaceLineEndings(" ")));
+
+    private void ReadOptions() =>
+        (Options, _melee) = MapFiles.OnDisk(() => (MapOptions.Read(Store), MapOptions.IsMelee(Store)));
 
     private SaveFiles ToSave(bool copies = false, bool packs = false)
     {

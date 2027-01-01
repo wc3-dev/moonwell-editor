@@ -54,9 +54,11 @@ public sealed class WtsFile
             ? original[lines[0].End..lines[0].Next]
             : "\r\n"u8.ToArray();
 
+        // Behind the last end there is no entry, and each start there would have the rest of the file looked through for one.
+        var last = lines.FindLastIndex(line => LineText(original, line) == "}");
         var entries = new List<Entry>();
         var index = 0;
-        while (index < lines.Count)
+        while (index < last)
         {
             var number = EntryNumber(original, lines[index]);
             var found = number is null ? null : FindBody(original, lines, index, number.Value);

@@ -187,7 +187,7 @@ export class MapView {
   /**
    * Shows a map as the core has it now. The camera starts over player 1's start location, else the map's middle, and stays
    * where it is when the map is the one it is over already. What is chosen on that one stays too, and what has been loaded
-   * of it, unless it was read from disk again, or has another mode, tileset or water now.
+   * of it, unless it was read from disk again, or has another mode, tileset or files for its water now.
    * @param map Which map it is.
    * @param ground The scene's ground, as the core gives its bytes.
    * @param again Whether it was read from disk since it was shown last: its own files may be others.
@@ -208,7 +208,8 @@ export class MapView {
     const looks = ({
       scene: { mode, tileset, water },
       terrain: { columns },
-    }: Pick<Shown, "scene" | "terrain">) => JSON.stringify([mode, tileset, columns > 0, water]);
+    }: Pick<Shown, "scene" | "terrain">) =>
+      JSON.stringify([mode, tileset, columns > 0, water.texture, water.frames, water.shore]);
     const kept = before !== null && !again && looks(before) === looks(now);
     const sameSize =
       before?.terrain.columns === terrain.columns && before.terrain.rows === terrain.rows;

@@ -91,7 +91,7 @@ public sealed partial record ImportPath(ImportMode Mode, bool Teen, string Local
     private static partial Regex Language();
 
     [GeneratedRegex(
-        @"^(war3map(skin|units|misc|extra|map|path)?\.[^\\]+|war3campaign\.[^\\]+|conversation\.json|scripts\\war3map\.(j|lua)|\((listfile|attributes|signature)\))$",
+        @"^(war3map(skin|units|misc|extra|postprocessing|map|path)?\.[^\\]+|war3campaign\.[^\\]+|conversation\.json|scripts\\war3map\.(j|lua)|\((listfile|attributes|signature)\))$",
         RegexOptions.IgnoreCase)]
     private static partial Regex Own();
 }

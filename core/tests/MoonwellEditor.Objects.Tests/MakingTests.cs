@@ -74,6 +74,10 @@ public sealed class MakingTests
         Assert.Equal("hfoo", footman.BaseId);
         Assert.Equal("500", footman.Field("uhpm").Value);
 
+        // A field whose id has three letters in the game's data.
+        opened.Set(ObjectKind.Ability, "Acrs", "Crs", 1, "0.5");
+        Assert.Equal("0.5", opened.Field(ObjectKind.Ability, map.Copy(ObjectKind.Ability, "Acrs"), "Crs", 1).Value);
+
         Assert.Equal(ObjectsError.IdTaken, Refused(() => map.Copy(ObjectKind.Unit, "hfoo", "h000")));
         Assert.Equal(ObjectsError.NoObject, Refused(() => map.Copy(ObjectKind.Unit, "zzzz")));
     }

@@ -100,8 +100,9 @@ const flat = (change: Partial<Scene> = {}) =>
     cliffs: [],
     regions: [],
     cameras: [],
+    water: {},
     ...change,
-  }) as Scene;
+  }) as unknown as Scene;
 const start = (player: number, x: number, y: number) =>
   footman({ kind: "startLocation", player, x, y });
 /** What `terrain.changes` says when only these things are others. */
@@ -529,21 +530,32 @@ describe("what is drawn", () => {
     expect(drawer().shown.marked).toEqual([]);
   });
 
-  it("is loaded anew when the map was read again, or has another water", () => {
-    const water = { tint: -1 } as Scene["water"];
+  it("is loaded anew when the map was read again, or has the water of other files", () => {
+    const water = { texture: "Water", tint: -1 } as Scene["water"];
     const lights = { sky: "" } as Scene["lights"];
     view.show("A", flat({ water, lights }), ground, []);
     view.mark([{ kind: "region", number: 1 }]);
     view.move({ ...view.camera, x: 40 });
     view.show("A", flat({ water: { ...water }, lights: { ...lights } }), ground, []);
     expect(drawers).toHaveLength(1);
-    const blue = { ...water, tint: 0xff0000ff };
-    view.show("A", flat({ water: blue, lights }), ground, []);
+    const lava = { ...water, texture: "Lava" };
+    view.show("A", flat({ water: lava, lights }), ground, []);
     expect(drawers).toHaveLength(2);
-    view.show("A", flat({ water: blue, lights }), ground, [], true);
+    view.show("A", flat({ water: lava, lights }), ground, [], true);
     expect(drawers).toHaveLength(3);
     expect(drawer().shown.marked).toEqual([{ kind: "region", number: 1 }]);
     expect(at()).toEqual([40, 256]);
+  });
+
+  it("gets another look of its water with all that is loaded kept", () => {
+    const water = { texture: "Water", tint: -1, hd: null } as Scene["water"];
+    view.show("A", flat({ water }), ground, []);
+    const hd = { minOpacity: 0.5 } as NonNullable<Scene["water"]["hd"]>;
+    for (const look of [{ tint: 0xff0000ff }, { hd }, { lit: true }]) {
+      view.show("A", flat({ water: { ...water, ...look } }), ground, []);
+      expect(drawer().shown.scene.water).toMatchObject(look);
+    }
+    expect(drawers).toHaveLength(1);
   });
 
   it("gets another light with all that is loaded kept", () => {
