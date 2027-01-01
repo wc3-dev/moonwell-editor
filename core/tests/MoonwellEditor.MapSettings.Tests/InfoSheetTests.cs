@@ -416,6 +416,26 @@ public sealed class InfoSheetTests : IDisposable
         Assert.Equal(MapInfoFormatVersion.v25, _map.Info.FormatVersion);
     }
 
+    [Theory]
+    [InlineData(MapInfoFormatVersion.v8)]
+    [InlineData(MapInfoFormatVersion.v10)]
+    [InlineData(MapInfoFormatVersion.v11)]
+    public void A_beta_info_without_camera_margins_can_be_raised_and_saved(MapInfoFormatVersion version)
+    {
+        _map.PutInfo(info =>
+        {
+            info.FormatVersion = version;
+            info.CameraBoundsComplements = null;
+        });
+
+        _map.Set(SettingSheet.Description, "name", "After");
+        _map.Save();
+
+        Assert.Equal(MapInfoFormatVersion.v39, _map.Info.FormatVersion);
+        Assert.Equal("After", _map.Field(SettingSheet.Description, "name").Value);
+        Assert.Equal((0, 0, 0, 0), (_map.Info.CameraBoundsComplements!.Left, _map.Info.CameraBoundsComplements.Right, _map.Info.CameraBoundsComplements.Bottom, _map.Info.CameraBoundsComplements.Top));
+    }
+
     // Somebody wrote it behind World Editor's lines.
     [Theory]
     [InlineData(false)]

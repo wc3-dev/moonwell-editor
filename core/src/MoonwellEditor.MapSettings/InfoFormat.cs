@@ -34,6 +34,7 @@ internal static class InfoFormat
 
         if (from < MapInfoFormatVersion.v23)
         {
+            info.CameraBoundsComplements ??= new RectangleMargins(0, 0, 0, 0);
             info.LoadingScreenBackgroundNumber = from >= MapInfoFormatVersion.v18 ? info.CampaignBackgroundNumber : InfoSettings.NoScreen;
             info.LoadingScreenPath ??= "";
             info.PrologueScreenPath ??= "";
