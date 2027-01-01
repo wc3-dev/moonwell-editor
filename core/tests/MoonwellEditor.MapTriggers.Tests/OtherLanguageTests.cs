@@ -132,6 +132,18 @@ public sealed class OtherLanguageTests(ITestOutputHelper output)
         Assert.StartsWith("The map's script has code that is in none of its other files", map.Triggers.AgainstOtherLanguage());
     }
 
+    // Their names say more than lines do, of which a protected map's first ones can be the middle of a text.
+    [Theory]
+    [InlineData("\r\n")]
+    [InlineData("\r")]
+    public void The_functions_that_would_be_lost_are_named_before_the_lines(string end)
+    {
+        using var map = EditedMap.Small();
+        map.Rewrite(script => ("print(\"first\")\n" + script + "\nfunction Mine()\nend\n").ReplaceLineEndings(end));
+
+        Assert.EndsWith(" would lose it: Mine, print(\"first\")", map.Triggers.AgainstOtherLanguage());
+    }
+
     [InstallFact]
     public void A_line_in_a_function_of_World_Editors_counts()
     {

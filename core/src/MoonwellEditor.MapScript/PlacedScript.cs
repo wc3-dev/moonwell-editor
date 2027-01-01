@@ -96,7 +96,9 @@ public static class PlacedScript
         string script, ScriptSources sources, TriggerCode triggers, IReadOnlyDictionary<string, ScriptSources>? behind = null)
     {
         var files = new PlacedFiles(sources);
-        var old = new Script(script, files.Lua, files.UserCode);
+
+        // An optimiser can end lines with a \r alone, which the game reads as the end of one too.
+        var old = new Script(script.ReplaceLineEndings("\n"), files.Lua, files.UserCode);
         var told = FromScript.In(old, files, []);
         files = new PlacedFiles(sources) { FromScript = told };
         var set = old.SetThings();

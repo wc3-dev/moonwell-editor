@@ -10,14 +10,14 @@ internal sealed partial class Script
         ["InitSounds", "CreateRegions", "CreateCameras", "InitRandomGroups", "CreateAllDestructables", "CreateAllItems", "CreateAllUnits"];
 
     /// <summary>
-    /// The functions that it has and some lines do not, and the lines of the others that are not among those. What it declares in its
+    /// The functions that it has and some lines do not, and then the lines of the others that are not among those. What it declares in its
     /// globals is not code, nor are comments.
     /// </summary>
     public IReadOnlyList<string> NotIn(IEnumerable<string> lines)
     {
         var there = Content.Among([.. lines, WatchedStart, WatchedEnd, .. CallOrder.Select(name => Lua ? $"{name}()" : $"call {name}()")]);
         var code = ScriptCode.Of(Lines, Lua).Split('\n');
-        var missing = new List<string>();
+        var (functions, others) = (new List<string>(), new List<string>());
         for (var i = Lua ? 0 : GlobalsEnd + 1; i < Lines.Count; i++)
         {
             if (code[i].Trim().Length == 0 || there(Lines[i]) || (Lua && i < GlobalsEnd && NameIn(Lines[i]).Length > 0))
@@ -25,12 +25,18 @@ internal sealed partial class Script
                 continue;
             }
 
-            var function = FunctionIn(code[i]);
-            missing.Add(function ?? Lines[i].Trim());
-            i = function == null ? i : Math.Max(EndOf(i), i);
+            if (FunctionIn(code[i]) is { } function)
+            {
+                functions.Add(function);
+                i = Math.Max(EndOf(i), i);
+            }
+            else
+            {
+                others.Add(Lines[i].Trim());
+            }
         }
 
-        return missing;
+        return [.. functions, .. others];
     }
 
     // What of the user's own has a line like those that World Editor's parts are told by: the texts that are known, whole, and what
