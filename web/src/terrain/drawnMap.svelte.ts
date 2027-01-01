@@ -109,6 +109,15 @@ export class DrawnMap {
     if (wanted) this.#asking ??= this.#catchUp();
   }
 
+  /**
+   * The graphics card is back after it was lost. What could not be drawn for that is asked for again, as the card can go a moment before
+   * the page is told. The browser may draw without the card from now on.
+   */
+  cardBack(): void {
+    this.graphics = this.#view.graphics;
+    if (this.#wanted && !this.#taken) this.show(this.#wanted);
+  }
+
   /** Whether something that is wanted is not drawn yet. */
   get isBehind(): boolean {
     return this.#asking !== null;

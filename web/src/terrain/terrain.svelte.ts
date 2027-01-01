@@ -128,8 +128,10 @@ export class TerrainEditor implements Kit {
       lost: (is) => {
         // The map before a change of mode still shows until the new one is there.
         const mode = settings.graphicsMode === "sd" ? "sd" : this.mode;
-        if (!is) this.card.isLost = false;
-        else if (this.card.lose(mode)) settings.graphicsMode = "sd";
+        if (!is) {
+          this.card.isLost = false;
+          this.drawn.cardBack();
+        } else if (this.card.lose(mode)) settings.graphicsMode = "sd";
       },
       touchpad: () => settings.cameraControls === "touchpad",
       flySpeed: () => this.sight.flySpeed,
