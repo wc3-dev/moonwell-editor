@@ -41,8 +41,8 @@ public sealed class MapSettingsPart(OpenMap map, GameData game) : IMapPart
 
     private HeldValue<SettingFiles> Files => _files ??= new HeldValue<SettingFiles>(map, this, ReadFiles, Check, () => _unread);
 
-    /// <summary>How many values of the files are others than on disk, and 1 more when the map's info is another one.</summary>
-    public int Changes() => (map.Part<TerrainPart>().InfoDiffers ? 1 : 0) + (Files.IsHeld
+    /// <summary>How many values of the files are others than on disk, and 1 more when the settings in the map's info are.</summary>
+    public int Changes() => (map.Part<TerrainPart>().SettingsDiffer ? 1 : 0) + (Files.IsHeld
         ? SettingFiles.Names.Sum(name =>
         {
             var (now, saved) = (Now[name], Files.Saved[name]);
@@ -50,6 +50,10 @@ public sealed class MapSettingsPart(OpenMap map, GameData game) : IMapPart
                 : now.Values.Count(value => saved.Get(value.Key) != value.Value) + saved.Values.Count(value => now.Get(value.Key) == null);
         })
         : 0);
+
+    /// <summary>The terrain, which has the map's info.</summary>
+    /// <inheritdoc/>
+    public IMapPart? CountsWith => map.Part<TerrainPart>();
 
     /// <inheritdoc/>
     public void Write(SaveFiles save)

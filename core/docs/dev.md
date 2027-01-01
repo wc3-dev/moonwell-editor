@@ -153,7 +153,8 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
 - It changes what they hold inside `OpenMap.Do`, and adds each step it took with how to take it back. An edit that throws is
   taken back whole. There is one history for all parts.
 - `Changes()` counts what differs from the last save. An edit that was changed back leaves nothing unsaved. To count takes long in
-  a map with much object data, and a brush asks at each step: so a part is asked again only when it or the map's strings changed.
+  a map with much object data, and a brush asks at each step: so a part is asked again only when it or the map's strings changed, or
+  the part that holds some of what it counts (`CountsWith`).
 - `Now` gives one of its files with the edits that are not saved, for another part that shows something of it: the lists for a
   trigger's parameter have the regions as they are now (`OpenMap.Now`). Such a list is made for each answer and never kept.
 - `Follow` hears of the things that an edit of another part gave other names in the script (`OpenMap.Renamed`), and adds its
@@ -519,7 +520,8 @@ What the page sends bit by bit, as a brush's stroke or things placed in one drag
 - **World Editor's limits are told and not kept to,** as with an object's fields: the game takes other values too. So are more decimals than
   the two or three of its boxes. It keeps both when it saves such a map again.
 - **The settings in `war3map.w3i` are the terrain's,** which holds the map's info (`TerrainPart.EditInfo`). So one undo goes over both, and a
-  save writes the info once.
+  save writes the info once. In what is not saved each of the two parts counts its own: the terrain the bounds, the tileset, the random
+  groups and item tables and where the players start, the settings all the rest (`TerrainPart.SettingsDiffer`).
 - **A map in an older format of the info gets the latest one** once it is given a setting that its own has no place for (`InfoFormat`), or a
   player above 12 in a map from before 1.29. All others keep theirs, where World Editor raises every map it saves.
 - **A setting that counts for nothing in the map does not show** (`InfoSetting.Counts`), such as the fog's colour in a map without fog. World

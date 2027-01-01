@@ -17,6 +17,9 @@ public sealed class InfoSheetTests : IDisposable
 
     public void Dispose() => _map.Dispose();
 
+    // The parts of the map that have something which is not saved.
+    private string[] Changed() => [.. _map.Map.State().Parts.Where(part => part.Value.Changes > 0).Select(part => part.Key)];
+
     [Theory]
     [MemberData(nameof(InfoSheets))]
     public void A_new_map_has_all_as_World_Editor_has_it(SettingSheet sheet)
@@ -179,6 +182,37 @@ public sealed class InfoSheetTests : IDisposable
         _map.Set(SettingSheet.Options, "lightEnvironment", light);
         _map.Save();
         Assert.Contains($"SetDayNightModels( {start}", _map.Text("war3map.j"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_setting_is_no_change_of_the_terrain()
+    {
+        _map.Set(SettingSheet.Water, "cliffWaves", "0");
+        Assert.Equal(["mapSettings"], Changed());
+
+        _map.Map.Save();
+        Assert.Empty(Changed());
+        Assert.True(_map.Map.Undo());
+        Assert.Equal(["mapSettings"], Changed());
+        _map.Set(SettingSheet.Water, "cliffWaves", "0");
+        Assert.False(_map.Map.State().Dirty);
+        Assert.Empty(Changed());
+    }
+
+    [Fact]
+    public void A_screen_that_follows_its_file_is_a_change_of_the_settings()
+    {
+        _map.Set(SettingSheet.LoadingScreen, "screenFile", @"war3mapImported\Screen.mdx");
+        _map.Save();
+        Assert.Empty(Changed());
+
+        var terrain = _map.Map.Part<TerrainPart>();
+        var files = new FileChanges(new Dictionary<string, string> { [@"war3mapImported\Screen.mdx"] = @"Screens\One.mdx" }, []);
+        _map.Map.Do(terrain, edit => terrain.FollowFiles(edit, files));
+
+        Assert.Equal(["mapSettings"], Changed());
+        Assert.True(_map.Map.Undo());
+        Assert.Empty(Changed());
     }
 
     [Fact]

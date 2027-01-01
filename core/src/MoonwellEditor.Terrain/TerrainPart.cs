@@ -104,8 +104,11 @@ public sealed partial class TerrainPart : IMapPart
     /// <summary>What has changed it since the map was opened.</summary>
     internal TerrainLog Log { get; } = new();
 
-    /// <summary>1 when any of its files would be another one than on disk, else 0.</summary>
-    public int Changes() => _held && _outputs.Value.Differ() ? 1 : 0;
+    /// <summary>
+    /// 1 when any of its files would be another one than on disk, else 0. What of the map's info are its settings is not the terrain's
+    /// (<see cref="SettingsDiffer"/>).
+    /// </summary>
+    public int Changes() => (_held && _outputs.Value.Differ()) || InfoDiffers(WithTerrainOf) ? 1 : 0;
 
     /// <inheritdoc/>
     public void Write(SaveFiles save)

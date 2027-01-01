@@ -471,7 +471,7 @@ public sealed class OpenMap
 
     private int ChangesOf(IMapPart part)
     {
-        var (version, strings) = (_versions[part], _versions[Strings]);
+        var (version, strings) = (Math.Max(_versions[part], part.CountsWith is { } other ? _versions[other] : 0), _versions[Strings]);
         if (!_counted.TryGetValue(part, out var known) || (known.Version, known.Strings) != (version, strings))
         {
             _counted[part] = known = (version, strings, part.Changes());
