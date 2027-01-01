@@ -317,13 +317,14 @@ export class MarksHand implements Hand {
     });
   }
 
-  /** Gives a region some edges, or makes one of all four when it has no number. */
+  /** Gives a region some edges, or makes one of all four when it has no number, and chooses it. */
   async #set(region: SetRegionArgs): Promise<void> {
     const { chosen, drawn, inTurn, send } = this.#kit;
+    const choose = chosen.expect();
     await inTurn(async () => {
       const made = await send(() => messages.setRegion(region));
       if (made === undefined) return;
-      chosen.mark = { kind: "region", number: made };
+      choose({ kind: "region", number: made });
       await drawn.caughtUp();
     });
   }
