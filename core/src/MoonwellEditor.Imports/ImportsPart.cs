@@ -214,7 +214,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
                 }
 
                 map.FilesChanged(
-                    edit, new FileChanges(NoMoves, [NameOf(there.Path)], IsIn(NamesIn(Files)), places: [there.Path]));
+                    edit, new FileChanges(NoMoves, [NameOf(there.Path)], IsIn(Files), places: [there.Path]));
             }
 
             return there.Path;
@@ -254,15 +254,15 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         Change(edit, [.. moves.Select(move => rest[move.To])], [.. moves.Select(move => move.File.Path)]);
 
         // While another file has the name still, such as the one for another graphics mode or a language, it goes on standing for that.
-        var stay = NamesIn(Files.RemoveRange(moves.Select(move => move.To)));
+        var stays = IsIn(Files.RemoveRange(moves.Select(move => move.To)));
         map.FilesChanged(edit, new FileChanges(
             moves.Select(move => (Before: ImportPath.Of(move.File.Path), Now: NameOf(move.To)))
-                .Where(move => move.Before.Name != move.Now && !stay.Contains(FilePaths.Key(move.Before.Name, null)))
+                .Where(move => move.Before.Name != move.Now && !stays(move.Before.Name))
                 .OrderBy(move => move.Before.Mode)
                 .DistinctBy(move => move.Before.Name, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(move => move.Before.Name, move => move.Now, StringComparer.OrdinalIgnoreCase),
             [],
-            IsIn(stay),
+            stays,
             [.. moves.SelectMany(move => new[] { move.File.Path, move.To })]));
     }
 
@@ -278,8 +278,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         RefuseToLose([.. paths.Select(Need)]);
         var files = paths.Select(path => Need(path).Path).ToList();
         Change(edit, [], files);
-        var stay = NamesIn(Files);
-        map.FilesChanged(edit, new FileChanges(NoMoves, [], IsIn(stay), files));
+        map.FilesChanged(edit, new FileChanges(NoMoves, [], IsIn(Files), files));
     }
 
     /// <summary>
@@ -513,7 +512,13 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     internal static HashSet<string> NamesIn(ImmutableDictionary<string, Import> files) =>
         [.. files.Keys.Select(path => FilePaths.Key(NameOf(path), null))];
 
-    private static Func<string, bool> IsIn(HashSet<string> names) => path => names.Contains(FilePaths.Key(path, null));
+    // Whether one of some files has a path that the map's data name. Their names are gone through when that is first asked: of many files
+    // that are replaced, each has its own question, and hardly any is asked.
+    private static Func<string, bool> IsIn(ImmutableDictionary<string, Import> files)
+    {
+        var names = new Lazy<HashSet<string>>(() => NamesIn(files));
+        return path => names.Value.Contains(FilePaths.Key(path, null));
+    }
 
     private static bool NamesFiles(string path) => ImportedFile.KindOf(path) is ImportKind.Model or ImportKind.Text or ImportKind.AiScript;
 
