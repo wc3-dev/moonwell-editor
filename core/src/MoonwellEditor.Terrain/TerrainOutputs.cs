@@ -74,11 +74,8 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
         }
     }
 
-    /// <summary>Whether a file holds something else than on disk.</summary>
-    public bool Differ() => Differing().Any();
-
-    /// <summary>Whether the map's info does, which has the map's settings too.</summary>
-    public bool InfoDiffers() => Differing().Contains(MapInfo.FileName);
+    /// <summary>Whether a file holds something else than on disk, but for the map's info, which has the map's settings too.</summary>
+    public bool Differ() => Differing().Any(name => name != MapInfo.FileName);
 
     /// <summary>Whether the ground or what is placed on it, which the minimap shows, is not as on disk.</summary>
     public bool ShownDiffer() => Differing().Any(Shown.Contains);
@@ -236,7 +233,7 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
     {
         try
         {
-            using var reader = new BinaryReader(new MemoryStream(file));
+            using var reader = new FileReader(new MemoryStream(file));
             var placed = reader.ReadMapDoodads();
             placed.Doodads.ForEach(each => ScriptMade.Set(each, made: true));
             return Bytes(writer => writer.Write(placed));

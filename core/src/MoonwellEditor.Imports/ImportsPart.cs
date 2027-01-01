@@ -45,6 +45,9 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     // What the save that is being made takes from the map, and so has kept outside it, with what the map calls it.
     private readonly Dictionary<Content, string> _taken = [];
 
+    // The save that is being made.
+    private SaveFiles? _save;
+
     // What the parts have put into the last save of the map itself: what comes into the map by that, no other program has put there.
     private IReadOnlyList<string> _put = [];
 
@@ -214,7 +217,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
                 }
 
                 map.FilesChanged(
-                    edit, new FileChanges(NoMoves, [NameOf(there.Path)], IsIn(NamesIn(Files)), places: [there.Path]));
+                    edit, new FileChanges(NoMoves, [NameOf(there.Path)], IsIn(Files), places: [there.Path]));
             }
 
             return there.Path;
@@ -254,15 +257,15 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         Change(edit, [.. moves.Select(move => rest[move.To])], [.. moves.Select(move => move.File.Path)]);
 
         // While another file has the name still, such as the one for another graphics mode or a language, it goes on standing for that.
-        var stay = NamesIn(Files.RemoveRange(moves.Select(move => move.To)));
+        var stays = IsIn(Files.RemoveRange(moves.Select(move => move.To)));
         map.FilesChanged(edit, new FileChanges(
             moves.Select(move => (Before: ImportPath.Of(move.File.Path), Now: NameOf(move.To)))
-                .Where(move => move.Before.Name != move.Now && !stay.Contains(FilePaths.Key(move.Before.Name, null)))
+                .Where(move => move.Before.Name != move.Now && !stays(move.Before.Name))
                 .OrderBy(move => move.Before.Mode)
                 .DistinctBy(move => move.Before.Name, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(move => move.Before.Name, move => move.Now, StringComparer.OrdinalIgnoreCase),
             [],
-            IsIn(stay),
+            stays,
             [.. moves.SelectMany(move => new[] { move.File.Path, move.To })]));
     }
 
@@ -278,8 +281,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         RefuseToLose([.. paths.Select(Need)]);
         var files = paths.Select(path => Need(path).Path).ToList();
         Change(edit, [], files);
-        var stay = NamesIn(Files);
-        map.FilesChanged(edit, new FileChanges(NoMoves, [], IsIn(stay), files));
+        map.FilesChanged(edit, new FileChanges(NoMoves, [], IsIn(Files), files));
     }
 
     /// <summary>
@@ -340,6 +342,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     {
         if (!save.Copies)
         {
+            _save = save;
             _put = save.Written;
         }
 
@@ -443,10 +446,17 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     {
         _taken.Clear();
         ChangedBySave = false;
+        var save = _save!;
+        _save = null;
         if (_state is not { } state)
         {
             return;
         }
+
+        // Another part can have taken a file that it once brought, as an undone light's model.
+        var takenByOthers = state.Now.Values
+            .Where(file => (file.Content.InMapAt == null || save.Changed(file.Path)) && save.Read(file.Path) == null)
+            .Select(file => (File: file, Bytes: save.Before(file.Path) ?? file.Content.Read())).ToList();
 
         // What was not kept, as it could not be read, is gone for good: its path can be another file's now.
         foreach (var file in Others(state.Saved, state.Now))
@@ -466,6 +476,12 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         _state = state;
         ReadFiles();
         ChangedBySave = _state != state;
+
+        // A step that moved it can still bring it back.
+        foreach (var (file, bytes) in takenByOthers.Where(taken => taken.Bytes != null && !_state.Now.ContainsKey(taken.File.Path)))
+        {
+            file.Content.Keep(bytes);
+        }
     }
 
     // What was to go is in the map still, where another program can change it until a save takes it. After a save that failed half way
@@ -478,6 +494,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         }
 
         _taken.Clear();
+        _save = null;
     }
 
     /// <inheritdoc/>
@@ -513,7 +530,13 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     internal static HashSet<string> NamesIn(ImmutableDictionary<string, Import> files) =>
         [.. files.Keys.Select(path => FilePaths.Key(NameOf(path), null))];
 
-    private static Func<string, bool> IsIn(HashSet<string> names) => path => names.Contains(FilePaths.Key(path, null));
+    // Whether one of some files has a path that the map's data name. Their names are gone through when that is first asked: of many files
+    // that are replaced, each has its own question, and hardly any is asked.
+    private static Func<string, bool> IsIn(ImmutableDictionary<string, Import> files)
+    {
+        var names = new Lazy<HashSet<string>>(() => NamesIn(files));
+        return path => names.Value.Contains(FilePaths.Key(path, null));
+    }
 
     private static bool NamesFiles(string path) => ImportedFile.KindOf(path) is ImportKind.Model or ImportKind.Text or ImportKind.AiScript;
 

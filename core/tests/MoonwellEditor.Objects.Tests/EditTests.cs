@@ -324,6 +324,50 @@ public sealed class EditTests
         Assert.Empty(map.FileOf(ObjectKind.Ability, false)!.Original);
     }
 
+    [InstallTheory]
+    [InlineData("hfoo")]
+    [InlineData("h000")]
+    public void A_reset_takes_what_every_record_of_an_object_has(string id)
+    {
+        using var files = TempMap.Of(null);
+        foreach (var (name, points) in new[] { ("war3map.w3u", 500), ("war3mapSkin.w3u", 700) })
+        {
+            var units = ObjectFile.Empty(ObjectKind.Unit);
+            Record(units).Set("uhpm", 0, 0, new FieldValue.Int(points));
+            var second = Record(units);
+            second.Set("uhpm", 0, 0, new FieldValue.Int(points + 100));
+            second.Set("udef", 0, 0, new FieldValue.Int(9));
+            File.WriteAllBytes(Path.Combine(files.Folder, name), units.ToBytes());
+        }
+
+        var map = OpenedMap.Open(files.Map);
+        var before = map.Snapshot();
+        Assert.Equal("500", map.Field(ObjectKind.Unit, id, "uhpm").Value);
+
+        map.Set(ObjectKind.Unit, id, "uhpm", 0, null);
+        Assert.False(map.Field(ObjectKind.Unit, id, "uhpm").Changed);
+        Assert.Equal(2, Left("udef"));
+        map.Undo();
+        map.Set(ObjectKind.Unit, id, "uhpm", 0, "420");
+        Assert.False(map.Field(ObjectKind.Unit, id, "uhpm").Changed);
+        map.Undo();
+        Assert.Equal(before, map.Snapshot());
+
+        Assert.Equal(2, map.Objects.Reset(ObjectKind.Unit, id));
+        Assert.Equal(0, Left("uhpm") + Left("udef"));
+        Assert.All(map.Object(ObjectKind.Unit, id).Fields, field => Assert.False(field.Changed));
+        var after = map.Snapshot();
+        map.Undo();
+        Assert.Equal(before, map.Snapshot());
+        map.Redo();
+        Assert.Equal(after, map.Snapshot());
+
+        ObjectEntry Record(ObjectFile file) => id == "hfoo" ? file.AddOriginal(id) : file.AddCustom("hfoo", id);
+
+        int Left(string field) => new[] { false, true }.Select(skin => map.FileOf(ObjectKind.Unit, skin)!)
+            .SelectMany(file => file.Original.Concat(file.Custom)).SelectMany(entry => entry.Mods).Count(mod => mod.Field == field);
+    }
+
     [InstallFact]
     public void Past_limit_warns_not_fails()
     {

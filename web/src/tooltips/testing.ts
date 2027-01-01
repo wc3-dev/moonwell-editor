@@ -40,13 +40,13 @@ async function selectIn(box: HTMLElement, node: Node | null, from: number, to: n
   await new Promise((resolve) => setTimeout(resolve, 30));
 }
 
-/** Drops a text at the start of another. */
-export async function drop(box: HTMLElement, text: string): Promise<void> {
+/** Drops a text at the start of another, or what a page or a program gives of another `type`. */
+export async function drop(box: HTMLElement, text: string, type = "text/plain"): Promise<void> {
   document.elementFromPoint = () => box.firstElementChild;
   const at = { clientX: 0, clientY: 0 };
   const event = Object.assign(new Event("drop", { bubbles: true, cancelable: true }), at);
-  const getData = (type: string) => (type === "text/plain" ? text : "");
-  const dataTransfer = { types: ["text/plain"], files: [], getData };
+  const getData = (asked: string) => (asked === type ? text : "");
+  const dataTransfer = { types: [type], files: [], getData };
   Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
   await fireEvent(box, event);
 }

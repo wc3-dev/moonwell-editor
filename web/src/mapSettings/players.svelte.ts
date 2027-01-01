@@ -6,9 +6,8 @@ import {
   type PlayerChange,
   type PlayersView,
   part,
-  type StartPriority,
 } from "../bridge/index.ts";
-import { type Shell, tried } from "../controls/index.ts";
+import { inTurn, type Shell, tried } from "../controls/index.ts";
 import { settingParts } from "./parts.ts";
 
 const messages = part("mapSettings");
@@ -64,6 +63,11 @@ export class MapPlayers {
     });
   }
 
+  /** The same for one that is made of what shows: it goes on from what the one before makes of that. */
+  #editInTurn(edit: () => Promise<unknown>): Promise<boolean> {
+    return inTurn(() => this.#edit(edit()));
+  }
+
   readonly set = (number: number, values: Omit<PlayerChange, "number">): Promise<boolean> =>
     this.#edit(messages.setPlayers({ players: [{ number, ...values }] }));
 
@@ -76,13 +80,14 @@ export class MapPlayers {
     this.#edit(messages.setForce({ force, name }));
 
   /** Has a force's players share something, or no longer. What needs that goes with it, and what it needs comes. */
-  readonly share = (force: number, what: MapForceShare, on: boolean): Promise<boolean> => {
-    const had = this.view?.forces[force]?.shares ?? [];
-    const shares = on
-      ? [...had, what]
-      : had.filter((each) => each !== what && !needs[each].includes(what));
-    return this.#edit(messages.setForce({ force, shares }));
-  };
+  readonly share = (force: number, what: MapForceShare, on: boolean): Promise<boolean> =>
+    this.#editInTurn(() => {
+      const had = this.view?.forces[force]?.shares ?? [];
+      const shares = on
+        ? [...had, what]
+        : had.filter((each) => each !== what && !needs[each].includes(what));
+      return messages.setForce({ force, shares });
+    });
 
   readonly removeForce = (force: number): Promise<boolean> =>
     this.#edit(messages.removeForce({ force }));
@@ -90,9 +95,15 @@ export class MapPlayers {
   readonly move = (players: number[], force: number): Promise<boolean> =>
     this.#edit(messages.movePlayers({ players, force }));
 
-  readonly setPriorities = (enemies: boolean, priorities: StartPriority[]): Promise<boolean> =>
-    this.#edit(messages.setPriorities({ enemies, priorities }));
+  /** Gives a player the next priority for where another one starts. */
+  readonly turnPriority = (enemies: boolean, player: number, other: number): Promise<boolean> =>
+    this.#editInTurn(() => {
+      const priority = next[this.priorityOf(enemies, player, other)];
+      return messages.setPriorities({ enemies, priorities: [{ player, other, priority }] });
+    });
 }
+
+const next: Record<MapPriority, MapPriority> = { none: "low", low: "high", high: "none" };
 
 /** What each thing shared cannot be without. */
 const needs: Record<MapForceShare, readonly MapForceShare[]> = {

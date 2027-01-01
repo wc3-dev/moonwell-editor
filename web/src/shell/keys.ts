@@ -39,14 +39,17 @@ export function keyOf(press: KeyPress): string | null {
 /** Whether a key writes in letters that no command has, such as ы. */
 const isForeign = (key: string): boolean => /^\p{L}+$/u.test(key) && !/\p{Script=Latin}/u.test(key);
 
+/** The signs of a Latin keyboard in whose places another can have letters, such as б for the comma. */
+const signs: Record<string, string> = { Comma: ",", Period: ".", Backquote: "`" };
+
 /**
  * The keys that a press can stand for, the likeliest first, and the one that goes by the place on the keyboard last. The digits and
  * the brackets are keys also where a keyboard has other characters in their places, as a Swedish one has Å and ¨ for the brackets
- * and a French one & for 1. So are the letters where it has none of the Latin ones, as a Russian one has ы for S.
+ * and a French one & for 1. So are the letters, and some signs, where it has none of the Latin ones, as a Russian one has ы for S.
  */
 export function keysOfPress(press: KeyPress): string[] {
   const { code = "", key } = press;
-  const letter = isForeign(key) ? /^Key([A-Z])$/.exec(code)?.[1] : undefined;
+  const letter = isForeign(key) ? (/^Key([A-Z])$/.exec(code)?.[1] ?? signs[code]) : undefined;
   const place =
     code === "BracketLeft"
       ? "["

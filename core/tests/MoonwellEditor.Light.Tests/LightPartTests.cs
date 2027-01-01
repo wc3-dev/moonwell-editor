@@ -78,6 +78,26 @@ public sealed class LightPartTests : IDisposable
         Assert.DoesNotContain("", Imports());
     }
 
+    // An archive can have a file by such a name, and a light that is off names it all the same.
+    [Theory]
+    [InlineData("a:b.mdl")]
+    [InlineData("con.mdl")]
+    public void A_light_that_is_named_as_no_file_of_a_folder_can_be_gets_another_name(string name)
+    {
+        var file = LightFile.Read(Fixtures.Bytes("we-lights/war3map.w3l"));
+        (file.TerrainCustomLightValue, file.TerrainModelPath) = (0, name);
+        Put(LightFile.FileName, file.ToBytes());
+        var (map, light) = Open();
+
+        light.Use(LightKind.Terrain, Fixtures.Bytes("we-lights/classic.mdl"));
+        map.Save();
+
+        Assert.False(map.State().Dirty);
+        var path = LightFile.Read(Saved(LightFile.FileName)).TerrainModelPath;
+        Assert.NotEqual(name, path);
+        Assert.Equal(Fixtures.Bytes("we-lights/classic.mdl"), Saved(path));
+    }
+
     [Fact]
     public void One_drag_of_a_point_is_one_edit_and_only_that_line_of_the_model_changes()
     {

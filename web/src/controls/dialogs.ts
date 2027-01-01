@@ -1,3 +1,17 @@
+import { getContext, hasContext, setContext } from "svelte";
+
+const held = Symbol("held");
+
+/**
+ * For what shows the pages: their dialogs take no key and no click while `areHeld` says so. On the page they are not inside of what
+ * opens them, so its own `inert` does not count for them.
+ */
+export const holdDialogs = (areHeld: () => boolean): void => void setContext(held, areHeld);
+
+/** For a dialog: says whether it is held so. */
+export const dialogHeld = (): (() => boolean) =>
+  hasContext(held) ? getContext(held) : () => false;
+
 /** What is said of a dialog: whether the editor's commands run while it is on top. */
 type Opened = { commands: boolean };
 

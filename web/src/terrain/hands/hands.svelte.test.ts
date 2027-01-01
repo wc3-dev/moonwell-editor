@@ -1346,6 +1346,25 @@ describe("the Regions tools", () => {
     ]);
   });
 
+  it("leave the user with another one that was clicked before the core has answered a drag", async () => {
+    const other = regionMark({ number: 2, left: 640, bottom: 0, right: 896, top: 256 });
+    const { editor, move, press, release } = await open({
+      answers: { "terrain.setRegion": () => answered(1) },
+      regions: [region, other],
+    });
+    editor.view.unitsPerPixel = () => 1;
+    editor.use("regions");
+    editor.chosen.mark = { kind: "region", number: 1 };
+    press(256, 250);
+    move(256, 400);
+    void release(256, 400);
+    press(768, 128);
+    void release(768, 128);
+    expect(editor.chosen.region?.number).toBe(2);
+    await quiet();
+    expect(editor.chosen.region?.number).toBe(2);
+  });
+
   it("draw one up to the edge of the map when the mouse goes past it", async () => {
     const { editor, move, press, release } = await open({ answers, regions: [] });
     pastTheEdge();

@@ -102,6 +102,24 @@ public sealed class MapSizeTests : IDisposable
     }
 
     [Fact]
+    public void New_ground_beside_blight_has_the_blight_in_its_pathing_too()
+    {
+        // At the left and at the bottom side.
+        _map.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.Blight, [new MapPoint(0, 4096), new MapPoint(4096, 0)], new Brush(BrushShape.Square, 3, 1), Last: true));
+        var old = _map.Terrain.State.Ground!.Cells!.ToArray();
+
+        Set(new SetBoundsArgs(32, 32, 0, 0, 36, 36, 4, 4));
+
+        var ground = _map.Terrain.State.Ground!;
+        Assert.True(ground.Terrain.At(10, 64).IsBlighted);
+        Assert.Equal((0xEE, 0xEE, 0xCE), (CellAt(10, 64), CellAt(64, 10), CellAt(10, 10)));
+        Assert.Equal(old, Enumerable.Range(0, old.Length).Select(cell => ground.Cells![
+            (((cell / (Across * 4)) + 128) * ground.CellsAcross) + (cell % (Across * 4)) + 128]));
+
+        int CellAt(int column, int row) => ground.Cells![(row * 4 * ground.CellsAcross) + (column * 4)];
+    }
+
+    [Fact]
     public void A_special_doodad_keeps_its_place_on_the_ground()
     {
         var file = new MapDoodads(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, true);

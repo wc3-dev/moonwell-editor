@@ -43,6 +43,8 @@ export class Chosen implements Some {
   #numbers = $state.raw<readonly number[]>([]);
   /** Regions, or one camera. */
   #marks = $state.raw<readonly Mark[]>([]);
+  /** How many times the user has chosen, to which what an edit made does not count. */
+  #times = 0;
   /** The item table or random group, which is not on the map itself; null for none. */
   table = $state.raw<TableMark | null>(null);
   /** The piece of the ground; null for none. */
@@ -124,16 +126,29 @@ export class Chosen implements Some {
         const before = last();
         const others = [...numbers];
         this.#became.set(before, others);
-        if (this.#numbers === before) this.choose(others);
+        if (this.#numbers === before) this.#take(others, []);
       },
+    };
+  }
+
+  /** Gives what chooses the region or camera that an edit is about to make, once it is there: unless the user has chosen anew by then. */
+  expect(): (mark: Mark) => void {
+    const [times, { table }] = [this.#times, this];
+    return (mark) => {
+      if (this.#times === times && this.table === table) this.#take([], [mark]);
     };
   }
 
   /** Chooses the placed things with these numbers, in place of all chosen before. */
   choose(numbers: readonly number[]): void {
+    this.#times++;
+    this.#take(numbers, []);
+  }
+
+  #take(numbers: readonly number[], marks: readonly Mark[]): void {
     sendTyped();
     this.#numbers = numbers;
-    this.#marks = [];
+    this.#marks = marks;
     this.table = null;
   }
 
@@ -155,14 +170,13 @@ export class Chosen implements Some {
   }
 
   #chooseMarks(marks: readonly Mark[]): void {
-    sendTyped();
-    this.#marks = marks;
-    if (marks.length > 0) this.#numbers = [];
-    this.table = null;
+    this.#times++;
+    this.#take(marks.length > 0 ? [] : this.#numbers, marks);
   }
 
   /** Lets go of everything, once another map is open. What is typed still was for the one before. */
   clear(): void {
+    this.#times++;
     this.#numbers = [];
     this.#marks = [];
     this.table = null;

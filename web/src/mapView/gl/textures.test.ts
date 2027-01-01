@@ -114,6 +114,22 @@ describe("a texture whose largest images are left out", () => {
   });
 });
 
+describe("a texture whose file has fewer images than its header says", () => {
+  // 64 by 64 in DXT5: seven images by the header.
+  const file = dds(64, 64, "DXT5", 7);
+
+  it("has those that are there, or a card shows nothing of it", () => {
+    const sidesOf = (length: number) =>
+      ddsInfo(file.slice(0, 128 + length))?.images.map(({ width }) => width);
+    expect(sidesOf(64 * 64)).toEqual([64]);
+    expect(sidesOf(64 * 64 + 32 * 32 + 5)).toEqual([64, 32]);
+  });
+
+  it("is none when not even the largest is there", () => {
+    expect(ddsInfo(file.slice(0, 1000))).toBeNull();
+  });
+});
+
 describe("cutPieces", () => {
   // Blocks numbered row by row, one byte each, so a piece's blocks show where they came from.
   const numbered = (count: number) => Uint8Array.from({ length: count }, (_, i) => i);

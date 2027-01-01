@@ -36,9 +36,9 @@ internal sealed class TechnologySettings(OpenMap map)
             return new TechnologyView(Texts.Get("mapSettings.noInfo"), [], [], [], [], new Dictionary<string, int>());
         }
 
-        var players = info.Players.Select(player => player.Id).Order().ToList();
+        var players = PlayerSettings.PlayersOf(info).Select(player => player.Id).Order().ToList();
         return new TechnologyView(
-            map.Store.WriteProblem(MapInfo.FileName),
+            _terrain.InfoProblem,
             [.. Flags.Where(flag => info.MapFlags.HasFlag(flag.Flag)).Select(flag => flag.Kind)],
             players,
             [
@@ -59,24 +59,17 @@ internal sealed class TechnologySettings(OpenMap map)
                 .Where(upgrade => upgrade.Levels > 1).ToDictionary(upgrade => upgrade.Id, upgrade => upgrade.Levels));
     }
 
-    /// <summary>Has the map change something of the technology, or nothing of it any more.</summary>
-    public void Use(UseTechnologyArgs args) => _part.EditInfo((_, info) =>
+    /// <summary>Has the map change nothing of a kind of technology any more.</summary>
+    public void Reset(TechnologyKind kind) => _part.EditInfo((_, info) =>
     {
-        var flag = Flags.Single(each => each.Kind == args.Kind).Flag;
-        if (args.Custom)
-        {
-            info.MapFlags |= flag;
-            return;
-        }
-
-        info.MapFlags &= ~flag;
-        switch (args.Kind)
+        info.MapFlags &= ~Flags.Single(each => each.Kind == kind).Flag;
+        switch (kind)
         {
             case TechnologyKind.Upgrades:
                 info.UpgradeData.Clear();
                 break;
             default:
-                info.TechData.RemoveAll(tech => IsAbility(tech.Id) == (args.Kind == TechnologyKind.Abilities));
+                info.TechData.RemoveAll(tech => IsAbility(tech.Id) == (kind == TechnologyKind.Abilities));
                 break;
         }
     });
@@ -121,6 +114,8 @@ internal sealed class TechnologySettings(OpenMap map)
         {
             var number = IdOf(id, [ObjectKind.Upgrade]);
             var levels = _objects.LevelsOf(ObjectKind.Upgrade, id);
+            var there = info.UpgradeData.Where(upgrade => upgrade.Id == number).ToLookup(upgrade => upgrade.Level);
+            List<UpgradeData>[] ofLevels = [.. Enumerable.Range(0, levels).Select(level => there[level].ToList())];
             if (only is { } typed && (typed < 1 || typed > levels))
             {
                 throw new RefusedException(MapSettingsError.NoSetting, Texts.Get("mapSettings.noLevel", ("name", id), ("level", typed), ("levels", levels)));
@@ -130,11 +125,10 @@ internal sealed class TechnologySettings(OpenMap map)
             {
                 for (var level = 0; level < levels; level++)
                 {
-                    var had = info.UpgradeData.Find(upgrade => upgrade.Id == number && upgrade.Level == level && upgrade.Players[player])?.Availability
-                        ?? UpgradeAvailability.Available;
+                    var had = ofLevels[level].Find(upgrade => upgrade.Players[player])?.Availability ?? UpgradeAvailability.Available;
                     var place = only is { } one ? level.CompareTo(one - 1) : 0;
                     var state = (UpgradeAvailability)args.State;
-                    Put(info, number, level, player, had, Now(had, state, place));
+                    Put(info, ofLevels[level], number, level, player, had, Now(had, state, place));
                 }
             }
         }
@@ -152,14 +146,16 @@ internal sealed class TechnologySettings(OpenMap map)
         _ => (UpgradeAvailability)Math.Min((int)had, (int)state),
     };
 
-    private static void Put(MapInfo info, int id, int level, int player, UpgradeAvailability had, UpgradeAvailability now)
+    // The info's entries of the level are at hand too: to look for them each time takes seconds for all upgrades at once.
+    private static void Put(
+        MapInfo info, List<UpgradeData> ofLevel, int id, int level, int player, UpgradeAvailability had, UpgradeAvailability now)
     {
         if (had == now)
         {
             return;
         }
 
-        foreach (var upgrade in info.UpgradeData.Where(upgrade => upgrade.Id == id && upgrade.Level == level))
+        foreach (var upgrade in ofLevel)
         {
             Take(upgrade.Players, [player]);
         }
@@ -169,10 +165,11 @@ internal sealed class TechnologySettings(OpenMap map)
             return;
         }
 
-        var same = info.UpgradeData.Find(upgrade => upgrade.Id == id && upgrade.Level == level && upgrade.Availability == now);
+        var same = ofLevel.Find(upgrade => upgrade.Availability == now);
         if (same == null)
         {
             same = new UpgradeData { Id = id, Level = level, Availability = now, Players = new Bitmask32(0) };
+            ofLevel.Add(same);
             info.UpgradeData.Add(same);
         }
 

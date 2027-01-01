@@ -6,7 +6,6 @@ import {
   isHexColor,
   mix,
   mixOklab,
-  oklchLightness,
   parsed,
   readable,
 } from "./color.ts";
@@ -76,12 +75,17 @@ describe("making a colour readable", () => {
 });
 
 describe("clamping a colour's lightness", () => {
+  /** Whether a colour has a lightness: it is then left as it is between two limits close around that. */
+  const isAbout = (color: string, lightness: number, off = 0.005): boolean =>
+    clampLightness(color, { min: lightness - off, max: lightness + off }) === color;
+
   it("brings a colour down to the most it may have", () => {
-    expect(oklchLightness(clampLightness("#ffffff", { max: 0.44 }))).toBeCloseTo(0.44, 2);
+    expect(isAbout(clampLightness("#ffffff", { max: 0.44 }), 0.44)).toBe(true);
+    expect(isAbout("#ffffff", 0.44)).toBe(false);
   });
 
   it("brings a colour up to the least it may have", () => {
-    expect(oklchLightness(clampLightness("#202020", { min: 0.84 }))).toBeCloseTo(0.84, 2);
+    expect(isAbout(clampLightness("#202020", { min: 0.84 }), 0.84)).toBe(true);
   });
 
   it("leaves a colour that is inside the limit as it is", () => {
@@ -98,7 +102,7 @@ describe("clamping a colour's lightness", () => {
 
   it("keeps the lightness for a colour that cannot hold its chroma there", () => {
     const lifted = clampLightness("#0000ff", { min: 0.84 });
-    expect(oklchLightness(lifted)).toBeCloseTo(0.84, 1);
+    expect(isAbout(lifted, 0.84, 0.05)).toBe(true);
     expect(lifted).toMatch(/^#[0-9a-f]{6}$/);
   });
 });

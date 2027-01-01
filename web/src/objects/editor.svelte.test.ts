@@ -570,6 +570,13 @@ describe("the map's own object", () => {
     ]);
   });
 
+  it("does not take the user away from another one that was picked before it was gone", async () => {
+    const deleting = editor.actions.delete({ kind: "unit", id: "h001", name: "Captain" });
+    editor.open("unit", "hkni");
+    await deleting;
+    expect(editor.id).toBe("hkni");
+  });
+
   it("is no longer what a paste copies once it is deleted, though another one gets its id", async () => {
     editor.copy();
     await editor.actions.delete({ kind: "unit", id: "h001", name: "Captain" });

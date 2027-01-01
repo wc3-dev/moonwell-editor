@@ -63,7 +63,7 @@ internal sealed class RandomGroupsPart : PlacedPart
     {
         void Set(int position, string unit) => writer.WriteSet($"{ArrayOf(place)}[{position}]", unit);
 
-        writer.WriteComment($"Group {place} - {group.Name}");
+        writer.WriteComment($"Group {place} - {ScriptCode.OneLine(group.Name)}");
         ItemDrops.Distribute(writer, group.UnitSets.Select((set, number) => (JassLiteral.Int(number), set.Chance)));
         writer.WriteSet("curset", JassExpression.InvokeSpaced("RandomDistChoose"));
         writer.WriteLine();

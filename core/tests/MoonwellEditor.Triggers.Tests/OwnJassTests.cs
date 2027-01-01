@@ -41,6 +41,44 @@ public sealed class OwnJassTests
         Assert.True(code.Starts);
     }
 
+    // World Editor takes none, but a map of another tool can have one.
+    [Fact]
+    public void The_name_of_a_trigger_with_a_line_break_is_one_line()
+    {
+        AddText("");
+        _document.State.Items.OfType<TriggerDefinition>().Single().Name = "One\r\nTwo";
+
+        Assert.Contains("// Trigger: One Two", Code().Functions);
+    }
+
+    // World Editor refuses only the very same name, and another tool none. JASS does not compile with a function that is there twice.
+    [Theory]
+    [InlineData("Kill it", "Kill_it", null, true)]
+    [InlineData("Kill it", "Kill it", null, true)]
+    [InlineData("Kill it", "Kill It", null, false)]
+    [InlineData("Kill it", "Kill_it", "function InitTrig_Kill_it takes nothing returns nothing\nendfunction", true)]
+    [InlineData("Kill it", "Kill_it", Function, false)]
+    public void Two_triggers_with_one_name_in_the_script_do_not_both_go_into_it(string one, string other, string? text, bool twins)
+    {
+        foreach (var name in new[] { one, other })
+        {
+            var id = _document.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+            var trigger = _document.State.Items.OfType<TriggerDefinition>().Single(trigger => trigger.Id == id);
+            (trigger.Name, trigger.IsCustomTextTrigger) = (name, name == other && text != null);
+        }
+
+        if (text != null)
+        {
+            _document.Edit(edits => edits.SetCode(_document.State.Items[^1].Id, text));
+        }
+
+        Assert.Equal(twins ? Texts.Get("trigger.twins", ("one", one), ("other", other)) : null, Problem());
+
+        // What is switched off is in no script.
+        _document.Edit(edits => edits.SetOptions(_document.State.Items[^1].Id, new TriggerOptions(Enabled: false)));
+        Assert.Null(Problem());
+    }
+
     [Fact]
     public void Another_text_can_have_the_function_that_starts_a_trigger()
     {

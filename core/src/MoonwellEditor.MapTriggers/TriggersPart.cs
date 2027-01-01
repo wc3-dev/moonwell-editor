@@ -195,6 +195,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
             save.Put(name, bytes);
         }
 
+        map.Mark(save);
         var edited = triggers is { Problem: null } && (_script.KeepsOthers || !triggers.State.SameTriggers(_saved!));
         var left = switches ? _script.Switch(save, triggers, _saved) : _script.Write(save, edited ? triggers : null, _saved);
         foreach (var (name, bytes) in triggers?.LayoutFor(save.Read, kept, left) ?? [])
@@ -265,7 +266,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     }
 
     // The triggers, read for now alone when nobody has looked at them: a save would hold their files if they were kept. Null while the
-    // game has not been read, and when they cannot be read.
+    // game has not been read, and when they or its list of functions cannot be read.
     private TriggerDocument? AnyDocument()
     {
         try
@@ -274,7 +275,8 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
                 name => name == TriggerDocument.LayoutFile ? MissingFiles.OrNull(() => map.Store.Read(name)) : map.Store.Read(name),
                 functions.Need());
         }
-        catch (Exception exception) when (exception is RefusedException or IOException or UnauthorizedAccessException or MapArchiveException)
+        catch (Exception exception) when (exception
+            is RefusedException or IOException or InvalidDataException or UnauthorizedAccessException or MapArchiveException)
         {
             return null;
         }

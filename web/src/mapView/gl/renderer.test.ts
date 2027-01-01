@@ -6,7 +6,7 @@ import { allLayers } from "../layers.ts";
 import type { Shown } from "../shown.ts";
 import { readTerrain, wholeOf } from "../terrain.ts";
 import { footman, terrainBytes } from "../testing.ts";
-import type { DecalLayer } from "./decals.ts";
+import { DecalLayer } from "./decals.ts";
 import { FlatPass } from "./flat.ts";
 import { FogPass } from "./fogPass.ts";
 import { GroundLayer } from "./ground.ts";
@@ -342,4 +342,21 @@ it("says once all is there that it was asked to draw, also what an edit brought"
   expect(all).not.toHaveBeenCalled();
   await comes("Tree.mdl");
   await vi.waitFor(() => expect(all).toHaveBeenCalledOnce());
+});
+
+it("goes over the things on the map once for all models that were missing since the last frame", async () => {
+  const lay = vi.spyOn(DecalLayer.prototype, "lay");
+  const shown = dry("sd");
+  const types = Array.from({ length: 40 }, (_, at) => at + 1);
+  shown.things = new Map(
+    types.map((number) => [number, footman({ number, model: `War3mapImported\\${number}.mdx` })]),
+  );
+  const renderer = new MapRenderer(anyGl().gl, shown, nobody, [0, 0]);
+  const before = lay.mock.calls.length;
+  await renderer.allLoaded();
+  const view = { x: 0, y: 0, z: 0, distance: 1000, yaw: 0, pitch: 1 };
+  renderer.draw(view, 100, 100);
+  renderer.draw(view, 100, 100);
+  // The shadows on the ground and those on the water.
+  expect(lay.mock.calls.length - before).toBe(2);
 });

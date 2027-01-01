@@ -149,6 +149,50 @@ public sealed class InfoEditsTests : IDisposable
         Assert.False(_map.Map.State().CanUndo);
     }
 
+    public static TheoryData<string> OfTheTerrain => ["bounds", "tables", "tileset", "start"];
+
+    [Theory]
+    [MemberData(nameof(OfTheTerrain))]
+    public void What_the_info_has_of_the_terrain_is_none_of_the_maps_settings(string what)
+    {
+        Add(0);
+        _map.Map.Save();
+        Assert.Equal((0, false), (Terrain.Changes(), Terrain.SettingsDiffer));
+
+        Terrain.Do(edit => Change(edit, what));
+        Assert.Equal((1, false), (Terrain.Changes(), Terrain.SettingsDiffer));
+
+        Terrain.EditInfo((_, info) => info.MapName = "Another");
+        Assert.Equal((1, true), (Terrain.Changes(), Terrain.SettingsDiffer));
+        Assert.True(_map.Map.Undo());
+        Assert.True(_map.Map.Undo());
+        Assert.Equal((0, false), (Terrain.Changes(), Terrain.SettingsDiffer));
+
+        Terrain.EditInfo((_, info) => info.MapName = "Another");
+        Assert.Equal((0, true), (Terrain.Changes(), Terrain.SettingsDiffer));
+        _map.Map.Save();
+        Assert.Equal((0, false), (Terrain.Changes(), Terrain.SettingsDiffer));
+    }
+
+    private void Change(TerrainEdit edit, string what)
+    {
+        switch (what)
+        {
+            case "bounds":
+                MapSize.Set(edit, new SetBoundsArgs(0, 0, 0, 0, 5, 5, 5, 5));
+                break;
+            case "tables":
+                MapTables.Set(edit, new MapTables([new ItemTable(0, "Table", [])], [new RandomGroup(0, "Group", [], [])]));
+                break;
+            case "tileset":
+                edit.SetInfo(info => info.Tileset = Tileset.Ashenvale);
+                break;
+            default:
+                ThingEdits.Move(edit, new MoveArgs([new ThingSpot(StartOf(0), 640, 1280)]));
+                break;
+        }
+    }
+
     private static void PutFlat(MadeMap map, int across)
     {
         map.Put(Grids.Flat(across + 1, across + 1));

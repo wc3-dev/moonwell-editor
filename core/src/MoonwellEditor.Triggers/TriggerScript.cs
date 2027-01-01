@@ -59,6 +59,12 @@ internal sealed partial class TriggerScript
 
         var on = script._triggers.FindAll(IsWritten);
 
+        // World Editor refuses only the very same name. JASS takes no two functions of one, and in Lua the second would be there for both.
+        if (on.Where(script.HasStarter).GroupBy(trigger => TriggerNames.Identifier(trigger.Name)).FirstOrDefault(same => same.Skip(1).Any()) is { } twins)
+        {
+            throw new InvalidDataException(Texts.Get("trigger.twins", ("one", twins.First().Name), ("other", twins.ElementAt(1).Name)));
+        }
+
         // JassHelper turns vJass into JASS when World Editor saves, and only what it makes is in the script.
         var actions = on.SelectMany(trigger => Functions.OwnCode(trigger.Functions));
         if (!script._lua && items.Select(item => state.CodeOf(item.Id)).Prepend(header).Concat(actions).Any(VJass().IsMatch))
@@ -148,14 +154,15 @@ internal sealed partial class TriggerScript
 
     private static List<string> Comment(TriggerDefinition trigger)
     {
+        var title = "// Trigger: " + ScriptCode.OneLine(trigger.Name);
         if (string.IsNullOrEmpty(trigger.Description))
         {
-            return [Rule, "// Trigger: " + trigger.Name, Rule];
+            return [Rule, title, Rule];
         }
 
         // World Editor leaves its empty lines out, but for one that it starts with.
         var lines = ScriptText.Lines(trigger.Description).Where((line, at) => at == 0 || line.Length > 0);
-        return [Rule, "// Trigger: " + trigger.Name, "//", .. lines.Select(line => "// " + line), Rule];
+        return [Rule, title, "//", .. lines.Select(line => "// " + line), Rule];
     }
 
     private string ScriptTypeOf(VariableDefinition variable) => _catalog.Type(variable.Type)?.Script ?? variable.Type;
@@ -173,13 +180,22 @@ internal sealed partial class TriggerScript
     // with a call of a function that is not there: World Editor's JassHelper takes such a call out.
     private IEnumerable<string> Starters(IEnumerable<TriggerDefinition> triggers, IReadOnlyList<string> own)
     {
-        var there = StartsTrigger().Matches(ScriptCode.Of(own, _lua)).Select(match => match.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var there = StartersIn(own);
         return
             from trigger in triggers
-            let name = "InitTrig_" + TriggerNames.Identifier(trigger.Name)
+            let name = StarterOf(trigger)
             where _lua || !trigger.IsCustomTextTrigger || there.Contains(name)
             select name;
     }
+
+    private static string StarterOf(TriggerDefinition trigger) => "InitTrig_" + TriggerNames.Identifier(trigger.Name);
+
+    private HashSet<string> StartersIn(IEnumerable<string> own) =>
+        StartsTrigger().Matches(ScriptCode.Of(own, _lua)).Select(match => match.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+
+    // Whether the function that makes a trigger comes with it: one that is text may have none.
+    private bool HasStarter(TriggerDefinition trigger) =>
+        !trigger.IsCustomTextTrigger || StartersIn(ScriptText.Lines(_state.CodeOf(trigger.Id))).Contains(StarterOf(trigger));
 
     // The user's own code as its place in the script has it.
     private IReadOnlyList<string> OwnLines(string code) =>

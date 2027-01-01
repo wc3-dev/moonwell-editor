@@ -67,6 +67,9 @@ public sealed class ShorthandTests
     [InlineData("set boss mana to 50", "Set mana of <Boss> to <50.00>%")]
     [InlineData("hide boss", "Hide <Boss>")]
     [InlineData("hide triggering unit", "Hide <Triggering unit>")]
+    [InlineData("show boss", "Unhide <Boss>")]
+    [InlineData("show triggering unit", "Unhide <Triggering unit>")]
+    [InlineData("stop boss", "Order <Boss> to <Stop>.")]
     [InlineData("destroy special effect", "Destroy <Last created special effect>")]
     [InlineData("wait 10 game seconds", "Wait <10.00> game-time seconds")]
     [InlineData("add 100 experience to boss", "Add <100> experience to <Boss>, {Hide} level-up graphics")]
@@ -551,6 +554,7 @@ public sealed class ShorthandTests
     [InlineData("create timer", "Start {Timer} as a {One-shot} timer that will expire in {30.00} seconds")]
     [InlineData("create timer window", "Create a timer window for {Last started timer} with title {Title}")]
     [InlineData("end game", "Victory {Player 1 (Red)} ({Show} dialogs, {Show} scores)")]
+    [InlineData("set game time 12", "Set the time of day to <12.00>")]
     public void A_line_that_is_or_begins_with_a_title_means_its_function(string line, string sentence) =>
         Assert.Equal(sentence, Sentence(Read(FunctionKind.Action, line)[0]));
 

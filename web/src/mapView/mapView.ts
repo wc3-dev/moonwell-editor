@@ -86,6 +86,8 @@ export type Graphics = "card" | "software" | "none";
 
 /** The game's own camera looks down 56 degrees from 1650 away (angle of attack 304). */
 const game = { distance: 1650, yaw: 0, pitch: (56 * Math.PI) / 180, roll: 0 };
+/** How near it is to what it looks at, at least: with no way between them it would look nowhere. A camera of a map can have none. */
+const nearest = 1;
 /** The same for all the paths that a model or a texture is asked for by. */
 const fileKey = (path: string): string =>
   path
@@ -388,7 +390,7 @@ export class MapView {
    * @param over How high over the ground the point is that it looks at.
    */
   look(to: View, over = 0): void {
-    const kept = this.#kept(to);
+    const kept = this.#kept(to.distance >= nearest ? to : { ...to, distance: nearest });
     this.#aloft = over !== 0;
     this.#goTo(this.#shown ? { ...kept, z: this.groundAt(kept.x, kept.y) + over } : kept);
   }

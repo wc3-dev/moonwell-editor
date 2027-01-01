@@ -49,7 +49,6 @@ public sealed class ImpossibleNumbersTests
         await Place(0);
         var number = (await map.Page.Things())
             .Single(thing => thing.Look.GetProperty("kind").GetString() == kind && thing.Look.GetProperty("owner").GetInt32() == 0).Number;
-        await map.Page.Ask("terrain.own", new { numbers = new[] { number }, owner });
         await map.Set(number, new { owner });
         Assert.Equal(0, (await map.Properties(number)).GetProperty("owner").GetInt32());
     }

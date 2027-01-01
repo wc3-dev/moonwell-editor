@@ -113,8 +113,10 @@ public sealed class Pathing(
                     var index = (y * _across) + x;
                     var cell = Cell(x, y, marks.GetValueOrDefault(index));
 
-                    // In the boundary a cell keeps its blight too. One that nothing goes on for another reason has the same value.
-                    var blight = IsBoundary(column, row) ? cells[index] & Blight : Nearest(x, y).IsBlighted ? Blight : 0;
+                    // In the boundary a cell keeps its blight too, and only a new one, which is 0, has that of its corner. One that nothing
+                    // goes on for another reason has the same value.
+                    var keeps = cells[index] != 0 && IsBoundary(column, row);
+                    var blight = keeps ? cells[index] & Blight : Nearest(x, y).IsBlighted ? Blight : 0;
                     cells[index] = (byte)(cell | blight | (cells[index] & Unused));
                 }
             }

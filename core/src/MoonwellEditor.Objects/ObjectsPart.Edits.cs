@@ -11,13 +11,12 @@ namespace MoonwellEditor.Objects;
 /// <summary>Edits of an object's fields. Each changes the files in place, as steps that can be undone and redone.</summary>
 public sealed partial class ObjectsPart
 {
-    // The files besides the object files whose texts can name an entry of the strings file: the map's info, its triggers, the
-    // texts of its interface and its script, which only an archive may have in a folder.
-    private static readonly string[] OtherTexts =
-    [
-        "war3map.w3i", "war3map.wtg", "war3map.wct", "war3mapSkin.txt", "war3mapMisc.txt", "war3map.j", "war3map.lua",
-        @"scripts\war3map.j", @"scripts\war3map.lua",
-    ];
+    private const string Triggers = "war3map.wtg";
+
+    // The files besides the object files whose texts can name an entry of the strings file: the map's info, its triggers and the
+    // texts of its interface; and its script, which only an archive may have in a folder.
+    private static readonly string[] OtherTexts = ["war3map.w3i", Triggers, "war3map.wct", "war3mapSkin.txt", "war3mapMisc.txt"];
+    private static readonly string[] Scripts = ["war3map.j", "war3map.lua", @"scripts\war3map.j", @"scripts\war3map.lua"];
 
     /// <summary>
     /// Sets fields of an object, as one edit. When one of them is refused, none is set. They can be of a level the object has,
@@ -71,10 +70,13 @@ public sealed partial class ObjectsPart
         {
             foreach (var skin in new[] { false, true })
             {
-                foreach (var mod in found.Entry(skin)?.Mods.ToList() ?? [])
+                foreach (var entry in EntriesOf(kind, found, skin))
                 {
-                    fields.Add(mod.FieldId());
-                    RemoveMod(edit, kind, skin, found.Entry(skin)!, mod);
+                    foreach (var mod in entry.Mods.ToList())
+                    {
+                        fields.Add(mod.FieldId());
+                        RemoveMod(edit, kind, skin, entry, mod);
+                    }
                 }
             }
         }, about: new EditedObject(kind, id));
@@ -195,7 +197,8 @@ public sealed partial class ObjectsPart
         }
 
         // An entry that something else also shows is not changed under it. What an unreadable file shows is not known.
-        if (_unreadable.Count > 0 || references.Any(each => each.Number == number && !ReferenceEquals(each.Mod, shown)) || IsNamedElsewhere(number))
+        if (_unreadable.Count > 0 || references.Any(each => each.Number == number && !ReferenceEquals(each.Mod, shown))
+            || UsesElsewhere(number, copies: true) > 0)
         {
             return false;
         }
@@ -211,10 +214,32 @@ public sealed partial class ObjectsPart
     public int UsesOf(int entry) => _unreadable.Count > 0 ? int.MaxValue / 2 : TriggerStrings().Count(each => each.Number == entry);
 
     /// <summary>
-    /// Whether a sound has an entry of the map's strings for its dialogue or its speaker. Sounds store those as numbers in
-    /// <c>war3map.w3s</c> rather than as TRIGSTR_n text. True while that file cannot be read.
+    /// How many places besides the objects' values name an entry of the map's strings, as its info does for the map's own name; more than
+    /// there can be while one of the files cannot be read.
     /// </summary>
-    public bool SoundNames(int number)
+    /// <param name="entry">The entry's number.</param>
+    /// <param name="copies">
+    /// Whether the script counts also in a map with triggers. It has each text of those again, and each name of a player.
+    /// </param>
+    public int UsesElsewhere(int entry, bool copies)
+    {
+        try
+        {
+            return (SoundNames(entry) ? 1 : 0) + OtherTexts.Concat(copies || _map.Now(Triggers) == null ? Scripts : [])
+                .Where(name => _map.Store.IsArchive || !name.Contains('\\'))
+                .Select(_map.Now).OfType<byte[]>()
+                .Sum(bytes => MapStrings.EntriesIn(bytes).Count(each => each == entry));
+        }
+        catch (RefusedException)
+        {
+            // One that another program holds.
+            return int.MaxValue / 2;
+        }
+    }
+
+    // Whether a sound has an entry of the map's strings for its dialogue or its speaker. Sounds store those as numbers in war3map.w3s
+    // rather than as TRIGSTR_n text. True while that file cannot be read.
+    private bool SoundNames(int number)
     {
         if (_map.Now(MapSounds.FileName) is not { } bytes)
         {
@@ -231,23 +256,6 @@ public sealed partial class ObjectsPart
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            return true;
-        }
-    }
-
-    // Whether one of the map's other files names an entry of the strings file, as its info does for the map's own name.
-    private bool IsNamedElsewhere(int number)
-    {
-        try
-        {
-            return SoundNames(number) || OtherTexts.Where(name => _map.Store.IsArchive || !name.Contains('\\'))
-                .Select(_map.Now).OfType<byte[]>()
-                .SelectMany(MapStrings.EntriesIn)
-                .Contains(number);
-        }
-        catch (RefusedException)
-        {
-            // One that another program holds.
             return true;
         }
     }
@@ -303,14 +311,22 @@ public sealed partial class ObjectsPart
         RemoveMod(edit, target, skin: true);
     }
 
-    // Removes it from one file, all of them should the file hold several: the one before would count again.
+    // Removes it from one file, all of them should the file hold several: another one would count again.
     private void RemoveMod(Edit edit, FieldTarget target, bool skin)
     {
-        while (target.Found?.Entry(skin) is { } entry && entry.Last(target.Field.Id, target.Level) is { } mod)
+        foreach (var entry in target.Found is { } found ? EntriesOf(target.Kind, found, skin) : [])
         {
-            RemoveMod(edit, target.Kind, skin, entry, mod);
+            while (entry.Last(target.Field.Id, target.Level) is { } mod)
+            {
+                RemoveMod(edit, target.Kind, skin, entry, mod);
+            }
         }
     }
+
+    // All the entries of an object in a file, of which the first counts: one that another program wrote can have several.
+    private List<ObjectEntry> EntriesOf(ObjectKind kind, MapObject found, bool skin) => _kinds[kind].File(skin) is not { } file ? []
+        : found.Custom ? [.. file.Custom.Where(entry => entry.Id == found.Id)]
+        : [.. file.Original.Where(entry => entry.BaseId == found.Id)];
 
     // Removes a modification from an object's entry in a file. A change to a standard object that is left with no modifications goes
     // too. The undo puts that very modification back where it was, so the record keeps its order and a second one of the field is

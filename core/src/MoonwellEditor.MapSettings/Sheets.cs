@@ -41,7 +41,7 @@ internal sealed class Sheets(OpenMap map)
 
         var latest = Latest(info);
         return new SheetView(
-            map.Store.WriteProblem(MapInfo.FileName),
+            _terrain.InfoProblem,
             [
                 .. SettingsOf(sheet).Select((setting, place) => (Setting: setting, Place: place)).Where(each => each.Setting.Counts(latest))
                     .Select(each => ViewOf(each.Setting, each.Place, each.Setting.Get(latest))),
@@ -201,9 +201,10 @@ internal sealed class Sheets(OpenMap map)
             return file.With(key, null);
         }
 
-        return file.With(key, field.Meta == FileSettings.TrueOrFalse ? value == "1" ? "true" : "false"
+        // The strings cannot hold every text, so one that goes there can come back to stand in the file itself: on one line.
+        return file.With(key, (field.Meta == FileSettings.TrueOrFalse ? value == "1" ? "true" : "false"
             : field.InStrings ? SettingStrings.Put(map, edit, file.Get(key) ?? "", value)
-            : value.ReplaceLineEndings(" "));
+            : value).ReplaceLineEndings(" "));
     }
 
     private ChoiceList? ChoicesOf(SettingField field) =>

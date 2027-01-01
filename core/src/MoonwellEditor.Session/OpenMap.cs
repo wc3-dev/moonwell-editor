@@ -47,7 +47,7 @@ public sealed class OpenMap
         _nextVersion = nextVersion ?? (() => ++own);
         _files = new MapFiles(store);
         Store = store;
-        ReadOptions();
+        (Options, _melee) = MapFiles.OnDisk(() => (MapOptions.Read(store), MapOptions.IsMelee(store)));
         var header = MapFiles.OnDisk(() => MapOptions.Header(store));
         _name = header?.Name;
         Expansion = header?.Expansion;
@@ -299,8 +299,8 @@ public sealed class OpenMap
     public bool Redo() => Walked(_history.Redo());
 
     /// <summary>
-    /// Saves the edits: writes each file the parts put that differs from the map's, and takes away only the imported ones that
-    /// the user took out. Afterwards nothing is unsaved, and undo still works.
+    /// Saves the edits: writes each file the parts put that differs from the map's, and takes away those
+    /// that they removed (<see cref="SaveFiles.Remove"/>). Afterwards nothing is unsaved, and undo still works.
     /// </summary>
     /// <exception cref="RefusedException">
     /// <see cref="MapError.ChangedOnDisk"/>: a file a part read is another one on disk; nothing was written.
@@ -345,7 +345,9 @@ public sealed class OpenMap
         _history.Saved();
         if (report.Written.Contains(MeleeInfo.FileName, StringComparer.OrdinalIgnoreCase))
         {
-            ReadOptions();
+            // From what was written: another program can have the map open by now, though the save is done.
+            var info = MeleeInfo.Read(save.Read(MeleeInfo.FileName));
+            (Options, _melee) = (info?.OptionsOf(Store), info?.Marked == true);
         }
 
         foreach (var part in Parts)
@@ -357,6 +359,12 @@ public sealed class OpenMap
 
         return report with { Written = [.. report.Written, .. outside], Note = NoteOf(save.Notes.Prepend(report.Note)) };
     }
+
+    /// <summary>
+    /// Settles in a save whether the map is marked as a melee map (<see cref="MeleeMark"/>). It comes after all the parts, or before what
+    /// one of them makes by the standard values that the mark decides, as the script is.
+    /// </summary>
+    public void Mark(SaveFiles save) => MeleeMark.Write(save, Parts, Store.WriteProblem);
 
     /// <summary>
     /// What a save would write now, for a copy of the map elsewhere. Nothing is written, and its edits stay unsaved.
@@ -455,9 +463,6 @@ public sealed class OpenMap
     private static string NoteOf(IEnumerable<string> notes) =>
         string.Join('\n', notes.Where(note => note.Length > 0).Select(note => note.ReplaceLineEndings(" ")));
 
-    private void ReadOptions() =>
-        (Options, _melee) = MapFiles.OnDisk(() => (MapOptions.Read(Store), MapOptions.IsMelee(Store)));
-
     private SaveFiles ToSave(bool copies = false, bool packs = false)
     {
         var save = new SaveFiles(_files) { Copies = copies, Packs = packs };
@@ -466,13 +471,13 @@ public sealed class OpenMap
             part.Write(save);
         }
 
-        MeleeMark.Write(save, Parts, Store.WriteProblem);
+        Mark(save);
         return save;
     }
 
     private int ChangesOf(IMapPart part)
     {
-        var (version, strings) = (_versions[part], _versions[Strings]);
+        var (version, strings) = (Math.Max(_versions[part], part.CountsWith is { } other ? _versions[other] : 0), _versions[Strings]);
         if (!_counted.TryGetValue(part, out var known) || (known.Version, known.Strings) != (version, strings))
         {
             _counted[part] = known = (version, strings, part.Changes());

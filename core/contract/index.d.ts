@@ -140,7 +140,6 @@ export type Bridge = {
       minimapIsOld: { args: Record<string, never>; answer: boolean };
       move: { args: MoveArgs; answer: null };
       moveCliffs: { args: MoveCliffsArgs; answer: number };
-      own: { args: OwnArgs; answer: null };
       palette: { args: ViewArgs; answer: Palette };
       paste: { args: PasteArgs; answer: number[] };
       place: { args: PlaceArgs; answer: number[] };
@@ -190,6 +189,7 @@ export type Bridge = {
       players: { args: Record<string, never>; answer: PlayersView };
       removeForce: { args: RemoveForceArgs; answer: null };
       reset: { args: SheetArgs; answer: null };
+      resetTechnology: { args: ResetTechnologyArgs; answer: null };
       set: { args: SetSheetArgs; answer: null };
       setForce: { args: SetForceArgs; answer: null };
       setPlayers: { args: SetPlayersArgs; answer: null };
@@ -199,7 +199,6 @@ export type Bridge = {
       sheet: { args: SheetArgs; answer: SheetView };
       technology: { args: Record<string, never>; answer: TechnologyView };
       useForces: { args: UseForcesArgs; answer: null };
-      useTechnology: { args: UseTechnologyArgs; answer: null };
     };
     tells: Record<never, never>;
     events: Record<never, never>;
@@ -291,7 +290,6 @@ export type Bridge = {
       tree: { args: Record<string, never>; answer: TriggerTree };
       trigger: { args: ItemArgs; answer: TriggerView };
       uses: { args: UsesArgs; answer: TriggerUses };
-      variable: { args: ItemArgs; answer: VariableView };
     };
     tells: Record<never, never>;
     events: Record<never, never>;
@@ -2701,14 +2699,6 @@ export type OtherGame = {
   map: CurrentMap | null;
 };
 
-/** Units to give to a player. */
-export type OwnArgs = {
-  /** Their numbers. */
-  numbers: number[];
-  /** The player, from 0. */
-  owner: number;
-};
-
 /** What `window.fault` takes: something that went wrong in the page's own code, for the log. */
 export type PageFault = {
   /** What the page was doing, or how it came out. */
@@ -3185,6 +3175,12 @@ export type ResetHeightsArgs = {
   area?: CornerArea | null;
 };
 
+/** What `mapSettings.resetTechnology` takes. */
+export type ResetTechnologyArgs = {
+  /** What of the technology. */
+  kind: TechnologyKind;
+};
+
 /** Doodads and destructables to give another size. */
 export type ResizeArgs = {
   /** Their numbers; units and items among them are left as they are. */
@@ -3219,7 +3215,7 @@ export type SaveAsArgs = {
 export type SaveReport = {
   /** The files written, by name (`war3map.w3u`), in the order written, then those outside the map by their paths; empty when none changed. */
   written: string[];
-  /** The imported files taken from the map, by path. */
+  /** The files taken from the map, by name or path. */
   removed: string[];
   /** What the user should know about a save that worked, each thing on a line of its own; empty for nothing. The map's script being behind its files is told by every save until it is not. */
   note: string;
@@ -4499,14 +4495,6 @@ export type UseForcesArgs = {
   custom?: boolean | null;
   /** Whether nobody can change the players before the game; null to leave it. */
   fixed?: boolean | null;
-};
-
-/** What `mapSettings.useTechnology` takes. */
-export type UseTechnologyArgs = {
-  /** What of the technology. */
-  kind: TechnologyKind;
-  /** Whether the map changes it. When not, all that it changed is as in the game again. */
-  custom: boolean;
 };
 
 /** Things on the map. */

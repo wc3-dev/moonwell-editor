@@ -38,6 +38,26 @@ public sealed class FileUsersTests
         Assert.Equal("units/Boat.mdl", await Field(map, "umdl"));
     }
 
+    // The game's own data and many maps name a model without its extension.
+    [Theory]
+    [InlineData("umdl", "Old.mdx", "Hero.mdx", "Hero")]
+    [InlineData("umdl", "Old.mdx", "Hero_v1.2.mdx", "Hero_v1.2.mdx")]
+    [InlineData("uico", "Old.blp", "BTNHero.blp", "BTNHero")]
+    [InlineData("uico", "Old.blp", "BTNHero_v1.2.dds", "BTNHero_v1.2.dds")]
+    public async Task An_object_that_names_a_file_without_its_extension_follows_it(string field, string file, string to, string named)
+    {
+        using var map = await ScriptedMap.Open();
+        await Import(map, (@"war3mapImported\" + file, "file"));
+        await SetUnit(map, (field, @"war3mapImported\Old"));
+
+        await Move(map, (@"war3mapImported\" + file, @"war3mapImported\" + to));
+
+        Assert.Equal(@"war3mapImported\" + named, await Field(map, field));
+        Assert.Single(await Uses(map, @"war3mapImported\" + to));
+        await map.Page.Ask("map.undo");
+        Assert.Equal(@"war3mapImported\Old", await Field(map, field));
+    }
+
     [Theory]
     [InlineData(@"war3mapImported\Fire, big.blp", "uico")]
     [InlineData(@"war3mapImported\Fire, big.mdx", "umdl")]
@@ -186,6 +206,42 @@ public sealed class FileUsersTests
         await map.Save();
 
         Assert.Equal([@"_HD.w3mod\" + path], ImportList.Paths(map.OnDisk.Read(ImportList.FileName)));
+    }
+
+    // The light takes its model from the map with the save of the undo.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_lights_model_that_moved_is_in_the_map_again_once_that_was_undone_and_made_again_with_saves_between(bool each)
+    {
+        using var map = await ScriptedMap.Open();
+        await map.Page.Ask("light.import", new { kind = "terrain", path = Fixtures.PathOf("we-lights/classic.mdl") });
+        await map.Save();
+        var path = LightFile.Read(map.OnDisk.Read(LightFile.FileName)!).TerrainModelPath;
+        await map.Page.Ask("imports.move", new { files = new[] { new { path, mode = "hd" } } });
+        await map.Save();
+
+        for (var times = 0; times < 2; times++)
+        {
+            await Walk("map.undo", each);
+            Assert.Empty(ImportList.Paths(map.OnDisk.Read(ImportList.FileName)));
+            Assert.Null(map.OnDisk.Read(path));
+            await Walk("map.redo", false);
+            Assert.Equal(Fixtures.Bytes("we-lights/classic.mdl"), map.OnDisk.Read(@"_HD.w3mod\" + path));
+            Assert.Equal([@"_HD.w3mod\" + path], ImportList.Paths(map.OnDisk.Read(ImportList.FileName)));
+        }
+
+        async Task Walk(string step, bool savesBetween)
+        {
+            await map.Page.Ask(step);
+            if (savesBetween)
+            {
+                await map.Save();
+            }
+
+            await map.Page.Ask(step);
+            await map.Save();
+        }
     }
 
     [Fact]

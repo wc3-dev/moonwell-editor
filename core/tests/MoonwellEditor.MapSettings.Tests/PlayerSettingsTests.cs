@@ -47,6 +47,54 @@ public sealed class PlayerSettingsTests : IDisposable
         Assert.Equal("Nine", _map.Players.View().Players[9].Name);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_script_has_the_start_location_of_a_player_who_comes_after_the_last_one_went(bool lua)
+    {
+        using var map = new SettingsMap(lua: lua);
+        var name = lua ? "war3map.lua" : "war3map.j";
+        var blank = map.Text(name)!;
+        map.Players.Set([new PlayerChange(0, Controller: MapPlayerController.None)]);
+        Assert.Equal("", map.Save());
+        Assert.DoesNotContain("DefineStartLocation(", map.Text(name), StringComparison.Ordinal);
+
+        map.Players.Set([new PlayerChange(2, Controller: MapPlayerController.User), new PlayerChange(5, Controller: MapPlayerController.Computer)]);
+
+        Assert.Equal("", map.Save());
+        string[] starts = [.. map.Info.Players.Select(player => player.StartPosition).Select((at, place) =>
+            lua ? $"DefineStartLocation({place}, {at.X:0.0}, {at.Y:0.0})" : $"call DefineStartLocation( {place}, {at.X:0.0}, {at.Y:0.0} )")];
+        Assert.Equal(2, starts.Length);
+        Assert.Equal(AroundStarts(blank), AroundStarts(map.Text(name)!));
+        Assert.Equal(starts, Lines(map.Text(name)!).Where(line => line.Contains("DefineStartLocation(", StringComparison.Ordinal)).Select(line => line.Trim()));
+
+        static string[] Lines(string script) => script.ReplaceLineEndings("\n").Split('\n');
+
+        static (string, string) AroundStarts(string script)
+        {
+            var lines = Lines(script);
+            bool IsStart(string line) => line.Contains("DefineStartLocation(", StringComparison.Ordinal);
+            return (lines[Array.FindIndex(lines, IsStart) - 1], lines[Array.FindLastIndex(lines, IsStart) + 1]);
+        }
+    }
+
+    [Theory]
+    [InlineData(32)]
+    [InlineData(-1)]
+    public void A_player_with_a_number_that_no_force_has_room_for_does_not_keep_the_others_from_showing(int number)
+    {
+        _map.PutInfo(info => info.Players.Add(new PlayerData(number)
+        {
+            AllyLowPriorityFlags = new(1), AllyHighPriorityFlags = new(0), EnemyLowPriorityFlags = new(0), EnemyHighPriorityFlags = new(0),
+        }));
+
+        var view = _map.Players.View();
+        Assert.Equal(MapPlayerController.User, view.Players[0].Controller);
+        Assert.Equal([0], Assert.Single(view.Forces).Players);
+        Assert.Empty(view.AllyPriorities);
+        Assert.Equal([0], _map.Technology.View().Players);
+    }
+
     [Fact]
     public void A_race_to_choose_says_so_in_the_flags_too()
     {

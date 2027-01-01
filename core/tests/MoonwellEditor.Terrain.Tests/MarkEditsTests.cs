@@ -314,5 +314,22 @@ public sealed class MarkEditsTests
         Assert.Equal((low + 64, low, high + 64, high), (region.Left, region.Bottom, region.Right, region.Top));
     }
 
+    [Fact]
+    public void A_region_after_the_highest_number_gets_the_lowest_that_is_free()
+    {
+        using var map = Small();
+        var regions = new MapRegions(MapRegionsFormatVersion.v5);
+        foreach (var number in new[] { 0, int.MaxValue })
+        {
+            regions.Regions.Add(new Region { Name = $"Old {number}", CreationNumber = number, Right = 64, Top = 64, AmbientSound = "" });
+        }
+
+        map.Put(regions);
+
+        var made = map.Terrain.Do(edit => MarkEdits.Set(edit, new SetRegionArgs(Left: 0, Bottom: 0, Right: 64, Top: 64)));
+
+        Assert.Equal(1, map.Terrain.State.Regions.Find(made)!.CreationNumber);
+    }
+
     private static MadeMap Small() => new(TestGame.Export, "small-terrain") { GameFiles = new NoGameFiles() };
 }

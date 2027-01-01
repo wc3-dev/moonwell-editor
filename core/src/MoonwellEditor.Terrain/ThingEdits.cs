@@ -100,11 +100,6 @@ public sealed record LiftArgs(IReadOnlyList<int> Numbers, float By);
 /// <param name="Numbers">Their numbers; null for all there are.</param>
 public sealed record SettleArgs(IReadOnlyList<int>? Numbers);
 
-/// <summary>Units to give to a player.</summary>
-/// <param name="Numbers">Their numbers.</param>
-/// <param name="Owner">The player, from 0.</param>
-public sealed record OwnArgs(IReadOnlyList<int> Numbers, int Owner);
-
 /// <summary>
 /// A type to put in the place of another. The triggers that use such a thing follow, as its name there has the type in it.
 /// </summary>
@@ -349,17 +344,9 @@ internal static class ThingEdits
         });
 
     /// <summary>
-    /// Gives units to a player. A start location goes to no player who has one, nor to a neutral one, and items belong to nobody.
+    /// Whether a unit can be given to a player. A start location goes to no player who has one, nor to a neutral one, and items belong to
+    /// nobody.
     /// </summary>
-    public static void Own(TerrainEdit edit, OwnArgs args) => Each(edit, args.Numbers, thing =>
-    {
-        if (thing is UnitData unit && MayOwn(edit, unit, args.Owner))
-        {
-            UnitOwner.Give(unit, args.Owner);
-        }
-    });
-
-    /// <summary>Whether a unit can be given to a player.</summary>
     public static bool MayOwn(TerrainEdit edit, UnitData unit, int player) => edit.State.Placing.KindOf(unit) switch
     {
         ThingKind.Item => false,

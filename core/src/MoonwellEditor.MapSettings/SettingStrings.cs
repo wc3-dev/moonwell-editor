@@ -1,7 +1,5 @@
 using Moonwell.MapFiles;
-using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
-using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
 
@@ -14,10 +12,6 @@ namespace MoonwellEditor.MapSettings;
 /// </summary>
 internal static class SettingStrings
 {
-    // The files besides those of the objects that can name an entry.
-    private static readonly string[] Files =
-        ["war3map.w3i", "war3map.wtg", "war3map.wct", SettingFiles.Constants, SettingFiles.Interface];
-
     /// <summary>Changes a text, and gives what the file with the setting is to have for it.</summary>
     /// <param name="map">The open map.</param>
     /// <param name="edit">The edit, which takes the change of an entry.</param>
@@ -26,7 +20,7 @@ internal static class SettingStrings
     public static string Put(OpenMap map, Edit edit, string had, string text)
     {
         if (WtsFile.TriggerString(had) is { } number && map.Strings.Get(number) is { } old
-            && (old == text || (!map.Strings.ReadOnly && UsesOf(map, number) == 1 && map.Strings.Set(edit, number, text))))
+            && (old == text || (!map.Strings.ReadOnly && IsAlone(map, number) && map.Strings.Set(edit, number, text))))
         {
             return text.Length == 0 ? "" : had;
         }
@@ -34,21 +28,10 @@ internal static class SettingStrings
         return text.Length == 0 ? text : map.Strings.Add(edit, text) ?? text;
     }
 
-    // How many places name an entry. The script has each name of a player, and of a trigger's text, again, so it counts only where the map
-    // has no triggers beside it.
-    private static int UsesOf(OpenMap map, int number)
+    // Whether one place names an entry. The script does not count where it has the name of a player again.
+    private static bool IsAlone(OpenMap map, int number)
     {
-        try
-        {
-            var ownScript = map.Now("war3map.wtg") == null ? ScriptFile.Names.Where(name => map.Store.IsArchive || !name.Contains('\\')) : [];
-            var objects = map.Part<ObjectsPart>();
-            return objects.UsesOf(number) + (objects.SoundNames(number) ? 1 : 0)
-                + Files.Concat(ownScript).Select(map.Now).OfType<byte[]>().Sum(bytes => MapStrings.EntriesIn(bytes).Count(entry => entry == number));
-        }
-        catch (RefusedException)
-        {
-            // One that another program holds could have it too.
-            return int.MaxValue;
-        }
+        var objects = map.Part<ObjectsPart>();
+        return objects.UsesOf(number) + objects.UsesElsewhere(number, copies: false) == 1;
     }
 }
