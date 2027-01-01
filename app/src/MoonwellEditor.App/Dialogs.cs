@@ -41,7 +41,7 @@ internal sealed class Dialogs(Form window) : IDialogs
         using var dialog = new OpenFileDialog
         {
             Title = text,
-            Filter = $"{Texts.Archives}|*.w3x;*.w3m",
+            Filter = $"{Texts.MapsAndCampaigns}|*.w3x;*.w3m;*.w3n",
             RestoreDirectory = true,
         };
         return Show(dialog) ? dialog.FileName : null;
@@ -53,11 +53,13 @@ internal sealed class Dialogs(Form window) : IDialogs
         // What Windows puts behind a name without an extension is the first of the kind that the user picks.
         var archives = like == null ? $"{Texts.NewArchive}|*.w3x"
             : $"{Texts.Archives}|{(extension == ".w3m" ? "*.w3m;*.w3x" : "*.w3x;*.w3m")}";
+        // A campaign is an archive always.
+        var kinds = extension == ".w3n" ? $"{Texts.Campaign}|*.w3n" : $"{archives}|{Texts.NewFolder}|*.w3x";
         var (folder, name) = PartsOf(like?.Path);
         using var dialog = new SaveFileDialog
         {
             Title = text,
-            Filter = $"{archives}|{Texts.NewFolder}|*.w3x",
+            Filter = kinds,
             FilterIndex = like is { Folder: true } ? 2 : 1,
             DefaultExt = extension.TrimStart('.'),
             InitialDirectory = folder,

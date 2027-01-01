@@ -8,7 +8,7 @@ using MoonwellEditor.Objects;
 namespace MoonwellEditor.MapSettings;
 
 /// <summary>What a typed value of a setting may be, how it is written, and what World Editor would have against it.</summary>
-internal static class SettingValues
+public static class SettingValues
 {
     /// <summary>The kind of a value that is a color, <c>#rrggbb</c>.</summary>
     public const string Color = "color";
@@ -123,6 +123,9 @@ internal static class SettingValues
 
         return warnings.Count == 0 ? null : string.Join(' ', warnings);
     }
+
+    /// <summary>What sorts a setting among the others of its group, by its place there.</summary>
+    public static string Place(int place) => place.ToString("0000", CultureInfo.InvariantCulture);
 
     /// <summary>A number as the page has it.</summary>
     public static string Shown(float number) => number.ToString("R", CultureInfo.InvariantCulture);

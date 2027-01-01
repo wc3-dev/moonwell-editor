@@ -23,7 +23,8 @@ it("draws a small copy of a fire as long as its particles are in the picture", a
   const drawn: number[] = [];
   const kit = {
     store: {
-      model: async () => ({ model, buffers: [], emitters: [{}] }),
+      send: () => null,
+      model: async () => ({ model, geosets: [], emitters: [{}] }),
       texture: async () => ({}),
       isClear: () => false,
     },

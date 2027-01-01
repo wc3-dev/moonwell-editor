@@ -7,7 +7,7 @@ using War3Net.Common.Extensions;
 namespace MoonwellEditor.MapSettings;
 
 /// <summary>The lists that the settings of a map are chosen from, by their keys. Those of the game's tables have what the game adds.</summary>
-internal static class SettingChoices
+public static class SettingChoices
 {
     public const string DataSet = "mapDataSet";
     public const string DataVersion = "mapDataVersion";

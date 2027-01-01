@@ -1,13 +1,15 @@
 <script lang="ts">
-/** The maps opened last, the latest first, a row for each. One that is gone stays until the user takes it off. */
+/** The maps opened last, or the campaigns alone, the latest first, a row for each. One that is gone stays until the user takes it off. */
 import type { RecentMap } from "../bridge/index.ts";
-import { Dialog, DialogButton, icons, t, tried } from "../controls/index.ts";
-import { placeOf } from "./names.ts";
+import { Dialog, DialogButton, editorIcons, icons, t, tried } from "../controls/index.ts";
+import { isCampaign, placeOf } from "./names.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 
-let { shell }: { shell: EditorShell } = $props();
+let { shell, campaigns = false }: { shell: EditorShell; campaigns?: boolean } = $props();
 
-const { maps } = $derived(shell.recent);
+const maps = $derived(
+  campaigns ? shell.recent.maps?.filter(({ path }) => isCampaign(path)) : shell.recent.maps,
+);
 // The map that is gone, while the dialog asks whether to take it off.
 let gone = $state.raw<RecentMap | null>(null);
 
@@ -28,13 +30,14 @@ async function forget(map: RecentMap): Promise<void> {
 <!-- What was done elsewhere meanwhile, such as to connect a drive or to delete a map. -->
 <svelte:window onfocus={() => void shell.recent.load()} />
 
-{#if maps?.length === 0}
+{#if maps?.length === 0 && !campaigns}
   <p class="m-0 px-2.5 py-1.5 text-muted">{t("start.noRecent")}</p>
 {:else if maps}
   <ul class="m-0 list-none p-0" aria-label={t("start.recent")}>
     {#each maps as map (map.path)}
       {@const { name, folder } = placeOf(map.path)}
-      {@const Icon = !map.found ? icons.fileMissing : map.archive ? icons.mapFile : icons.folder}
+      {@const kept = isCampaign(map.path) ? editorIcons.campaign : icons.mapFile}
+      {@const Icon = !map.found ? icons.fileMissing : map.archive ? kept : icons.folder}
       <li class="group relative rounded-ui hover:bg-hover">
         <button
           type="button"

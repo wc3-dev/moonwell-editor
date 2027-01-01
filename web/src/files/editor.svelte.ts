@@ -7,14 +7,23 @@ import {
   inSystemDialog,
   part,
 } from "../bridge/index.ts";
-import { copyText, type Fact, type Shell, sayWhy, t, tCount, tried } from "../controls/index.ts";
+import {
+  copyText,
+  type Fact,
+  type Shell,
+  sayWhy,
+  sizeText,
+  t,
+  tCount,
+  tried,
+} from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
 import { Folding } from "../values/index.ts";
 import { FilesTable } from "./filesTable.svelte.ts";
 import { Importing } from "./importing.svelte.ts";
 import { Moving } from "./moving.svelte.ts";
 import { Questions } from "./questions.svelte.ts";
-import { fileOf, sizeOf, sizeText } from "./table.ts";
+import { fileOf, sizeOf } from "./table.ts";
 import { onceEach } from "./uses.ts";
 
 const messages = part("imports");

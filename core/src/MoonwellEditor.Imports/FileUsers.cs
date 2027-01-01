@@ -70,8 +70,8 @@ internal sealed partial class FileUsers(OpenMap map)
         return known.Uses;
     }
 
-    // A path without an extension can stand for a model or for a picture.
-    private static IEnumerable<string> KeysOf(string path) => Path.HasExtension(path)
+    /// <summary>The keys of a path that some data have. One without an extension can stand for a model or for a picture.</summary>
+    internal static IEnumerable<string> KeysOf(string path) => Path.HasExtension(path)
         ? [FilePaths.Key(path, null)]
         : [FilePaths.Key(path, null), FilePaths.Key(path, AssetKind.Model), FilePaths.Key(path, AssetKind.Texture)];
 

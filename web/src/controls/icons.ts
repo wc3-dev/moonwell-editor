@@ -93,6 +93,7 @@ import plateau from "./icons/plateau.svg?raw";
 import play from "./icons/play.svg?raw";
 import plus from "./icons/plus.svg?raw";
 import pointer from "./icons/pointer.svg?raw";
+import puzzle from "./icons/puzzle.svg?raw";
 import raise from "./icons/raise.svg?raw";
 import ramp from "./icons/ramp.svg?raw";
 import replace from "./icons/replace.svg?raw";
@@ -213,6 +214,7 @@ export const icons = {
   player: drawn(player),
   plus: drawn(plus),
   pointer: drawn(pointer),
+  puzzle: drawn(puzzle),
   raise: drawn(raise),
   ramp: drawn(ramp),
   replace: drawn(replace),

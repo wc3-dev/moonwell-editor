@@ -38,11 +38,11 @@ export class ModelPictures {
   readonly #canvas = document.createElement("canvas");
   readonly #gl: GlHost;
   readonly #read: ReadFile;
-  readonly #files: () => number;
+  readonly #files: () => unknown;
   #drawing: ModelDrawing | null = null;
   #mode: GraphicsMode = "sd";
   /** The files that it has loaded models and textures of. */
-  #loadedOf = 0;
+  #loadedOf: unknown = null;
   #drawn = 0;
   #now: Now | null = null;
   /** The one before, as the canvas draws one at a time. */
@@ -50,9 +50,9 @@ export class ModelPictures {
 
   /**
    * @param read Reads a file of the map or the game.
-   * @param files Gives another number once there may be other files at the same paths.
+   * @param files Gives another value once there may be other files at the same paths.
    */
-  constructor(read: ReadFile, files: () => number) {
+  constructor(read: ReadFile, files: () => unknown) {
     this.#read = read;
     this.#files = files;
     this.#gl = new GlHost(this.#canvas, this.#build);

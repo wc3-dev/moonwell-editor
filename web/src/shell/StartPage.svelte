@@ -3,7 +3,7 @@
  * What shows while no map is open: the well in its own night, whatever the theme, and what to open beside it (mdlsvensson,
  * 2026-12-27). When the game is not found, or did not load, it asks for its folder, and the maps wait for it.
  */
-import { type Icon, icons, t } from "../controls/index.ts";
+import { editorIcons, type Icon, icons, t } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
 import RecentMaps from "./RecentMaps.svelte";
 import type { EditorShell } from "./shell.svelte.ts";
@@ -105,6 +105,7 @@ const pixel = $derived.by(() => {
 
       <div class="clear" role="group" aria-label={t("start.open")}>
         {@render action("newMap", icons.filePlus)}
+        {@render action("newCampaign", editorIcons.campaign)}
         {@render action("openArchive", icons.mapFile)}
         {@render action("openFolder", icons.folderOpen)}
       </div>

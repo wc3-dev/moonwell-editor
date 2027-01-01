@@ -142,7 +142,10 @@ export class TerrainEditor implements Kit {
     });
     // A map most often opens as the program starts, and the core has yet to read it.
     this.view.prepare(settings.graphicsMode);
-    this.drawn = new DrawnMap(this.view);
+    this.drawn = new DrawnMap(
+      this.view,
+      (map) => this.#shell.map?.info === map && !this.#shell.opening,
+    );
     this.tools = new Tools(() => this.offers.palette);
     this.offers = new Offers(shell, this.drawn, () => this.tools);
     this.chosen = new Chosen(this.drawn, this.shows, (kind) => this.layers[layerOf[kind]]);

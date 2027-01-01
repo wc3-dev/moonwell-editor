@@ -1,5 +1,5 @@
-import { beforeEach, expect, it, vi } from "vitest";
-import type { PageSubject, Place } from "../controls/index.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Opened, PageSubject, Place } from "../controls/index.ts";
 import { History, type Step } from "./history.svelte.ts";
 
 let history: History;
@@ -144,9 +144,46 @@ it("leaves out what the user only came through", () => {
   expect(shown(history.behind).map(([key]) => key)).toEqual(["d", "c", "a"]);
 });
 
-it("is empty after a clear", () => {
-  visit("a", "b");
-  history.clear();
-  expect(history.move(-1)).toBeUndefined();
-  expect(history.behind).toEqual([]);
+describe("of a map and a campaign", () => {
+  let at: Opened = "map";
+  /** Goes from the one to the other, as the shell does: what the user leaves is told before. */
+  const turn = (to: Opened) => {
+    history.leave();
+    at = to;
+  };
+
+  beforeEach(() => {
+    at = "map";
+    history = new History(() => at);
+  });
+
+  it("knows the places of the other one by what they were called", () => {
+    const a = place("a");
+    a.name = () => (at === "map" ? "Footman" : "none");
+    a.there = () => at === "map";
+    history.visit({ place: a, subject: undefined });
+    turn("campaign");
+    visit("a");
+    expect(left).toEqual(["a"]);
+    const [back] = history.behind;
+    expect(back && history.nameOf(back.visit)).toBe("Footman");
+    turn("map");
+    if (back) history.goTo(back.visit);
+    expect(shown(history.ahead)).toEqual([["a", 1]]);
+  });
+
+  it("forgets those of one alone, once another is open in its place", () => {
+    visit("a", "b");
+    turn("campaign");
+    visit("c");
+    turn("map");
+    visit("d");
+    history.forget("map");
+    expect(shown(history.behind)).toEqual([]);
+    visit("e");
+    expect(shown(history.behind)).toEqual([["c", -1]]);
+    history.forget("campaign");
+    history.forget("map");
+    expect(history.move(-1)).toBeUndefined();
+  });
 });

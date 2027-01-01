@@ -16,6 +16,7 @@ import { currentCodeTheme, currentTheme, putOnCode, settings } from "../settings
 import About from "./About.svelte";
 import AlphaNotice from "./AlphaNotice.svelte";
 import { wear } from "./appearance.ts";
+import CompositeMap from "./compositeMap/CompositeMap.svelte";
 import { hasTextToCopy, inPopup, isOwn, keysOfPress, leftKeys, typingIn } from "./keys.ts";
 import { LastTyped } from "./lastTyped.ts";
 import NewMap from "./NewMap.svelte";
@@ -76,7 +77,8 @@ function run(event: KeyboardEvent, command: Command): void {
 
 /** Whether a command is among those named by what leaves their keys to the window. */
 const isLeft = ({ id }: Command, left: string[]): boolean =>
-  left.includes(id) || (left.includes("pages") && shell.pages.some(({ page }) => page.id === id));
+  left.includes(id) ||
+  (left.includes("pages") && shell.switched.some(({ page }) => page.id === id));
 
 /** What takes every key, such as a terminal, sees only those that are not the window's. */
 function onkeydowncapture(event: KeyboardEvent): void {
@@ -164,5 +166,9 @@ function onmouseup(event: MouseEvent): void {
   <Palette {shell} />
 {:else if shell.dialog === "newMap"}
   <NewMap {shell} />
+{:else if shell.dialog === "compositeMap"}
+  <CompositeMap {shell} />
+{:else if shell.dialog === "compositeOpenMap"}
+  <CompositeMap {shell} toOpen />
 {/if}
 <Questions session={shell.session} />

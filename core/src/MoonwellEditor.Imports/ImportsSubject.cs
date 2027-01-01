@@ -59,10 +59,12 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
         return new ImportsView(
             [
                 .. part.Files.Values
+                    .Where(file => !map.Need().Store.IsMap(file.Path))
                     .OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
                     .Select(file => ImportedFile.Of(file, file.Content.SizeIn(sizes))),
             ],
-            part.Problem);
+            part.Problem,
+            map.Need().Store.ImportFolder);
     }
 
     // Null when the user chose none.
@@ -246,15 +248,12 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
 /// <summary>What the page needs to know of imported files.</summary>
 public static class ImportRules
 {
-    /// <summary>The folder World Editor puts an imported file in, unless the user says otherwise.</summary>
-    public static string Folder => ImportList.Folder;
-
     /// <summary>
     /// The folders that have a place of their own in a map. One that is imported goes there and not into another folder: its files
     /// come from a map, or are laid out for one.
     /// </summary>
     public static IReadOnlyList<string> Roots { get; } =
-        [ImportList.Folder.TrimEnd('\\'), "_HD.w3mod", "_DE.w3mod", "_Teen.w3mod", "_Locales"];
+        [ImportList.Folder.TrimEnd('\\'), "war3campImported", "_HD.w3mod", "_DE.w3mod", "_Teen.w3mod", "_Locales"];
 
     /// <summary>The languages that a file can be for.</summary>
     public static IReadOnlyList<string> Locales { get; } =
@@ -350,7 +349,8 @@ public sealed record ExportedImports(string Path, IReadOnlyList<LeftImport> Left
 /// <summary>The files the map has besides its own.</summary>
 /// <param name="Files">The files, sorted by their paths.</param>
 /// <param name="Problem">Why they cannot be edited, for the user; null when they can.</param>
-public sealed record ImportsView(IReadOnlyList<ImportedFile> Files, string? Problem);
+/// <param name="Folder">The folder World Editor puts an imported file in, unless the user says otherwise.</param>
+public sealed record ImportsView(IReadOnlyList<ImportedFile> Files, string? Problem, string Folder);
 
 /// <summary>What an imported file is, by its extension.</summary>
 public enum ImportKind

@@ -129,7 +129,7 @@ internal sealed class KindFiles(ObjectKind kind, ObjectFile? main, ObjectFile? s
 internal sealed record MapObject(string Id, string BaseId, bool Custom, ObjectEntry? Main, ObjectEntry? Skin)
 {
     /// <summary>True when either entry has a modification.</summary>
-    public bool HasMods => (Main?.Mods.Count ?? 0) + (Skin?.Mods.Count ?? 0) > 0;
+    public bool HasMods => Main?.Mods.Count > 0 || Skin?.Mods.Count > 0;
 
     private Dictionary<(bool OfSkin, string Field, int Level), FieldMod>? Mods { get; init; }
 

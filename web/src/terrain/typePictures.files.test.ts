@@ -29,7 +29,8 @@ const calls: Record<string, unknown> = {
   isContextLost: () => false,
   getExtension: () => null,
   getProgramParameter: () => true,
-  bufferData: (_: number, data: unknown) => data instanceof Float32Array && sent.push(...data),
+  bufferSubData: (_: number, _at: number, bytes: Uint8Array) =>
+    sent.push(...new Float32Array(bytes.buffer)),
   readPixels: (...given: unknown[]) => (given.at(-1) as Uint8Array).set([255]),
 };
 const gl = new Proxy(
@@ -41,7 +42,7 @@ HTMLCanvasElement.prototype.toDataURL = () => "data:picture";
 
 it.each([
   ["an import", () => filesChanged(["Sign.mdl", "Skin.dds"])],
-  ["another map was opened", mapRead],
+  ["another map was opened", () => mapRead(1)],
 ])("a picture is of the files as they are after %s", async (_, change) => {
   sent.length = 0;
   const files = new Map([["Sign.mdl", model(100)]]);

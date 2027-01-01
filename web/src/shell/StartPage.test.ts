@@ -32,7 +32,7 @@ describe("the start page", () => {
     await fireEvent.click(button("Open Folder…"));
     await waitFor(() => expect(button("Open Map…").disabled).toBe(false));
     await fireEvent.click(button("Open Map…"));
-    expect(asked("map.ask")).toEqual([{ archive: false }, { archive: true }]);
+    expect(asked("map.ask")).toEqual([{ kind: "folder" }, { kind: "archive" }]);
   });
 
   it("asks for a map once, however often the button is clicked before the dialog shows", async () => {
@@ -51,6 +51,7 @@ describe("the start page", () => {
         .map((action) => [action.ariaLabel, action.querySelector("kbd")?.textContent]),
     ).toEqual([
       ["New Map…", "F9"],
+      ["New Campaign…", undefined],
       ["Open Map…", "Ctrl O"],
       ["Open Folder…", "Ctrl Shift O"],
     ]);

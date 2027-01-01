@@ -6,6 +6,10 @@ namespace MoonwellEditor.Session;
 
 /// <summary>
 /// The open map itself: opening, saving, undo and redo. What is in the map belongs to the other subjects.
+/// <para>
+/// A campaign can be open beside a map, each with its own edits and undo history. One of the two is in front: that is the open map
+/// (<see cref="Current"/>) to every other subject, and the other one waits as it is until it comes to the front (<see cref="Show"/>).
+/// </para>
 /// </summary>
 /// <param name="parts">Makes a map's parts, in the order a save writes them (see <see cref="OpenMap(IMapStore, Func{OpenMap, IReadOnlyList{IMapPart}}, Func{int}?)"/>).</param>
 /// <param name="dialogs">Asks the user for a map; null where there is no window.</param>
@@ -13,9 +17,20 @@ namespace MoonwellEditor.Session;
 public sealed class MapSubject(
     Func<OpenMap, IReadOnlyList<IMapPart>> parts, IDialogs? dialogs = null, Func<string?>? startup = null) : Subject("map")
 {
+    private static string OlderCampaign => Texts.Get("map.olderCampaign");
+    private static string OlderGame => Texts.Get("map.olderGame");
+
     private readonly Event<MapState> _changed = new("changed");
     private readonly Event<OtherGame> _otherGame = new("otherGame");
+
+    // The one in front, which is one of the two below; null for none.
+    private OpenMap? _front;
     private OpenMap? _map;
+    private OpenMap? _campaign;
+
+    // Those of the two that have data of before, another game's or the campaign's from before it was saved, with the text that says so.
+    private readonly Dictionary<OpenMap, string> _behind = [];
+    private volatile bool _dirty;
 
     private Func<string?>? _startup = startup;
 
@@ -26,11 +41,20 @@ public sealed class MapSubject(
     /// <summary>Raised after another map was opened, or the open one was read again, on the thread it ran on.</summary>
     public event Action? Opened;
 
-    /// <summary>Raised with where the map stands whenever the page is told, on the thread it ran on.</summary>
+    /// <summary>Raised after another of the two that are open came to the front, or the one there was closed, on the thread it ran on.</summary>
+    public event Action? Turned;
+
+    /// <summary>Raised whenever the page is told where the map stands, on the thread it ran on.</summary>
     public event Action<MapState>? Changed;
 
-    /// <summary>The open map; null until one is opened. It may be asked for on any thread.</summary>
-    public OpenMap? Current => Volatile.Read(ref _map);
+    /// <summary>The open map: the one in front; null until one is opened. It may be asked for on any thread.</summary>
+    public OpenMap? Current => Volatile.Read(ref _front);
+
+    /// <summary>What is open beside it: the campaign behind a map, or the map behind a campaign; null for none.</summary>
+    public OpenMap? Beside => Current == _campaign ? _map : _campaign;
+
+    /// <summary>Whether one of the two has edits that are not saved. It may be asked for on any thread.</summary>
+    public bool Dirty => _dirty;
 
     /// <summary>
     /// The map whose files count: the open one, and until there is one that which <see cref="ReadAhead"/> read. It may be asked for
@@ -42,12 +66,14 @@ public sealed class MapSubject(
     public override IReadOnlyList<Command> Commands =>
     [
         Command.Of<OpenArgs, MapInfo>("open", args => Open(args.Path, args.Discard)),
-        Command.OfNullable<AskArgs, string>("ask", args => Ask(args.Archive)),
+        Command.OfNullable<AskArgs, string>("ask", args => Ask(args.Kind)),
         Command.OfNullable("startup", TakeStartup),
-        Command.OfNullable("current", () => Current is { } map ? new CurrentMap(InfoOf(map), map.State()) : null),
+        Command.OfNullable("current", () => Current is { } map ? NowOf(map) with { Beside = Beside is { } beside ? NowOf(beside) : null } : null),
+        Command.Of<ShowMapArgs, ShownMap>("show", args => Show(args.Campaign)),
+        Command.Do<CloseArgs>("close", args => Close(args.Discard)),
         Command.Of("undo", () => Need().Undo()),
         Command.Of("redo", () => Need().Redo()),
-        Command.Of("save", () => Need().Save()),
+        Command.Of("save", () => Save(Need())),
         Command.OfNullable<SaveAsArgs, SavedAs>("saveAs", args => SaveAs(args.Path)),
         Command.Of<ReloadArgs, MapInfo>("reload", args => Reload(args.Discard)),
     ];
@@ -63,16 +89,16 @@ public sealed class MapSubject(
     public OpenMap Need() => Current ?? throw new RefusedException(MapError.NoMap, Texts.Get("error.noMap"));
 
     /// <summary>
-    /// Opens the map at a path (see <see cref="MapStore.Open"/>) in place of the open one. Unsaved edits are dropped only
-    /// when the page says so, as its dialog asked the user: a page that was loaded again, and so does not know about them,
-    /// cannot drop them by mistake.
+    /// Opens the map at a path (see <see cref="MapStore.Open"/>) in place of the open one, or the campaign there in place of the open
+    /// campaign, and brings it to the front. Unsaved edits are dropped only when the page says so, as its dialog asked the user: a page
+    /// that was loaded again, and so does not know about them, cannot drop them by mistake.
     /// </summary>
     /// <exception cref="RefusedException">
     /// <see cref="MapError.Unsaved"/>, or <see cref="MapError.MapFile"/> when it cannot be opened; the map open before stays.
     /// </exception>
     public MapInfo Open(string path, bool discard)
     {
-        RefuseUnsaved(discard, () => Texts.Get("error.unsavedOpen"));
+        RefuseUnsaved(CampaignStore.IsAt(path) ? _campaign : _map, discard, () => Texts.Get("error.unsavedOpen"));
         _ahead?.Done.Wait();
         return Use(_ahead is { Map: { } map } ahead && ahead.Path == path && IsAsRead(ahead, map) ? map : Read(StoreAt(path)));
     }
@@ -107,6 +133,90 @@ public sealed class MapSubject(
         });
     }
 
+    /// <summary>
+    /// Brings the open map or the open campaign to the front. When it has data of before, it is read again: the undo history ends here
+    /// then. One with unsaved edits stays as it is, and the page is told why.
+    /// </summary>
+    /// <param name="campaign">Whether it is the campaign.</param>
+    /// <exception cref="RefusedException"><see cref="MapError.NoMap"/>: there is none.</exception>
+    public ShownMap Show(bool campaign)
+    {
+        var map = (campaign ? _campaign : _map) ?? throw new RefusedException(MapError.NoMap, Texts.Get("error.noMap"));
+        var behind = _behind.GetValueOrDefault(map) ?? (map.Store.HasOlderObjects ? OlderCampaign : null);
+        if (behind != null && !map.State().Dirty)
+        {
+            try
+            {
+                CurrentMap? read = null;
+                Use(ReadAnew(map), now => read = now);
+                return new ShownMap(read, "");
+            }
+            catch (RefusedException)
+            {
+                // It stays as it is, and a save says why.
+            }
+        }
+
+        Volatile.Write(ref _front, map);
+        Turned?.Invoke();
+        Tell(map);
+        return new ShownMap(null, behind ?? "");
+    }
+
+    /// <summary>Closes the one in front. The other one stays open, and comes to the front once it is asked for (<see cref="Show"/>).</summary>
+    /// <exception cref="RefusedException"><see cref="MapError.NoMap"/> or <see cref="MapError.Unsaved"/>.</exception>
+    public void Close(bool discard)
+    {
+        var map = Need();
+        RefuseUnsaved(map, discard, () => Texts.Get("error.unsavedClose"));
+        if (map == _campaign)
+        {
+            _campaign = null;
+        }
+        else
+        {
+            _map = null;
+        }
+
+        _behind.Remove(map);
+        Volatile.Write(ref _front, null);
+        _dirty = Beside?.State().Dirty == true;
+        Turned?.Invoke();
+    }
+
+    /// <summary>Whether what is at a path is open, in front or beside that.</summary>
+    public bool IsOpen(string path) => new[] { _map, _campaign }.Any(map => map != null && IsSame(map.Store.Path, path));
+
+    /// <summary>
+    /// Saves a map or a campaign that is open. The other one follows: a campaign's map lies in its archive, and has its objects and files.
+    /// </summary>
+    /// <exception cref="RefusedException">
+    /// <see cref="MapError.OpenBeside"/>: an undo or a redo has left the campaign without the map that is open, or with another one in its
+    /// place. Else as in <see cref="OpenMap.Save"/>.
+    /// </exception>
+    public SaveReport Save(OpenMap map)
+    {
+        if (map == _campaign && _map is { } inside && IsIn(inside, map))
+        {
+            RefuseToLose(inside, map);
+            var report = map.Save();
+            if (report.Written.Concat(report.Removed).Any(name => IsForMaps(map.Store, name)))
+            {
+                _behind.TryAdd(inside, OlderCampaign);
+            }
+
+            return report;
+        }
+
+        var saved = map.Save();
+        if (map == _map && _campaign is { } campaign && IsIn(map, campaign))
+        {
+            campaign.WroteBeside(Path.GetFileName(map.Store.Path));
+        }
+
+        return saved;
+    }
+
     /// <summary>Reads the open map again: the edits that were not saved are dropped, and so is the undo history.</summary>
     /// <exception cref="RefusedException">
     /// <see cref="MapError.Unsaved"/>, or <see cref="MapError.MapFile"/> when it cannot be read; it is then as it was.
@@ -114,18 +224,24 @@ public sealed class MapSubject(
     public MapInfo Reload(bool discard)
     {
         var map = Need();
-        RefuseUnsaved(discard, () => Texts.Get("error.unsavedReload"));
+        RefuseUnsaved(map, discard, () => Texts.Get("error.unsavedReload"));
         return Use(ReadAnew(map));
     }
 
     /// <summary>
     /// Reads the open map again for the data of another game, as it goes on with the data it was read with. One that has unsaved edits,
-    /// or that cannot be read, stays as it is until the page has it read again. The page is told which it is.
+    /// or that cannot be read, stays as it is until the page has it read again. The page is told which it is. What is open beside it is
+    /// read again once it comes to the front.
     /// </summary>
     public void ReadForGame()
     {
         // One that was read ahead has the data of the game before.
         Volatile.Write(ref _ahead, null);
+        foreach (var open in new[] { _map, _campaign }.OfType<OpenMap>())
+        {
+            _behind[open] = OlderGame;
+        }
+
         if (Current is not { } map)
         {
             return;
@@ -158,7 +274,7 @@ public sealed class MapSubject(
 
         if (IsAt(map.Store, place))
         {
-            var done = map.Save().Note;
+            var done = Save(map).Note;
             return new SavedAs(InfoOf(map), done);
         }
 
@@ -171,6 +287,11 @@ public sealed class MapSubject(
             note = $"{note}\n{Texts.Get("map.otherVersion", ("version", version))}".TrimStart();
         }
 
+        if (map.Store.Campaign != null)
+        {
+            note = $"{note}\n{Texts.Get("campaign.savedAlone")}".TrimStart();
+        }
+
         return new SavedAs(Use(saved), note);
     }
 
@@ -181,7 +302,11 @@ public sealed class MapSubject(
         MapPlace place;
         if (typed == null)
         {
-            asked = Window.AskNewMap(Texts.Get("choose.saveAs"), new MapPlace(store.Path, !store.IsArchive), extension);
+            // A map in a campaign goes beside that, as nothing but the campaign's own page puts one into it.
+            var like = store.Campaign is { } campaign
+                ? Path.Combine(Path.GetDirectoryName(campaign.Path)!, Path.GetFileName(store.Path))
+                : store.Path;
+            asked = Window.AskNewMap(store.IsCampaign ? Texts.Get("choose.saveCampaignAs") : Texts.Get("choose.saveAs"), new MapPlace(like, !store.IsArchive), extension);
             if (asked == null)
             {
                 return null;
@@ -211,12 +336,15 @@ public sealed class MapSubject(
         }
     }
 
-    private static bool IsAt(IMapStore store, MapPlace place) =>
-        place.Folder != store.IsArchive && PlainPath(place.Path).Equals(PlainPath(store.Path), StringComparison.OrdinalIgnoreCase);
+    private static bool IsAt(IMapStore store, MapPlace place) => place.Folder != store.IsArchive && IsSame(place.Path, store.Path);
+
+    private static bool IsSame(string path, string other) => PlainPath(path).Equals(PlainPath(other), StringComparison.OrdinalIgnoreCase);
 
     private static string PlainPath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
-    private static IMapStore StoreAt(string path)
+    /// <summary>The files of the map at a path (see <see cref="MapStore.Open"/>).</summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be opened.</exception>
+    public static IMapStore StoreAt(string path)
     {
         try
         {
@@ -245,18 +373,36 @@ public sealed class MapSubject(
         }
     }
 
+    private static bool IsIn(OpenMap map, OpenMap campaign) => map.Store.Campaign is { } own && IsSame(own.Path, campaign.Store.Path);
+
+    // Its maps have all but its own file, its texts, which its objects have in them, and the other maps.
+    private static bool IsForMaps(IMapStore campaign, string name) =>
+        !campaign.IsMap(name) && (!ImportPath.IsOwn(name) || CampaignStore.IsSetting(name));
+
+    // Its edits leave a map that is open alone, but undo and redo go back to what was before that was opened.
+    private static void RefuseToLose(OpenMap inside, OpenMap campaign)
+    {
+        var name = Path.GetFileName(inside.Store.Path);
+        if (campaign.ImportsChanges > 0
+            && !FileBytes.Same(campaign.ReadImport(name), MapFiles.OnDisk(() => campaign.Store.ReadImport(name))))
+        {
+            throw new RefusedException(MapError.OpenBeside, Texts.Get("campaign.mapIsOpen", ("map", name)));
+        }
+    }
+
     // The new map is made before the old one is dropped, so one that cannot be read leaves the old one open.
     private OpenMap Read(IMapStore store) => new(store, parts, () => ++_version);
 
     private OpenMap ReadAnew(OpenMap map)
     {
         // A map can lack any file, so a folder that is gone would be read as a map with nothing in it.
-        if (!IsThere(map.Store))
+        if (!map.Store.IsThere)
         {
             throw new RefusedException(MapError.MapFile, CutOffSave.NothingAt(map.Store.Path));
         }
 
-        var read = Read(map.Store);
+        // One in a campaign keeps the objects of that one which it was opened with.
+        var read = Read(map.Store.Campaign == null ? map.Store : StoreAt(map.Store.Path));
         read.KeepOpen(map);
         return read;
     }
@@ -264,26 +410,46 @@ public sealed class MapSubject(
     // What is to be told of it goes before where it stands: a page takes both at once.
     private MapInfo Use(OpenMap map, Action<CurrentMap>? tell = null)
     {
-        var info = InfoOf(map);
         map.Changed += () => Tell(map);
-        Volatile.Write(ref _map, map);
+        if (map.Store.IsCampaign)
+        {
+            _campaign = map;
+        }
+        else
+        {
+            _map = map;
+        }
+
+        foreach (var gone in _behind.Keys.Where(each => each != _map && each != _campaign).ToList())
+        {
+            _behind.Remove(gone);
+        }
+
+        Volatile.Write(ref _front, map);
         Volatile.Write(ref _ahead, null);
         Opened?.Invoke();
-        tell?.Invoke(new CurrentMap(info, map.State()));
+        var now = NowOf(map);
+        tell?.Invoke(now);
         Tell(map);
-        return info;
+        return now.Map;
     }
 
+    // The page shows the one in front alone, and is told of the other one once that comes there.
     private void Tell(OpenMap map)
     {
         var state = map.State();
-        Changed?.Invoke(state);
-        _changed.Send(state);
+        var front = map == Current;
+        _dirty = state.Dirty || (front ? Beside : Current)?.State().Dirty == true;
+        if (front)
+        {
+            Changed?.Invoke(state);
+            _changed.Send(state);
+        }
     }
 
-    private void RefuseUnsaved(bool discard, Func<string> text)
+    private static void RefuseUnsaved(OpenMap? map, bool discard, Func<string> text)
     {
-        if (!discard && Current?.State().Dirty == true)
+        if (!discard && map?.State().Dirty == true)
         {
             throw new RefusedException(MapError.Unsaved, text());
         }
@@ -291,8 +457,12 @@ public sealed class MapSubject(
 
     private IDialogs Window => dialogs ?? throw new RefusedException(DialogError.NoDialogs, Texts.Get("choose.noDialogs"));
 
-    private string? Ask(bool archive) =>
-        archive ? Window.AskArchive(Texts.Get("choose.archive")) : Window.AskFolder(Texts.Get("choose.folder"));
+    private string? Ask(MapKind kind) => kind switch
+    {
+        MapKind.Archive => Window.AskArchive(Texts.Get("choose.archive")),
+        MapKind.Campaign => Window.AskFile(Texts.Get("choose.campaign"), [CampaignStore.Extension]),
+        _ => Window.AskFolder(Texts.Get("choose.folder")),
+    };
 
     // Given once, so a page that is loaded again does not open it again.
     private string? TakeStartup()
@@ -302,7 +472,7 @@ public sealed class MapSubject(
         return first?.Invoke();
     }
 
-    private static bool IsThere(IMapStore store) => store.IsArchive ? File.Exists(store.Path) : Directory.Exists(store.Path);
+    private static CurrentMap NowOf(OpenMap map) => new(InfoOf(map), map.State());
 
     // Nothing here is on the disk alone: the map stays open when its file is gone, and a page that is loaded again has to show it.
     private static MapInfo InfoOf(OpenMap map) => new(
@@ -310,7 +480,9 @@ public sealed class MapSubject(
         map.Store.Path,
         map.Store.IsArchive,
         map.Expansion,
-        map.Problems);
+        map.Problems,
+        map.Store.IsCampaign,
+        map.Store.Campaign?.Path);
 
     // A map that is read before it is asked for.
     private sealed class Ahead(string path)
@@ -335,13 +507,41 @@ public sealed class MapSubject(
 }
 
 /// <summary>What <c>map.open</c> takes.</summary>
-/// <param name="Path">The map: a folder, a Moonwell project's folder, or an archive file.</param>
-/// <param name="Discard">True to drop the open map's unsaved edits.</param>
+/// <param name="Path">The map: a folder, a Moonwell project's folder, or an archive file, which can be a campaign's.</param>
+/// <param name="Discard">True to drop the unsaved edits of the one it takes the place of: the open map, or for a campaign the open campaign.</param>
 public sealed record OpenArgs(string Path, bool Discard = false);
 
+/// <summary>What the user is asked for.</summary>
+public enum MapKind
+{
+    /// <summary>A folder with a map's files.</summary>
+    Folder,
+
+    /// <summary>An archive: a map or a campaign.</summary>
+    Archive,
+
+    /// <summary>A campaign.</summary>
+    Campaign,
+}
+
 /// <summary>What <c>map.ask</c> takes.</summary>
-/// <param name="Archive">True to ask for an archive, false for a folder.</param>
-public sealed record AskArgs(bool Archive);
+/// <param name="Kind">What to ask for.</param>
+public sealed record AskArgs(MapKind Kind);
+
+/// <summary>What <c>map.show</c> takes.</summary>
+/// <param name="Campaign">True for the open campaign, false for the open map.</param>
+public sealed record ShowMapArgs(bool Campaign);
+
+/// <summary>What of the two that are open came to the front. Where it stands is told with <c>map.changed</c> before this.</summary>
+/// <param name="ReadAgain">
+/// It, once it was read again, as it had data of before; null when it is as the page had it last.
+/// </param>
+/// <param name="Note">What the user should know, such as that it still has data of before; empty for nothing.</param>
+public sealed record ShownMap(CurrentMap? ReadAgain, string Note);
+
+/// <summary>What <c>map.close</c> takes.</summary>
+/// <param name="Discard">True to drop its unsaved edits.</param>
+public sealed record CloseArgs(bool Discard = false);
 
 /// <summary>What <c>map.saveAs</c> takes.</summary>
 /// <param name="Path">
@@ -364,7 +564,10 @@ public sealed record ReloadArgs(bool Discard = false);
 /// <param name="Archive">True for an archive (<c>.w3x</c>, <c>.w3m</c>), false for a folder.</param>
 /// <param name="Expansion">True for a Frozen Throne map, false for a Reign of Chaos one; null when its info file does not say.</param>
 /// <param name="Problems">What was wrong with its files.</param>
-public sealed record MapInfo(string Name, string Path, bool Archive, bool? Expansion, IReadOnlyList<string> Problems);
+/// <param name="IsCampaign">Whether it is a campaign (<c>.w3n</c>) and no map.</param>
+/// <param name="Campaign">The path of the campaign that the map is in; null for a map of its own.</param>
+public sealed record MapInfo(
+    string Name, string Path, bool Archive, bool? Expansion, IReadOnlyList<string> Problems, bool IsCampaign = false, string? Campaign = null);
 
 /// <summary>The data of another game is in use, which the open map is to be read again for.</summary>
 /// <param name="Map">
@@ -376,4 +579,5 @@ public sealed record OtherGame(CurrentMap? Map);
 /// <summary>The open map and where it stands, for a page that was loaded again.</summary>
 /// <param name="Map">The open map, as <c>map.open</c> gave it.</param>
 /// <param name="State">Where it stands.</param>
-public sealed record CurrentMap(MapInfo Map, MapState State);
+/// <param name="Beside">What is open beside it; null for nothing, and where only the one is asked for.</param>
+public sealed record CurrentMap(MapInfo Map, MapState State, CurrentMap? Beside = null);

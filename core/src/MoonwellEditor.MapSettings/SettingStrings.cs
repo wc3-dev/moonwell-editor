@@ -10,7 +10,7 @@ namespace MoonwellEditor.MapSettings;
 /// the setting. An entry stays the place of its text as long as nothing else has the same one; a text without an entry gets a new one,
 /// and none is no entry.
 /// </summary>
-internal static class SettingStrings
+public static class SettingStrings
 {
     /// <summary>Changes a text, and gives what the file with the setting is to have for it.</summary>
     /// <param name="map">The open map.</param>

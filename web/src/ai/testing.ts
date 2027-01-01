@@ -208,6 +208,7 @@ export class FakeAis {
       warnings: [],
       facts: [],
       beforeSave: async () => {},
+      openMap: async () => {},
       say: (text, { warn = false } = {}) => void this.said.push({ text, warn }),
       keyOf: () => "",
       hasKey: () => false,

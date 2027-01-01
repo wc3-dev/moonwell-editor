@@ -36,7 +36,8 @@ export function console(shell: Shell): Console {
         id: "play",
         name: t("command.play"),
         keys: ["F5"],
-        ready: () => shell.map !== null && !shell.opening && !play.starting,
+        ready: () =>
+          shell.map !== null && !shell.map.info.isCampaign && !shell.opening && !play.starting,
         run: play.start,
       },
       {

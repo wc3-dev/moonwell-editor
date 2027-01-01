@@ -1,7 +1,7 @@
 import { mat4 } from "gl-matrix";
 import { describe, expect, it } from "vitest";
 import { type Batch, instanceFloats } from "./batches.ts";
-import { radiiOf } from "./culling.ts";
+import { ballsOf, planesOf } from "./culling.ts";
 import { Sight } from "./sight.ts";
 import { type FakeTexture, fakeGl } from "./testing.ts";
 
@@ -12,16 +12,16 @@ function batchAt(...places: number[]) {
     instances.set(mat4.fromTranslation(mat4.create(), [x, 0, 0]), copy * instanceFloats);
   });
   const batch = { instances, count: places.length } as Batch;
-  return { batch, radii: radiiOf(instances, places.length, 1) };
+  return { batch, balls: ballsOf(instances, places.length, 1) };
 }
 
 /** What sees 10 either way of this place along x. */
 const around = (x: number): mat4 => mat4.ortho(mat4.create(), x - 10, x + 10, -10, 10, -10, 10);
 
 /** The copies a sight sees of a batch from there, and how often its page has been written since it was made. */
-function look(sight: Sight, { batch, radii }: ReturnType<typeof batchAt>, from: mat4) {
-  sight.turn(from);
-  const room = sight.see(batch, radii);
+function look(sight: Sight, { batch, balls }: ReturnType<typeof batchAt>, from: mat4) {
+  sight.turn(planesOf(from));
+  const room = sight.see(batch, balls);
   sight.send();
   const { writes = [] } = (room?.page.texture as unknown as FakeTexture | undefined) ?? {};
   return { copies: room && [...room.kept.subarray(0, room.count)], writes: writes.length };
@@ -44,7 +44,7 @@ describe("Sight", () => {
     look(sight, trees, around(0));
     const { view } = sight;
     // Were they looked through, they would be out of view.
-    trees.radii.fill(-100);
+    trees.balls.fill(-100);
     expect(look(sight, trees, around(0))).toEqual({ copies: [0, 1], writes: 1 });
     expect(sight.view).toBe(view);
   });
@@ -65,7 +65,8 @@ describe("Sight", () => {
     sight.give(trees.batch);
     sight.give(units.batch);
     expect(look(sight, trees, around(0)).copies).toEqual([0]);
-    trees.radii.fill(6);
+    trees.balls.set([6], 3);
+    trees.balls.set([6], 7);
     sight.again(trees.batch);
     expect(look(sight, trees, around(0)).copies).toEqual([0, 1]);
     sight.drop(trees.batch);

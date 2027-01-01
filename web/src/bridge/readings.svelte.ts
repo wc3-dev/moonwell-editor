@@ -1,34 +1,52 @@
-let count = $state(0);
-let changed = $state.raw<readonly string[]>([]);
-let maps = $state(0);
+/** What was read of a map: a number that no other reading has, and its files that have changed since. */
+type Reading = { number: number; changed: readonly string[] };
+
+// The one that shows, and those of the maps that are open, by their numbers (`OpenMap.id`).
+let now = $state.raw<Reading>({ number: 0, changed: [] });
+let shown = 0;
+let last = 0;
+const all = new Map<number, Reading>();
+
+function put(map: number, reading: Reading): void {
+  shown = map;
+  now = reading;
+  all.set(map, reading);
+}
 
 /**
- * How often a map was read from disk, or files of the open one were changed. They may be others after that at the same paths,
- * and a page keeps the picture it has of an address, so this is a part of a picture's.
+ * Another text for each map that is open, each time one is read from disk, and after its files were changed. They may be others then at
+ * the same paths, and a page keeps the picture it has of an address, so this is a part of a picture's.
  */
-export const readings = (): number => count;
+export const readings = (): string => `${now.number}.${now.changed.length}`;
 
 /** The same for one file, by the path that object data name it by: another text only when that file may be another. */
 export function readingsOf(path: string): string {
   const key = path.toLowerCase();
-  return `${maps}.${changed.filter((each) => each.toLowerCase() === key).length}`;
+  return `${now.number}.${now.changed.filter((each) => each.toLowerCase() === key).length}`;
 }
 
 /**
  * The files of the open map that have changed since it was read, by the paths that object data name them by, the last at the
  * end: for what keeps more than a picture of them.
  */
-export const changedFiles = (): readonly string[] => changed;
+export const changedFiles = (): readonly string[] => now.changed;
 
-/** A map was read from disk: another one, or the open one again. */
-export function mapRead(): void {
-  count++;
-  maps++;
-  changed = [];
+/** A map was read from disk, which shows now: another one, or the open one again. */
+export function mapRead(map: number): void {
+  put(map, { number: ++last, changed: [] });
 }
 
-/** Files of the open map came, went or have something else in them. */
+/** A map that was read before shows again. */
+export function mapShown(map: number): void {
+  put(map, all.get(map) ?? now);
+}
+
+/** A map is not open any more. */
+export function mapClosed(map: number): void {
+  all.delete(map);
+}
+
+/** Files of the map that shows came, went or have something else in them. */
 export function filesChanged(paths: readonly string[]): void {
-  count++;
-  changed = [...changed, ...paths];
+  put(shown, { ...now, changed: [...now.changed, ...paths] });
 }

@@ -14,6 +14,37 @@ public interface IMapStore : IMapImports
     /// <summary>True for an archive, false for a folder.</summary>
     bool IsArchive { get; }
 
+    /// <summary>Whether it is a campaign, which has some of a map's files, and maps of its own (<see cref="CampaignStore"/>).</summary>
+    bool IsCampaign => false;
+
+    /// <summary>The campaign that the map is in, whose data and files count for it too; null for a map of its own.</summary>
+    IMapStore? Campaign => null;
+
+    /// <summary>The objects of that campaign, which the map's object files are read with; null for a map of its own.</summary>
+    CampaignObjects? CampaignObjects => null;
+
+    /// <summary>Whether the campaign has other objects by now: a map keeps those that it was opened with, by which it is saved.</summary>
+    bool HasOlderObjects => false;
+
+    /// <summary>The folder or the archive that has the files on disk: for a map in a campaign a copy of it.</summary>
+    string OnDisk => Path;
+
+    /// <summary>Whether it is on disk still.</summary>
+    bool IsThere => IsArchive ? File.Exists(Path) : Directory.Exists(Path);
+
+    /// <summary>The folder World Editor puts an imported file in, unless the user says otherwise.</summary>
+    string ImportFolder => ImportList.Folder;
+
+    /// <summary>
+    /// The files of a copy that are other ones than on disk (<see cref="OnDisk"/>), by the names there: those that were changed, and what
+    /// the map has from elsewhere.
+    /// </summary>
+    /// <param name="changed">The files that were changed; those without bytes are not in the copy.</param>
+    IReadOnlyList<(string Name, byte[]? Bytes)> InCopy(IReadOnlyList<(string Name, byte[]? Bytes)> changed) => changed;
+
+    /// <summary>Whether a file is a map of a campaign's, which its files are not listed with.</summary>
+    bool IsMap(string name) => false;
+
     /// <summary>A file's bytes, or null when the map has no such file.</summary>
     byte[]? Read(string name);
 
@@ -109,7 +140,8 @@ public static class MapStore
     /// <summary>
     /// Opens the map at <paramref name="path"/>: a folder as a <see cref="MapFolder"/> (a Moonwell project's folder as
     /// the map in its <c>map.w3x/</c>, else its <c>map/</c>), a <c>.w3x</c> or <c>.w3m</c> file (letter case ignored)
-    /// as a <see cref="MapArchive"/>. Throws <see cref="FileNotFoundException"/> when there is neither a folder nor a file,
+    /// as a <see cref="MapArchive"/>, a <c>.w3n</c> as a <see cref="CampaignStore"/>, and a path that goes on from that of one as a map in
+    /// it (<see cref="MapInCampaign"/>). Throws <see cref="FileNotFoundException"/> when there is neither a folder nor a file,
     /// <see cref="InvalidDataException"/> ("Not a map: ...") for any other file, and <see cref="MapArchiveException"/>
     /// when the file is not an archive that can be read.
     /// </summary>
@@ -123,6 +155,11 @@ public static class MapStore
         var full = System.IO.Path.GetFullPath(path);
         if (File.Exists(full))
         {
+            if (CampaignStore.IsAt(full))
+            {
+                return new CampaignStore(MapArchive.Open(full));
+            }
+
             var extension = System.IO.Path.GetExtension(full);
             if (!extension.Equals(".w3x", StringComparison.OrdinalIgnoreCase)
                 && !extension.Equals(".w3m", StringComparison.OrdinalIgnoreCase))
@@ -131,6 +168,11 @@ public static class MapStore
             }
 
             return MapArchive.Open(full);
+        }
+
+        if (MapInCampaign.Parted(full) is var (campaign, map))
+        {
+            return MapInCampaign.Open(campaign, map);
         }
 
         throw new FileNotFoundException(CutOffSave.NothingAt(full), full);

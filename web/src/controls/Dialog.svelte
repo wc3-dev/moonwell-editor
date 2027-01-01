@@ -37,6 +37,8 @@ type Props = {
   note?: string;
   /** A large dialog (the tooltip editor). */
   large?: boolean;
+  /** One with a stage in it, which gets all the room that the window has (a composite map). What is in it is as tall as it is. */
+  stage?: boolean;
   /** An icon before the title (the alpha notice's warning). */
   icon?: Component<{ size?: number; class?: string }>;
   /** False when nothing in it takes the focus as it opens, only the dialog itself (the settings, mdlsvensson, 2026-10-29). */
@@ -62,6 +64,7 @@ let {
   wide = false,
   note,
   large = false,
+  stage = false,
   icon: Icon,
   focus = true,
   first,
@@ -78,6 +81,7 @@ const leaves = $derived(leave ?? (actions && t("dialog.cancel")));
 const bottom = $derived(leaves !== undefined || status !== undefined);
 const size = $derived.by(() => {
   if (sided) return "top-[60px] h-[min(760px,calc(100%-90px))] w-[960px]";
+  if (stage) return "top-[44px] h-[calc(100%-74px)] w-[1120px]";
   if (large) return "top-[60px] max-h-[calc(100%-90px)] w-[760px]";
   return wide
     ? "top-[60px] max-h-[calc(100%-90px)] w-[620px]"
@@ -156,7 +160,7 @@ function focusFirst(event: Event): void {
         tabindex="-1"
         class="min-h-0 text-soft outline-none {sided
           ? 'grid flex-1 grid-cols-[170px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]'
-          : `overflow-auto px-2.5 pt-2 ${bottom ? 'pb-1' : 'pb-2.5'}`}"
+          : `overflow-auto px-2.5 pt-2 ${bottom ? 'pb-1' : 'pb-2.5'} ${stage ? 'flex-1' : ''}`}"
       >
         {@render children()}
       </div>

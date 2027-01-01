@@ -40,6 +40,13 @@ public sealed class Ramps
                 || Climbs(column, row, 0, 1) || Climbs(column, top, 0, -1) || Climbs(right, row, 0, 1) || Climbs(right, top, 0, -1));
     }
 
+    /// <summary>Whether a ramp climbs along a corner, or has it in a bend: a ramp-flagged corner can also be one where no ramp is.</summary>
+    public bool Corner(int column, int row) =>
+        Ways.Any(way => Climbs(column, row, way.X, way.Y) || Climbs(column - way.X, row - way.Y, way.X, way.Y)
+            || Climbs(column + way.X, row + way.Y, way.X, way.Y))
+        || (Flagged(column, row) && Enumerable.Range(0, 4).Select(tile => (Column: column - (tile % 2), Row: row - (tile / 2)))
+            .Any(tile => Inside(tile.Column, tile.Row) && Inside(tile.Column + 1, tile.Row + 1) && Tile(tile.Column, tile.Row)));
+
     /// <summary>
     /// Whether the line of three corners along <paramref name="x"/>, <paramref name="y"/>, by its middle one, is a ramp's
     /// edge toward the line beside it at <paramref name="besideX"/>, <paramref name="besideY"/>: a ramp climbs along it

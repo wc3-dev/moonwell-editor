@@ -78,7 +78,12 @@ internal sealed class NewArchive(string path, ArchiveChanges changes)
         {
             // AddFile alone, with no RemoveFile first: the builder's remove list would filter out the new file too.
             var file = MpqFile.New(new MemoryStream(bytes), name);
-            if (original.FlagsOf(name) is { } flags)
+            if (CampaignStore.IsMapName(name))
+            {
+                // World Editor and the game open an archive inside another only as it is.
+                builder.AddFile(file, MpqFileFlags.Exists);
+            }
+            else if (original.FlagsOf(name) is { } flags)
             {
                 builder.AddFile(file, Packed(flags));
             }

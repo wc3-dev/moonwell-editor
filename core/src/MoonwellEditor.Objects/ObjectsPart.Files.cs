@@ -28,6 +28,30 @@ public sealed partial class ObjectsPart
              select (File: file, Field: field?.Label ?? text.Mod.FieldId())).Distinct()
         select new FileUse(FileUser.Object, use.File, name.Value, use.Field, kind, found.Id) { Follows = follows };
 
+    /// <summary>
+    /// The files that an object names, as it is on the map: those that it has from its standard one too, in every graphics mode. A model
+    /// or a picture can be named without its extension. None for one that the kind does not have.
+    /// </summary>
+    public IReadOnlyList<string> FilesOf(ObjectKind kind, string id)
+    {
+        if (Find(kind, id) is not { } view)
+        {
+            return [];
+        }
+
+        var data = _game.Kind(kind);
+        var variations = new Lazy<int>(() => ResolverOf(kind).Variations(data.Object(view.BaseId ?? id), _kinds[kind].Find(id)));
+        return
+        [
+            .. (from shown in view.Fields
+                let field = data.Field(shown.Id)
+                from value in shown.Changed || shown.Modes == null ? [shown.Value] : shown.Modes.Values.Select(mode => mode.Value).Prepend(shown.Value)
+                from file in FilesIn(kind, field, value, variations)
+                where file.Length > 0 && CanName(field, file)
+                select file).Distinct(StringComparer.OrdinalIgnoreCase),
+        ];
+    }
+
     /// <inheritdoc/>
     public void FollowFiles(Edit edit, FileChanges files)
     {

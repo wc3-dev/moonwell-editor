@@ -25,6 +25,7 @@ public sealed class DialogsTests
     [InlineData(false, null, ".w3m", "New.w3m")]
     [InlineData(false, null, ".w3x", "New.w3x")]
     [InlineData(false, true, ".w3m", "New.w3x")]
+    [InlineData(false, null, ".w3n", "New.w3n")]
     public async Task A_new_map_without_an_extension_gets_that_of_the_one_it_is_like(bool isFolder, bool? toFolder, string extension, string name)
     {
         var folder = Directory.CreateTempSubdirectory("MoonwellEditor.Tests");

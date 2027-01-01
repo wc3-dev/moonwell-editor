@@ -56,6 +56,8 @@ export function aCore(own: Answers = {}): { core: FakeCore; answers: Answers } {
     "map.current": () => answered(null),
     "map.startup": () => answered(null),
     "map.open": ({ path }: { path: string }) => answered(mapAt(path), changed(stateOf(++version))),
+    "map.show": () => answered({ readAgain: null, note: "" }, changed(stateOf(++version))),
+    "map.close": () => answered(),
     ...own,
   };
   const core = new FakeCore(({ command, args }) => answers[command]?.(args as never));

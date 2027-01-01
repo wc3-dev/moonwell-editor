@@ -1,3 +1,4 @@
+import { part } from "../bridge/index.ts";
 import {
   editorIcons,
   type Fact,
@@ -31,6 +32,7 @@ export function terrain(shell: Shell, lists: ObjectLists): PageSubject & { groun
   const editor = new TerrainEditor(shell);
   const edits = new GroundEdits();
   return {
+    of: "map",
     page: {
       id: pageId,
       keys: ["Ctrl+1"],
@@ -57,6 +59,14 @@ export function terrain(shell: Shell, lists: ObjectLists): PageSubject & { groun
     beforeSave: editor.gameMinimap.freshen,
     facts: () => factsOf(editor),
     mapBeside: (beside) => view(MapBeside, { editor, beside }),
+    compositeMaker: {
+      look: () => part("terrain").piece(),
+      make: async (args) => {
+        const notes = await part("terrain").composite(args);
+        shell.show(pageId);
+        return notes;
+      },
+    },
     ground: {
       size: view(SizeSection, { edits, editor }),
       tileset: view(TilesetSection, { edits, editor }),

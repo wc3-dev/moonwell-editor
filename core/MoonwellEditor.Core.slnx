@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/MoonwellEditor.Ai/MoonwellEditor.Ai.csproj" />
     <Project Path="src/MoonwellEditor.Bridge/MoonwellEditor.Bridge.csproj" />
+    <Project Path="src/MoonwellEditor.Campaigns/MoonwellEditor.Campaigns.csproj" />
     <Project Path="src/MoonwellEditor.Core/MoonwellEditor.Core.csproj" />
     <Project Path="src/MoonwellEditor.Files/MoonwellEditor.Files.csproj" />
     <Project Path="src/MoonwellEditor.Imports/MoonwellEditor.Imports.csproj" />

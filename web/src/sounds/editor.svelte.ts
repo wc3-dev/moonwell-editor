@@ -12,6 +12,7 @@ import {
   clicked,
   type Held,
   isTyping,
+  PerMap,
   type Place,
   type Shell,
   sayWhy,
@@ -45,13 +46,11 @@ export class SoundEditor {
   readonly #uses: FromMap<{ names: string[] }, TriggerUses>;
 
   readonly #map = $derived.by(() => this.#shell.map?.id);
+  readonly #here = new PerMap(() => new Here());
   readonly #info = $derived.by(() => this.#shell.map?.info);
 
   /** What the user has chosen and typed here. Another map starts anew. */
-  readonly here: Here = $derived.by(() => {
-    void this.#map;
-    return new Here();
-  });
+  readonly here: Here = $derived.by(() => this.#here.of(this.#map));
 
   readonly #view = $derived.by(() => this.#list.get({}));
 

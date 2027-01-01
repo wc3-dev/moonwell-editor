@@ -6,6 +6,7 @@ using War3Net.Build.Info;
 using War3Net.Common.Extensions;
 using static MoonwellEditor.MapSettings.SettingValues;
 using MapInfo = War3Net.Build.Info.MapInfo;
+using MapSetting = MoonwellEditor.MapSettings.InfoSetting<War3Net.Build.Info.MapInfo, War3Net.Build.Info.MapInfoFormatVersion>;
 
 namespace MoonwellEditor.MapSettings;
 
@@ -42,7 +43,7 @@ internal static class InfoSettings
     private const MapInfoFormatVersion WithLeastZoom = MapInfoFormatVersion.v33;
 
     /// <summary>The description that the players see before the game.</summary>
-    public static IReadOnlyList<InfoSetting> Description { get; } = In(
+    public static IReadOnlyList<MapSetting> Description { get; } = In(
         Texts.Get("mapSettings.description"),
         Text("name", Texts.Get("mapSettings.name"), 36, info => info.MapName, (info, text) => info.MapName = text) with
         {
@@ -62,17 +63,17 @@ internal static class InfoSettings
         });
 
     /// <summary>The options.</summary>
-    public static IReadOnlyList<InfoSetting> Options { get; } =
+    public static IReadOnlyList<MapSetting> Options { get; } =
     [
         .. In(
             Texts.Get("mapSettings.gameData"),
-            new InfoSetting(
+            new MapSetting(
                 "dataSet",
                 Texts.Get("mapSettings.dataSet"),
                 FieldType.Choice,
                 info => Shown((int)(info.GameDataSet == GameDataSet.Unset ? GameDataSet.Default : info.GameDataSet)),
                 (info, value) => info.GameDataSet = (GameDataSet)IntOf(value)) { Choice = SettingChoices.DataSet, From = WithEnvironment },
-            new InfoSetting(
+            new MapSetting(
                 "dataVersion",
                 Texts.Get("mapSettings.dataVersion"),
                 FieldType.Choice,
@@ -81,13 +82,13 @@ internal static class InfoSettings
             {
                 Choice = SettingChoices.DataVersion, Default = Shown((int)GameDataVersion.ForsakenKingdom), From = WithModes,
             },
-            new InfoSetting(
+            new MapSetting(
                 "language",
                 Texts.Get("mapSettings.language"),
                 FieldType.Choice,
                 info => Shown((int)info.ScriptLanguage),
                 (info, value) => info.ScriptLanguage = (ScriptLanguage)IntOf(value)) { Choice = SettingChoices.Language, From = WithLanguage },
-            new InfoSetting(
+            new MapSetting(
                 "modes",
                 Texts.Get("mapSettings.modes"),
                 FieldType.Choice,
@@ -114,7 +115,7 @@ internal static class InfoSettings
             }),
         .. In(
             Texts.Get("mapSettings.environment"),
-            new InfoSetting(
+            new MapSetting(
                 "weather",
                 Texts.Get("mapSettings.weather"),
                 FieldType.Choice,
@@ -123,13 +124,13 @@ internal static class InfoSettings
             {
                 Choice = SettingChoices.Weather, Default = None, From = WithWeather,
             },
-            new InfoSetting(
+            new MapSetting(
                 "soundEnvironment",
                 Texts.Get("mapSettings.soundEnvironment"),
                 FieldType.Choice,
                 info => info.SoundEnvironment ?? None,
                 (info, value) => info.SoundEnvironment = value) { Choice = SettingChoices.SoundEnvironment, Default = None, From = WithEnvironment },
-            new InfoSetting(
+            new MapSetting(
                 "lightEnvironment",
                 Texts.Get("mapSettings.lightEnvironment"),
                 FieldType.Choice,
@@ -141,7 +142,7 @@ internal static class InfoSettings
         .. In(
             Texts.Get("mapSettings.fog"),
             Flag("fog", Texts.Get("mapSettings.useFog"), MapFlags.HasTerrainFog) with { From = WithEnvironment },
-            OfFog(new InfoSetting(
+            OfFog(new MapSetting(
                 "fogStyle",
                 Texts.Get("mapSettings.fogStyle"),
                 FieldType.Choice,
@@ -151,7 +152,7 @@ internal static class InfoSettings
             OfFog(Real("fogStart", Texts.Get("mapSettings.fogStart"), 3000, info => info.FogStartZ, (info, value) => info.FogStartZ = value, 0, Far)),
             OfFog(Real("fogEnd", Texts.Get("mapSettings.fogEnd"), 5000, info => info.FogEndZ, (info, value) => info.FogEndZ = value, 0, Far)),
             OfFog(Real("fogDensity", Texts.Get("mapSettings.fogDensity"), 0.5f, info => info.FogDensity, (info, value) => info.FogDensity = value, 0, 100)),
-            OfLateFog(new InfoSetting(
+            OfLateFog(new MapSetting(
                 "fogOverSky",
                 Texts.Get("mapSettings.fogOverSky"),
                 FieldType.Bool,
@@ -176,7 +177,7 @@ internal static class InfoSettings
     ];
 
     /// <summary>The look of the water.</summary>
-    public static IReadOnlyList<InfoSetting> Water { get; } =
+    public static IReadOnlyList<MapSetting> Water { get; } =
     [
         .. In(
             Texts.Get("mapSettings.waves"),
@@ -209,15 +210,15 @@ internal static class InfoSettings
     ];
 
     /// <summary>The loading screen, and the prologue where a map has one: World Editor has no page for it any more.</summary>
-    public static IReadOnlyList<InfoSetting> LoadingScreen { get; } =
+    public static IReadOnlyList<MapSetting> LoadingScreen { get; } =
     [
         .. In(
             Texts.Get("mapSettings.loadingScreen"),
-            new InfoSetting("screen", Texts.Get("mapSettings.screen"), FieldType.Choice, ScreenOf, SetScreen)
+            new MapSetting("screen", Texts.Get("mapSettings.screen"), FieldType.Choice, ScreenOf, SetScreen)
             {
                 Choice = SettingChoices.LoadingScreen, Default = Shown(NoScreen),
             },
-            new InfoSetting(
+            new MapSetting(
                 "screenFile",
                 Texts.Get("mapSettings.screenFile"),
                 FieldType.String,
@@ -226,7 +227,7 @@ internal static class InfoSettings
             Text("screenTitle", Texts.Get("mapSettings.screenTitle"), 32, info => info.LoadingScreenTitle, (info, text) => info.LoadingScreenTitle = text),
             Text("screenSubtitle", Texts.Get("mapSettings.screenSubtitle"), 48, info => info.LoadingScreenSubtitle, (info, text) => info.LoadingScreenSubtitle = text),
             Text("screenText", Texts.Get("mapSettings.screenText"), 2048, info => info.LoadingScreenText, (info, text) => info.LoadingScreenText = text) with { Meta = Lines },
-            new InfoSetting(
+            new MapSetting(
                 "crest",
                 Texts.Get("mapSettings.crest"),
                 FieldType.Choice,
@@ -242,7 +243,7 @@ internal static class InfoSettings
             }),
         .. In(
             Texts.Get("mapSettings.prologue"),
-            OfPrologue(new InfoSetting(
+            OfPrologue(new MapSetting(
                 "prologueFile",
                 Texts.Get("mapSettings.screenFile"),
                 FieldType.String,
@@ -253,52 +254,52 @@ internal static class InfoSettings
             OfPrologue(Text("prologueText", Texts.Get("mapSettings.screenText"), 2048, info => info.PrologueScreenText, (info, text) => info.PrologueScreenText = text) with { Meta = Lines })),
     ];
 
-    private static InfoSetting[] In(string category, params InfoSetting[] settings) => [.. settings.Select(setting => setting with { Category = category })];
+    private static MapSetting[] In(string category, params MapSetting[] settings) => [.. settings.Select(setting => setting with { Category = category })];
 
-    private static InfoSetting Text(string id, string label, int most, Func<MapInfo, string?> get, Action<MapInfo, string> set) =>
-        new(id, label, FieldType.String, info => get(info) ?? "", set) { MaxLength = most, Default = "" };
+    private static MapSetting Text(string id, string label, int most, Func<MapInfo, string?> get, Action<MapInfo, string> set) =>
+        new(id, label, FieldType.String, info => get(info) ?? "", set) { InStrings = true, MaxLength = most, Default = "" };
 
     // World Editor has a map with none for one with the first two.
     private static SupportedModes Some(SupportedModes modes) => modes == 0 ? SupportedModes.SD | SupportedModes.HD : modes;
 
-    private static InfoSetting Flag(string id, string label, MapFlags flag, MapFlags off = 0) => new(
+    private static MapSetting Flag(string id, string label, MapFlags flag, MapFlags off = 0) => new(
         id,
         label,
         FieldType.Bool,
         info => info.MapFlags.HasFlag(flag) ? "1" : "0",
         (info, value) => info.MapFlags = value == "1" ? (info.MapFlags | flag) & ~off : info.MapFlags & ~flag);
 
-    private static InfoSetting Real(string id, string label, float standard, Func<MapInfo, float> get, Action<MapInfo, float> set, double least, double most) =>
+    private static MapSetting Real(string id, string label, float standard, Func<MapInfo, float> get, Action<MapInfo, float> set, double least, double most) =>
         new(id, label, FieldType.Float, info => Shown(get(info)), (info, value) => set(info, FloatOf(value)))
         {
             Default = Shown(standard), Min = least, Max = most,
         };
 
-    private static InfoSetting Tint(string id, string label, Func<MapInfo, Color> get, Action<MapInfo, Color> set) =>
+    private static MapSetting Tint(string id, string label, Func<MapInfo, Color> get, Action<MapInfo, Color> set) =>
         new(id, label, FieldType.String, info => Shown(get(info)), (info, value) => set(info, ColorOf(value))) { Default = Black, Meta = SettingValues.Color };
 
     // World Editor has the standard color of one that is off as one that lets all through.
     private static Color OfFlag(MapInfo info, MapFlags flag, Color color) =>
         info.MapFlags.HasFlag(flag) ? color : System.Drawing.Color.FromArgb(0, color);
 
-    private static InfoSetting Percent(string id, string label, int standard, Func<MapInfo, int> get, Action<MapInfo, int> set) =>
+    private static MapSetting Percent(string id, string label, int standard, Func<MapInfo, int> get, Action<MapInfo, int> set) =>
         new(id, label, FieldType.Int, info => Shown(get(info)), (info, value) => set(info, IntOf(value)))
         {
             Default = Shown(standard), Min = 0, Max = 100, From = InfoFormat.Latest,
         };
 
-    private static InfoSetting ZoomOf(string id, string label, MapFlags flag, Func<MapInfo, int> get, Action<MapInfo, int> set) =>
+    private static MapSetting ZoomOf(string id, string label, MapFlags flag, Func<MapInfo, int> get, Action<MapInfo, int> set) =>
         new(id, label, FieldType.Int, info => Shown(get(info)), (info, value) => set(info, IntOf(value)))
         {
             Default = Shown(Zoom), Min = Zoom, Max = 3000, From = WithZoom, Counts = info => info.MapFlags.HasFlag(flag),
         };
 
-    private static InfoSetting OfFog(InfoSetting setting) =>
+    private static MapSetting OfFog(MapSetting setting) =>
         setting with { From = WithEnvironment, Counts = info => info.MapFlags.HasFlag(MapFlags.HasTerrainFog) };
 
-    private static InfoSetting OfLateFog(InfoSetting setting) => OfFog(setting) with { From = InfoFormat.Latest };
+    private static MapSetting OfLateFog(MapSetting setting) => OfFog(setting) with { From = InfoFormat.Latest };
 
-    private static InfoSetting OfPrologue(InfoSetting setting) => setting with
+    private static MapSetting OfPrologue(MapSetting setting) => setting with
     {
         Counts = info => new[] { info.PrologueScreenPath, info.PrologueScreenTitle, info.PrologueScreenSubtitle, info.PrologueScreenText }
             .Any(value => !string.IsNullOrEmpty(value)),

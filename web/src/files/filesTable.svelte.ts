@@ -1,4 +1,10 @@
-import { FromMap, type ImportedFile, type ImportMode, part } from "../bridge/index.ts";
+import {
+  FromMap,
+  type ImportedFile,
+  type ImportMode,
+  type ImportsView,
+  part,
+} from "../bridge/index.ts";
 import {
   clicked,
   type Held,
@@ -32,7 +38,7 @@ export class FilesTable {
   readonly #shell: Shell;
   /** The folder that the user went to, which an undo can have taken away. */
   #place = $state("");
-  readonly #list: FromMap<Record<string, never>, { files: ImportedFile[]; problem: string | null }>;
+  readonly #list: FromMap<Record<string, never>, ImportsView>;
   #closed = $state.raw<ReadonlySet<string>>(new Set());
   // The paths chosen, and the number of the map they are in: another map starts with none. While files are moved, they are the old
   // paths and the new ones.
@@ -49,6 +55,11 @@ export class FilesTable {
 
   /** The files of the map, by their paths; null until they are there. */
   readonly files: ImportedFile[] | null = $derived.by(() => this.#list.get({})?.files ?? null);
+  /** The folder that World Editor puts a file in, which a campaign has another one for than a map. */
+  readonly usualFolder: string = $derived.by(
+    () => this.#list.get({})?.folder.replace(/\\$/, "") ?? "",
+  );
+
   /** Why they cannot be edited, or not be shown; "" when they can. */
   readonly problem: string = $derived.by(
     () => this.#list.get({})?.problem ?? this.#list.problem({}),

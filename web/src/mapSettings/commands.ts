@@ -1,6 +1,6 @@
 import { type Command, type Shell, t } from "../controls/index.ts";
 import type { MapSettingsEditor } from "./editor.svelte.ts";
-import { sectionLooks, sections } from "./sections.ts";
+import { groups, sectionLooks } from "./sections.ts";
 
 /** What opens the settings, on every page: where they were left, or on one of their sections. Only the first is in a menu. */
 export function openingCommands(editor: MapSettingsEditor, shell: Shell): Command[] {
@@ -9,19 +9,24 @@ export function openingCommands(editor: MapSettingsEditor, shell: Shell): Comman
     {
       id: "mapSettings",
       menu: "file.4",
-      name: t("mapSettings.title"),
+      get name() {
+        return editor.title;
+      },
       keys: ["Ctrl+."],
       ready,
       run: editor.openTab,
     },
-    ...sections.map(
-      (section): Command => ({
-        id: sectionLooks[section].command,
-        name: sectionLooks[section].opens,
-        keys: [],
-        ready,
-        run: () => editor.openOn(section),
-      }),
+    ...groups.flatMap(({ of, sections }) =>
+      sections.map(
+        (section): Command => ({
+          id: sectionLooks[section].command,
+          ...(of && { of }),
+          name: sectionLooks[section].opens,
+          keys: [],
+          ready,
+          run: () => editor.openOn(section),
+        }),
+      ),
     ),
   ];
 }

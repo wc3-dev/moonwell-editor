@@ -11,14 +11,14 @@
  * them is rough all over and keeps its colours as they are. A face seen from behind is lit as its back in both, not in Classic.
  *
  * A model whose bones move, or face the camera, is moved by their poses, and its colours and texture go by its looks,
- * both read from textures of the sampled frames (animation.ts), each copy at its own point of the loop, by its number.
+ * both read from the sampled frames (animation.ts, frames.ts), each copy at its own point of the loop, by its number.
  */
 import { groundRules } from "../../bridge/index.ts";
 import { blends } from "../model/layers.ts";
 import { blendFogGlsl, glaringGlsl, shownGlsl } from "./blending.ts";
 import { blockTiles } from "./dark.ts";
 import { lightingUniforms, litGlsl, steepenedGlsl, vertexLightGlsl } from "./lighting.ts";
-import { attributes, is, posedGlsl, posedUniforms } from "./posed.ts";
+import { attributes, is, posedGlsl, posedUniforms, toldGlsl } from "./posed.ts";
 
 const { tileSize } = groundRules;
 
@@ -28,6 +28,15 @@ const { tileSize } = groundRules;
  * that lie on the ground do (both measured in 3.0.1, whose view ends at 5000).
  */
 export const nearerBy = { blended: 1.65e-6, solid: 1.5e-8, most: 41 };
+
+/** `float nearerDepth(float z, float w, float nearer)`: the depth of a corner as if it were nearer (see `nearerBy`). */
+export const nearerGlsl = `
+// One behind the camera keeps its own: the card goes evenly on to it from those before.
+float nearerDepth(float z, float w, float nearer) {
+  if (w <= 0.0) return z;
+  float by = min(w * w * nearer, ${nearerBy.most.toFixed(1)});
+  return (z - by) * w / (w - by);
+}`;
 
 /** How many normals a row of a cliff's joined normals holds. */
 export const normalsAcross = 2048;
@@ -54,7 +63,7 @@ layout(location = ${attributes.coordinates}) in vec2 uv;
 layout(location = ${attributes.tangent}) in vec4 tangent;
 layout(location = ${attributes.moreCoordinates}) in vec2 moreUv;
 uniform sampler2D normals;
-uniform int vertices;
+uniform ivec2 vertices; // how many its geoset has, and the first of them
 uniform bool unlit;
 uniform bool pbr;
 out vec2 vUv;
@@ -67,15 +76,10 @@ out vec3 vColor;
 out vec3 vTeam;
 out vec3 vLook; // alpha, the emissive map's light, the edges' colour
 flat out float vNumber;
-${posedGlsl}
+${posedGlsl(toldGlsl)}
 ${vertexLightGlsl}
 ${steepenedGlsl}
-// The depth of a corner as if it were nearer. One behind the camera keeps its own: the card goes evenly on to it from those before.
-float nearerDepth(float z, float w, float nearer) {
-  if (w <= 0.0) return z;
-  float by = min(w * w * nearer, ${nearerBy.most.toFixed(1)});
-  return (z - by) * w / (w - by);
-}
+${nearerGlsl}
 void main() {
   bool cliff = model.w != 0;
   vec3 n = normal;
@@ -92,7 +96,7 @@ void main() {
   vShade = cliff ? vec3(clamp(world.xy, block - 4.0, block + ${blockTiles * tileSize - 4}.0), world.z) : vWorld;
   vNormal = n;
   if (is(${is.joined})) {
-    int texel = int(copyNumber) * vertices + gl_VertexID;
+    int texel = int(copyNumber) * vertices.x + gl_VertexID - vertices.y;
     vNormal = normalize(texelFetch(normals, ivec2(texel % ${normalsAcross}, texel / ${normalsAcross}), 0).xyz);
   }
   vColor = own.rgb * copyTint;

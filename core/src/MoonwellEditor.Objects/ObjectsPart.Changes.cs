@@ -41,6 +41,15 @@ public sealed partial class ObjectsPart
         return objects.ToDictionary(pair => pair.Key, pair => pair.Value.From + Describe(pair.Value.Mods), StringComparer.Ordinal);
     }
 
+    /// <summary>
+    /// What the map says of an object, as one line of text: two objects with equal ones are alike, also when they are of two maps. Null for
+    /// a standard object that the map leaves as it is, and for one that it does not have.
+    /// </summary>
+    public string? ChangesOf(ObjectKind kind, string id) =>
+        _kinds[kind].Find(id) is { } found && ((found.Custom && !IsOfCampaign(kind, found)) || IsChanged(kind, found))
+            ? $"from {found.BaseId}: {Describe(new[] { false, true }.SelectMany(skin => found.Entry(skin)?.Mods ?? []))}"
+            : null;
+
     private static string CustomKey(ObjectKind kind, string id) => $"{kind} custom {id}";
 
     private string Describe(IEnumerable<FieldMod> mods) => string.Join(" | ", mods

@@ -12,6 +12,9 @@ internal static class Folders
     /// <summary>The folder the map's custom objects are in, before their own folders.</summary>
     public static string Custom => F("custom");
 
+    /// <summary>The same for those that a map has from the campaign that it is in.</summary>
+    public static string CampaignData => F("campaignData");
+
     // A folder's name, from the strings file (mdlsvensson, 2026-10-29).
     private static string F(string key) => Texts.Get("folder." + key);
 

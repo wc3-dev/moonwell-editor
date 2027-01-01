@@ -1,5 +1,6 @@
 /** Small WebGL2 helpers the layers share. */
 import { blendsLight, forCanvas } from "./canvas.ts";
+import { takeMultiDraw } from "./multiDraw.ts";
 import { nearest, smooth } from "./sampling.ts";
 
 /** The vertex shader of a pass over the whole picture: three vertices of no buffer. */
@@ -30,6 +31,7 @@ const programs = new WeakMap<WebGL2RenderingContext, Map<string, Started>>();
 // Has the card make a program, and does not wait for it.
 function started(gl: WebGL2RenderingContext, sources: Shaders, light: boolean): Started {
   const known = programs.get(gl) ?? new Map<string, Started>();
+  if (!programs.has(gl)) takeMultiDraw(gl);
   programs.set(gl, known);
   const [vertex = "", fragment = ""] = sources.map((source) => forCanvas(source, light));
   const before = known.get(vertex + fragment);

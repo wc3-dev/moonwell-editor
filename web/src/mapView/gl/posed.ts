@@ -6,7 +6,8 @@ import type { mat3, mat4 } from "gl-matrix";
 import { groundRules } from "../../bridge/index.ts";
 import { facing } from "../model/nodes.ts";
 import type { Terrain } from "../terrain.ts";
-import { copyGlsl, copyUniforms, copyUnits, type Room, setCopies } from "./copies.ts";
+import { copyGlsl, copyUniforms, type Room, setCopies, setSheet } from "./copies.ts";
+import { framesGlsl, framesOf } from "./frames.ts";
 import type { StoredModel } from "./modelStore.ts";
 import { setCorners } from "./tileStrips.ts";
 import { bindTexture, type UniformsIn } from "./uniforms.ts";
@@ -24,15 +25,14 @@ export const attributes = {
   weights: 6,
 };
 
-/** The texture units the layers' textures and the models' frames are bound to. */
+/** The texture units the layers' textures and the frames of all models are bound to. */
 export const modelUnits = {
   diffuse: 0,
   relief: 1,
   orm: 2,
-  looks: 3,
+  frameTexels: 3,
   normalMap: 4,
   emissive: 5,
-  poses: 6,
   normals: 9,
 } as const;
 
@@ -60,11 +60,58 @@ export const is = {
   glow: 2048,
 } as const;
 
+/** What a draw goes by beside its frame, by which uniforms tell it, or `recordsGlsl`. */
+const drawGlsl = {
+  /** Where its batch's copies begin in the list, and in the sheet (copies.ts). */
+  listed: "ivec2",
+  /** The texels a bone has, none for bones that keep still; its frames; the rows from one to the next, none where it does not go evenly; whether it is a cliff. */
+  model: "ivec4",
+  /** How many frames a second, how strong it is drawn, and how many seconds its loop has gone on. */
+  pace: "vec3",
+  /** Where its geoset's and its layer's looks are, how it blends, and what it is. */
+  part: "ivec4",
+  /** Where its frames are (frames.ts). */
+  poses: "ivec3",
+  looks: "ivec3",
+};
+const declared = (before: string) =>
+  Object.entries(drawGlsl)
+    .map(([name, kind]) => `${before}${kind} ${name};`)
+    .join("\n");
+
+/** What a draw goes by, each of it in a uniform. */
+export const toldGlsl = declared("uniform ");
+
+/** How many numbers a record has, and how many of them a block has, which are the 16 KB that every card takes. */
+export const recordInts = 16;
+export const blockRecords = 256;
+
+/** `void takeRecord()`: takes what a draw goes by from a block with the records of many draws, in which it is the one at `drawn`. */
+export const recordedGlsl = `
+layout(std140) uniform Records {
+  ivec4 records[${(blockRecords * recordInts) / 4}];
+};
+${declared("")}
+void takeRecord() {
+  int at = drawn * ${recordInts / 4};
+  ivec4 a = records[at];
+  ivec4 b = records[at + 1];
+  ivec4 c = records[at + 2];
+  ivec4 d = records[at + 3];
+  listed = a.xy;
+  model = ivec4(a.w & 7, a.z, (a.w >> 3) & 3, a.w >> 5);
+  poses = b.xyz;
+  looks = c.xyz;
+  part = ivec4(b.w, c.w, 0, d.w);
+  pace = intBitsToFloat(d.xyz);
+}`;
+
 /** The uniforms `posedGlsl` reads. */
 export const posedUniforms = [
   ...copyUniforms,
   "viewProjection",
   "camera",
+  "frameTexels",
   "poses",
   "looks",
   "relief",
@@ -78,25 +125,23 @@ export const posedUniforms = [
 /**
  * How a vertex of a copy stands, for the shader that draws it and the one that draws its shadow (castPass.ts):
  * `vec4 posed(inout vec3 n, inout vec3 t)`: where it is, its normal and tangent turned as its bones are, by the animation's
- * frame; it comes first, since it finds the copy (copies.ts) and the frame; `vec4 framed(sampler2D from, int x)`: a texel of
- * the animation at that frame; `vec2 moved(vec2 at)`: where its layer's texture is read; `bool is(int what)`: whether that
+ * frame; it comes first, since it finds the copy (copies.ts) and the frame; `vec4 framed(ivec3 from, int x)`: a texel of
+ * the animation's `poses` or `looks` (frames.ts) at that frame; `vec2 moved(vec2 at)`: where its layer's texture is read; `bool is(int what)`: whether that
  * layer is one of `is`.
+ * @param told What tells it what the draw goes by: `toldGlsl` or `recordedGlsl`. It comes after the attributes, as `copyGlsl` has to.
  */
-export const posedGlsl = `
+export const posedGlsl = (told: string) => `
 layout(location = ${attributes.position}) in vec3 position;
 layout(location = ${attributes.bones}) in uvec4 bones;
 layout(location = ${attributes.weights}) in vec4 weights;
 uniform mat4 viewProjection;
 uniform mat3 camera; // toward the eye, right and up
-uniform sampler2D poses;
-uniform sampler2D looks;
 uniform sampler2D relief;
-uniform ivec4 model; // the texels a bone has, none for bones that keep still; its frames; the rows from one to the next, none where it does not go evenly; whether it is a cliff
-uniform vec3 pace; // how many frames a second, how strong it is drawn, and how many seconds its loop has gone on
-uniform ivec4 part; // where its geoset's and its layer's looks are, how it blends, and what it is
 uniform ivec2 size;
 uniform vec2 origin;
+${told}
 ${copyGlsl}
+${framesGlsl}
 bool is(int what) {
   return (part.w & what) != 0;
 }
@@ -104,10 +149,9 @@ bool is(int what) {
 int now;
 int next;
 float share;
-vec4 framed(sampler2D from, int x) {
-  int last = textureSize(from, 0).y - 1;
-  vec4 a = texelFetch(from, ivec2(x, min(now, last)), 0);
-  return share > 0.0 ? mix(a, texelFetch(from, ivec2(x, min(next, last)), 0), share) : a;
+vec4 framed(ivec3 from, int x) {
+  vec4 a = frameTexel(from.x + min(now, from.z) * from.y + x);
+  return share > 0.0 ? mix(a, frameTexel(from.x + min(next, from.z) * from.y + x), share) : a;
 }
 mat4 bone(uint b) {
   int x = int(b) * model.x;
@@ -195,51 +239,60 @@ export type PosedFrame = {
   terrain: Pick<Terrain, "columns" | "rows" | "left" | "bottom">;
   /** The ground's heights without cliff levels, which cliffs stand on. */
   relief: WebGLTexture;
+  /** The frames of all models (frames.ts), and what the layer's copies are (copies.ts). */
+  frames: WebGLTexture | null;
+  sheet: WebGLTexture | null;
 };
 
 /** Sets what `posedGlsl` goes by in a frame, on the program in use. */
 export function setPosedFrame(
   gl: WebGL2RenderingContext,
   uniforms: UniformsIn<typeof posedUniforms>,
-  { viewProjection, camera, terrain, relief }: PosedFrame,
+  { viewProjection, camera, terrain, relief, frames, sheet }: PosedFrame,
 ): void {
   gl.uniformMatrix4fv(uniforms.viewProjection, false, viewProjection);
   gl.uniformMatrix3fv(uniforms.camera, false, camera);
   setCorners(gl, uniforms, terrain);
-  for (const name of ["poses", "looks", "relief"] as const) {
+  for (const name of ["frameTexels", "relief"] as const) {
     gl.uniform1i(uniforms[name], modelUnits[name]);
   }
-  gl.uniform1i(uniforms.copies, copyUnits.copies);
-  gl.uniform1i(uniforms.list, copyUnits.list);
+  bindTexture(gl, modelUnits.frameTexels, frames);
   bindTexture(gl, modelUnits.relief, relief);
+  setSheet(gl, uniforms, sheet);
 }
 
 /** Which copies of a model are drawn, and how. */
 export type Standing = {
   stored: StoredModel;
-  /** What its batch's copies are, and which of them are seen (copies.ts). */
-  copies: WebGLTexture;
+  /** Where its batch's copies begin in the sheet, and which of them are seen (copies.ts). */
+  first: number;
   room: Room;
   cliff: boolean;
   /** How strong it is drawn. */
   strength: number;
 };
 
+/**
+ * How many seconds a model's loop has gone on at a time by the clock. Whole loops do not matter, and a small number stays exact: after
+ * some days the clock would go in steps that show.
+ */
+export function goneOn({ model }: StoredModel, time: number): number {
+  const { frames, rate } = model.animation;
+  return time % (frames / rate);
+}
+
 /** Has the program in use draw copies of a model by its animation, at a time by the clock in seconds. */
 export function setPosedModel(
   gl: WebGL2RenderingContext,
   uniforms: UniformsIn<typeof posedUniforms>,
-  { stored, copies, room, cliff, strength }: Standing,
+  { stored, first, room, cliff, strength }: Standing,
   time: number,
 ): void {
   const { model, poses, looks } = stored;
-  const { animation } = model;
-  setCopies(gl, uniforms, copies, room);
-  const { boneTexels, frames, rate, stride } = animation;
+  const { boneTexels, frames, rate, stride } = model.animation;
+  setCopies(gl, uniforms, first, room);
   gl.uniform4i(uniforms.model, poses ? boneTexels : 0, frames, stride, cliff ? 1 : 0);
-  // Whole loops do not matter, and a small number stays exact: after some days the clock would go in steps that show.
-  gl.uniform3f(uniforms.pace, rate, strength, time % (frames / rate));
-  bindTexture(gl, modelUnits.looks, looks);
-  if (!poses) return;
-  bindTexture(gl, modelUnits.poses, poses);
+  gl.uniform3f(uniforms.pace, rate, strength, goneOn(stored, time));
+  gl.uniform3i(uniforms.looks, ...framesOf(looks));
+  if (poses) gl.uniform3i(uniforms.poses, ...framesOf(poses));
 }

@@ -153,6 +153,7 @@ export async function openTerrain(given: Given = {}) {
     warnings: [],
     facts: [{ name: "Name", value: "Sample" }],
     beforeSave: async () => {},
+    openMap: async () => {},
     say: (text) => said.push(text),
     keyOf: () => "",
     hasKey: () => false,

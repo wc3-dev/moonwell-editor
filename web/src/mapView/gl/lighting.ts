@@ -177,17 +177,34 @@ ${srgbGlsl}
 ${darkGlsl}
 ${fogGlsl}
 ${overlayGlsl}
+// How much of the sun gets past what is around a place is the mean of nine reads, a texel apart. Each blends two by two texels, so that
+// along each side they weigh four, which two reads do as well: each lies where the card blends its two texels by what those weigh.
+// For a place \`at\` texels after the middle of the first: what the first read weighs of the three, and where both lie.
+float firstWeight(float at) {
+  return 2.0 - fract(at);
+}
+float firstRead(float at) {
+  return floor(at) - 0.5 + 1.0 / firstWeight(at);
+}
+float secondRead(float at) {
+  return floor(at) + 1.5 + fract(at) / (3.0 - firstWeight(at));
+}
 float sunlit(vec3 world) {
   if (!shadowed) return 1.0;
   vec4 p = shadowMatrix * vec4(world, 1.0);
   vec3 s = p.xyz / p.w * 0.5 + 0.5;
   if (any(lessThan(s, vec3(0.0))) || any(greaterThan(s, vec3(1.0)))) return 1.0;
-  vec2 texel = 1.0 / vec2(textureSize(shadowMap, 0));
-  float sum = 0.0;
-  for (int x = -1; x <= 1; x++) {
-    for (int y = -1; y <= 1; y++) sum += texture(shadowMap, vec3(s.xy + vec2(x, y) * texel, s.z - 0.0004));
-  }
-  return sum / 9.0;
+  vec2 size = vec2(textureSize(shadowMap, 0));
+  vec2 at = s.xy * size - 0.5;
+  vec2 first = vec2(firstWeight(at.x), firstWeight(at.y));
+  vec2 second = 3.0 - first;
+  vec2 from = vec2(firstRead(at.x), firstRead(at.y)) / size;
+  vec2 to = vec2(secondRead(at.x), secondRead(at.y)) / size;
+  float z = s.z - 0.0004;
+  return (first.x * first.y * texture(shadowMap, vec3(from, z))
+    + second.x * first.y * texture(shadowMap, vec3(to.x, from.y, z))
+    + first.x * second.y * texture(shadowMap, vec3(from.x, to.y, z))
+    + second.x * second.y * texture(shadowMap, vec3(to, z))) / 9.0;
 }
 // The game's own short way from sRGB to linear, for the colours it does not take from a texture.
 vec3 linearOf(vec3 c) {

@@ -302,7 +302,7 @@ describe("the keys on the map", () => {
       ...["nextGrid", "nextPathing", "doodadLayer", "unitLayer"],
       ...["regionLayer", "cameraLayer", "waterLayer", "shadowLayer", "lightLayer", "fogLayer"],
       ...["boundsLayer", "filterContents", "frameChosen", "frameMap", "snapCamera", "limitCamera"],
-      ...["lockCamera", "letterbox"],
+      ...["lockCamera", "letterbox", "fpsCounter"],
     ]);
   });
 

@@ -9,7 +9,7 @@ import {
   FromMap,
   part,
 } from "../bridge/index.ts";
-import { type Place, type Shell, sendTyped, tried } from "../controls/index.ts";
+import { PerMap, type Place, type Shell, sendTyped, tried } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import type { SharedCode } from "../scripts/index.ts";
 import { Folding } from "../values/index.ts";
@@ -39,12 +39,10 @@ export class AiEditor {
   #last: { here: Here; view: AiView | null; number: number | null } | null = null;
 
   readonly #map = $derived.by(() => this.#shell.map?.id);
+  readonly #here = new PerMap(() => new Here());
 
   /** What the user has picked here. Another map starts anew. */
-  readonly here: Here = $derived.by(() => {
-    void this.#map;
-    return new Here();
-  });
+  readonly here: Here = $derived.by(() => this.#here.of(this.#map));
 
   /** Every AI there is; null until they are there. */
   readonly entries: AiEntryView[] | null = $derived.by(() => {

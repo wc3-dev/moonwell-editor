@@ -22,6 +22,9 @@ public sealed class OpenMap
     private readonly HashSet<IMapPart> _found = [];
     private bool _editing;
 
+    // The one edit that those being made are parts of (Together); null for edits of their own.
+    private Edit? _together;
+
     // The map's name as its info has it, a TRIGSTR_n for most maps; null when it has no info file the editor can read.
     private string? _name;
 
@@ -108,6 +111,9 @@ public sealed class OpenMap
     /// <summary>The same number of the files that the map has besides its own; 0 in a map that nobody edits those of.</summary>
     public int ImportsVersion => Parts.FirstOrDefault(part => part is IMapImports) is { } part ? _versions[part] : 0;
 
+    /// <summary>How many of those files differ from the map as it was opened or last saved.</summary>
+    public int ImportsChanges => Parts.FirstOrDefault(part => part is IMapImports) is { } part ? ChangesOf(part) : 0;
+
     private IMapImports Imports => Parts.OfType<IMapImports>().SingleOrDefault() ?? Store;
 
     /// <summary>A subject's part of the map.</summary>
@@ -184,17 +190,68 @@ public sealed class OpenMap
         {
             edit.Undo();
             _editing = false;
-            TellFound([]);
+            if (_together == null)
+            {
+                TellFound([]);
+            }
+
             throw;
         }
 
         _editing = false;
+        if (_together is { } all)
+        {
+            if (!edit.Empty)
+            {
+                all.Join(edit);
+                NewVersions(edit.Parts);
+            }
+
+            return;
+        }
+
         if (!edit.Empty)
         {
             _history.Add(edit);
         }
 
         TellFound(edit.Empty ? [] : edit.Parts);
+    }
+
+    /// <summary>
+    /// Makes the edits that <paramref name="make"/> makes, of whichever parts, one that the user undoes at once, and tells of them once.
+    /// When it throws, all of them are taken back.
+    /// </summary>
+    /// <param name="part">The part that the whole is about.</param>
+    /// <param name="make">Makes the edits.</param>
+    public void Together(IMapPart part, Action make)
+    {
+        if (_together != null)
+        {
+            make();
+            return;
+        }
+
+        var all = _together = new Edit(part);
+        try
+        {
+            make();
+        }
+        catch
+        {
+            _together = null;
+            all.Undo();
+            TellFound(all.Empty ? [] : all.Parts);
+            throw;
+        }
+
+        _together = null;
+        if (!all.Empty)
+        {
+            _history.Add(all);
+        }
+
+        TellFound(all.Empty ? [] : all.Parts);
     }
 
     /// <summary>
@@ -286,9 +343,23 @@ public sealed class OpenMap
     public void Found(IMapPart part)
     {
         _found.Add(part);
-        if (!_editing)
+        if (!_editing && _together == null)
         {
             TellFound([]);
+        }
+    }
+
+    /// <summary>
+    /// Says that the editor has saved a file of this one's itself: a map of the campaign, which was open beside it. It is no change that
+    /// a save would be refused for.
+    /// </summary>
+    /// <param name="name">The file's name.</param>
+    public void WroteBeside(string name)
+    {
+        _files.LetGo(name);
+        if (Parts.FirstOrDefault(part => part is IMapImports) is { } part)
+        {
+            Found(part);
         }
     }
 

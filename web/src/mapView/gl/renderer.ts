@@ -5,7 +5,7 @@
  */
 import { mat3, mat4, vec3 } from "gl-matrix";
 import { type PlacedThing, thingRules } from "../../bridge/index.ts";
-import { eye, towardCamera, type View, viewProjection } from "../camera.ts";
+import { eye, pixelsPerUnit, towardCamera, type View, viewProjection } from "../camera.ts";
 import type { Pose } from "../model/model.ts";
 import { shorePieces } from "../shore.ts";
 import type { Changed, Shown } from "../shown.ts";
@@ -23,6 +23,7 @@ import { setBlending } from "./canvas.ts";
 import { ChosenCircles } from "./chosenCircles.ts";
 import { ClassicReaches } from "./classicReach.ts";
 import { rgb } from "./color.ts";
+import { castingPlanes, planesOf } from "./culling.ts";
 import { DecalLayer, pavingOf, shadowStrength, shadowsOf } from "./decals.ts";
 import { fogAt, onBlended } from "./fog.ts";
 import { FogPass } from "./fogPass.ts";
@@ -339,7 +340,7 @@ export class MapRenderer {
     for (const layer of [...models, this.water]) layer.time = now / 1000;
     for (const layer of models) layer.camera = towardCamera(view);
     const matrix = viewProjection(view, width, height);
-    const shadow = this.drawShadows(view);
+    const shadow = this.drawShadows(view, matrix);
     const from = eye(view);
     const fog = layers.fog && scene.fog ? fogAt(scene.fog, this.pbr, from) : null;
     const { surface, onUnits } = this.lightsFor({ fog: this.pbr ? null : fog, eye: from, shadow });
@@ -347,11 +348,13 @@ export class MapRenderer {
     target.begin(width, height, around);
     const { overlay } = surface;
     const paint = this.pbr && layers.terrain && overlay && paints(overlay) ? overlay : null;
+    const scale = { unit: pixelsPerUnit(view, height), pixels: width * height };
+    const finest = layers.wireframe ? 0 : things.shape(matrix, onUnits, this.shows, scale);
     if (paint) target.paintable(true);
     if (layers.terrain)
       this.drawTerrain(matrix, this.pbr ? { ...surface, overlay: null } : surface);
     if (paint) target.paintable(false);
-    things.draw(matrix, onUnits, ["solid"], this.shows, target.faces);
+    things.draw(matrix, onUnits, ["solid"], this.shows, target.faces, finest);
     if (paint) target.paintable(null);
     target.faces(false);
     const behind = this.pbr && (layers.lighting || fog || this.wet || paint) ? target : null;
@@ -650,8 +653,8 @@ export class MapRenderer {
   }
 
   // The sun's view of the ground, cliffs and models around what the camera looks at, into the shadow map, which the frame's
-  // lights then read.
-  private drawShadows(view: View): Shadow {
+  // lights then read: of the models those whose shadow may fall on what the camera sees by `seen`.
+  private drawShadows(view: View, seen: mat4): Shadow {
     const { layers, terrain } = this.shown;
     const map = this.shadowMap;
     if (!map || !layers.shadows || !layers.lighting) return this.noSun();
@@ -659,12 +662,17 @@ export class MapRenderer {
     const { toward } = this.lights.now.units;
     const { middle, reach } = shadowed(view, groundAt(terrain, view.x, view.y), edgesOf(terrain));
     const matrix = sunView(middle, toward, reach);
+    // Nothing shows that is further under the ground than the lowest of it, where there is any.
+    const floor = layers.terrain ? [0, 0, 1, 128 - this.land.lowest] : [];
+    const camera = Float32Array.from([...planesOf(seen), ...floor]);
+    const casting = castingPlanes(camera, toward, map.blur(reach));
+    const sides = Float32Array.from([...planesOf(matrix), ...casting]);
     map.begin();
     if (layers.terrain) {
       this.ground.cast(matrix);
-      this.terrainModels.cast(matrix, isCliff);
+      this.terrainModels.cast(matrix, sides, isCliff);
     }
-    this.things.cast(matrix, this.shows);
+    this.things.cast(matrix, sides, this.shows);
     map.end();
     return { texture: map.texture, matrix, on: true };
   }

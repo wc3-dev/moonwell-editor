@@ -10,6 +10,7 @@ import {
   type OpenMenu,
   PopMenu,
   RenameInput,
+  sizeText,
   t,
   tCount,
 } from "../controls/index.ts";
@@ -25,7 +26,6 @@ import {
   languageName,
   modeNames,
   sizeOf,
-  sizeText,
 } from "./table.ts";
 
 let { editor }: { editor: FilesEditor } = $props();

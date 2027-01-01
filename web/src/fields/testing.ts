@@ -141,6 +141,7 @@ export class FakePage implements FieldsHost {
       warnings: [],
       facts: [],
       beforeSave: async () => {},
+      openMap: async () => {},
       say: (text, { warn = false } = {}) => this.said.push({ text, warn }),
       keyOf: (command) => ({ copy: "Ctrl C", paste: "Ctrl V" })[command] ?? "",
       hasKey: () => false,

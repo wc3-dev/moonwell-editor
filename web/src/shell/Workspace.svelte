@@ -4,9 +4,10 @@
  * inspector. A page says what it has for each. The console has the shelf's place while it is open, and stays on the page while
  * it is not, as shells run in it. The dialogs that can open over any page are here too.
  */
-import { type AreaName, holdDialogs } from "../controls/index.ts";
+import { type AreaName, holdDialogs, t } from "../controls/index.ts";
 import Edge from "./Edge.svelte";
 import Folds from "./Folds.svelte";
+import NoCampaign from "./NoCampaign.svelte";
 import StartPage from "./StartPage.svelte";
 import SubjectView from "./SubjectView.svelte";
 import type { EditorShell } from "./shell.svelte.ts";
@@ -60,6 +61,25 @@ const rows = $derived(
   <div class="grid min-h-0 min-w-0 grid-cols-1 gap-1" style:grid-template-rows={rows}>
     {#if page}
       <div class="tool-row flex min-w-0 items-center gap-1 rounded-ui bg-panel px-1" data-area="toolbar">
+        {#if shell.opened === "campaign"}
+          <!-- The switch at the top has the map's pages: those of the campaign are here. -->
+          <div class="flex shrink-0 items-center gap-0.5" role="group" aria-label={t("campaign.pages")}>
+            {#each shell.pages as subject (subject.page.id)}
+              {@const { id, icon: Icon, name, short, inCampaign = short ?? name } = subject.page}
+              {@const on = shell.current === subject}
+              <button
+                type="button"
+                class="tool-button flex h-[22px] items-center gap-1 px-1.5 {on ? 'text-accent-text' : 'text-muted hover:text-normal'}"
+                aria-pressed={on}
+                onclick={() => shell.show(id)}
+              >
+                <Icon size={14} />
+                {inCampaign}
+              </button>
+            {/each}
+            <span class="mx-1 h-4 w-px bg-line" aria-hidden="true"></span>
+          </div>
+        {/if}
         <!-- A page's buttons go without their texts by the room that is left here, and on to a second row when that is too little. -->
         <div class="@container flex min-w-0 flex-1 flex-wrap items-center gap-1">
           {#if page.toolbar}{#key page}<SubjectView view={page.toolbar} />{/key}{/if}
@@ -69,6 +89,8 @@ const rows = $derived(
       <div class="grid min-h-0 min-w-0" data-area="stage">
         {#key page}<SubjectView view={page.stage} />{/key}
       </div>
+    {:else if shell.lacksCampaign}
+      <NoCampaign {shell} />
     {:else}
       <StartPage {shell} />
     {/if}

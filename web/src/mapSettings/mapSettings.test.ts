@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PlayersView } from "../bridge/index.ts";
 import { answered, refused } from "../bridge/testing.ts";
 import { sendTyped } from "../controls/index.ts";
-import { groups, sectionLooks, sections } from "./sections.ts";
+import { menuOf, sectionLooks, sections } from "./sections.ts";
 import { FakeSettings, showSettings } from "./testing.ts";
 
 afterEach(cleanup);
@@ -37,7 +37,8 @@ describe("the map's settings", () => {
     expect(new Set(sections.map((section) => sectionLooks[section].icon)).size).toBe(
       sections.length,
     );
-    expect(groups.map(({ name }) => name)).toEqual(["Map", "Players", "Technology", "Game"]);
+    expect(menuOf("map").map(({ name }) => name)).toEqual(["Map", "Players", "Technology", "Game"]);
+    expect(menuOf("campaign").map(({ name }) => name)).toEqual(["Campaign", "Game"]);
   });
 
   it("shows a section with what the map changes and what there is to know", async () => {
@@ -112,7 +113,7 @@ describe("the map's settings", () => {
     settings.shell.showSettings(null);
     run("mapSettings");
     expect([settings.shows, subject.settings?.shown]).toEqual([true, "water"]);
-    for (const section of sections) {
+    for (const section of menuOf("map").flatMap(({ entries }) => entries.map(({ id }) => id))) {
       run(sectionLooks[section].command);
       const { name } = sectionLooks[section];
       await stage(name);
@@ -122,6 +123,36 @@ describe("the map's settings", () => {
           .textContent?.trim(),
       ).toBe(name);
     }
+  });
+
+  it("has a campaign's own settings while one is open, and sets them there", async () => {
+    const { settings, subject, run } = showSettings(new FakeSettings(true), "campaignDescription");
+    const section = await stage("Description");
+    await within(section).findByText("Campaign Version: 3 · 1 field changed");
+    const own = await screen.findByRole("listbox", { name: "Campaign Settings" });
+    const names = within(own).getAllByRole("option");
+    expect(names.map((option) => option.textContent?.trim())).toEqual([
+      ...["Description", "Campaign Screen", "Gameplay Constants", "Game Interface"],
+    ]);
+    const ofMaps = subject.everywhere?.filter(({ of }) => of === "map") ?? [];
+    expect(ofMaps).toHaveLength(14);
+    expect(subject.settings?.name).toBe("Campaign Settings");
+    expect(subject.everywhere?.[0]?.name).toBe("Campaign Settings");
+
+    await type("Author", "Me");
+    await waitFor(() =>
+      expect(settings.asked("campaign.set")).toEqual([
+        { values: [{ field: "author", level: 0, value: "Me" }] },
+      ]),
+    );
+    await fireEvent.click(within(section).getByRole("button", { name: "Reset All" }));
+    await waitFor(() =>
+      expect(settings.asked("campaign.set").at(-1)).toEqual({
+        values: [{ field: "name", level: 0, value: null }],
+      }),
+    );
+    run("campaignScreen");
+    await within(await stage("Campaign Screen")).findByText("Terrain Fog");
   });
 
   it("goes through its menu by the arrow keys", async () => {

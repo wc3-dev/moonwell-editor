@@ -147,6 +147,9 @@ public sealed class SettingsAndWindowTests
         using var files = TempMap.Of("we-3.0");
         using var page = new Page(Page.OfExport with { Dialogs = new Answers(other.Folder) });
         await page.Core.Start();
+        var campaign = Path.Combine(files.Root, "Saga.w3n");
+        await page.Ask("newMap.campaign", new { path = campaign });
+        await page.Ask("map.open", new { path = campaign });
         await page.Ask("map.open", new { path = files.Map });
         if (dirty)
         {
@@ -171,8 +174,15 @@ public sealed class SettingsAndWindowTests
         }
         else
         {
-            Assert.Equal((await page.Ask("map.current")).GetRawText(), told.GetRawText());
+            var now = await page.Ask("map.current");
+            Assert.Equal(now.GetProperty("map").GetRawText(), told.GetProperty("map").GetRawText());
+            Assert.Equal(now.GetProperty("state").GetRawText(), told.GetProperty("state").GetRawText());
         }
+
+        // The campaign beside it is read again once it shows.
+        var shown = await page.Ask("map.show", new { campaign = true });
+        Assert.Equal(campaign, shown.GetProperty("readAgain").GetProperty("map").GetProperty("path").GetString());
+        Assert.Equal("Recruit", await Footman());
 
         async Task<string?> Footman() =>
             (await page.Ask("objects.object", new { kind = "unit", id = "hfoo" })).GetProperty("name").GetString();

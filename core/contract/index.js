@@ -33,6 +33,11 @@ export const newMapRules = Object.freeze({
   marginTop: 8,
 });
 
+export const compositeMapRules = Object.freeze({
+  blend: 4,
+  blends: [0,2,4,8,16],
+});
+
 export const objectRules = Object.freeze({
   kinds: ["unit","item","destructable","doodad","ability","buff","upgrade"],
   nameFields: {"unit":["unam"],"item":["unam"],"destructable":["bnam"],"doodad":["dnam"],"ability":["anam"],"buff":["ftip","fnam"],"upgrade":["gnam"]},
@@ -103,8 +108,7 @@ export const lightRules = Object.freeze({
 });
 
 export const importRules = Object.freeze({
-  folder: "war3mapImported\\",
-  roots: ["war3mapImported","_HD.w3mod","_DE.w3mod","_Teen.w3mod","_Locales"],
+  roots: ["war3mapImported","war3campImported","_HD.w3mod","_DE.w3mod","_Teen.w3mod","_Locales"],
   locales: ["enUS","deDE","esES","frFR","itIT","koKR","plPL","ruRU","zhCN","zhTW","esMX","ptBR"],
 });
 

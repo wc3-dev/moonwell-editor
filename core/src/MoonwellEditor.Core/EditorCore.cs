@@ -1,6 +1,7 @@
 using Moonwell.GameData;
 using MoonwellEditor.Ai;
 using MoonwellEditor.Bridge;
+using MoonwellEditor.Campaigns;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.Files.Sounds;
@@ -39,27 +40,28 @@ public sealed class EditorCore : IDisposable
     private readonly TerrainSubject _terrain;
     private readonly TerminalSubject _terminal;
     private readonly MessageRunner _runner;
-    private volatile bool _dirty;
     private volatile KnownSounds? _sounds;
 
     /// <summary>Makes the core. It loads nothing of the game or a map before <see cref="Start"/>.</summary>
     public EditorCore(EditorHost host)
     {
         _host = host;
-        _settings = new SettingsFolder(host.SettingsFolder, CutOffSave.AttributesOf);
+        // A map in a campaign counts as there while the campaign is: to look into that takes too long for a list.
+        _settings = new SettingsFolder(host.SettingsFolder, path => CutOffSave.AttributesOf(MapInCampaign.Parted(path)?.Campaign ?? path));
         _settings.GameFolderChanged += ChangeGame;
-        _assets = new GameAssets(() => _map!.Nearest?.Part<ImportsPart>());
+        _assets = new GameAssets(FilesOfMap);
         _game = new GameDataSubject(LoadGame, _assets, host.Dialogs);
         _functions = new GameFunctions(_game.Need, () => new TriggerCatalog(_assets.OfGame));
         _aiFunctions = new GameFunctions(_game.Need, () => TriggerCatalog.ForAi(_assets.OfGame));
-        _map = new MapSubject(map => PartsOf(map, _assets), host.Dialogs, FirstMap);
+        _map = new MapSubject(map => PartsOf(map, _ => _assets), host.Dialogs, FirstMap);
         _map.Opened += _assets.MapChanged;
+        _map.Turned += _assets.MapChanged;
         _map.Opened += Remember;
         _map.Opened += () => InBackground("drawing ahead", DrawAhead(_map.Need()));
         _map.Changed += Follow;
         _game.Replaced += () => InBackground("reading the map for another game folder", _runner!.Do(_map.ReadForGame));
         _game.Broke += exception => _host.Log?.Write("loading the game's data", exception);
-        _terrain = new TerrainSubject(_map);
+        _terrain = new TerrainSubject(_map, map => PartsOf(map, _assets.With), _assets.Game);
         _terminal = new TerminalSubject(host.Console, () => _map.Current?.Store);
         Subjects =
         [
@@ -68,10 +70,11 @@ public sealed class EditorCore : IDisposable
             _game,
             new AssetsSubject(_assets),
             _map,
-            new NewMapSubject(map => PartsOf(map, _assets.Game), _assets.Game, host.Dialogs),
+            new NewMapSubject(map => PartsOf(map, _assets.With), _assets.Game, host.Dialogs),
             new ObjectsSubject(_map),
             _terrain,
             new MapSettingsSubject(_map),
+            new CampaignSubject(_map, host.Dialogs),
             new LightSubject(_map, _assets, host.Dialogs),
             new ImportsSubject(_map, _assets.Game, host.Dialogs),
             new SoundsSubject(_map),
@@ -94,8 +97,8 @@ public sealed class EditorCore : IDisposable
     /// <summary>The subjects, which the bridge package is written from.</summary>
     public IReadOnlyList<Subject> Subjects { get; }
 
-    /// <summary>True when the open map has edits that are not saved. It may be asked for on any thread.</summary>
-    public bool Dirty => _dirty;
+    /// <summary>True when the open map or campaign has edits that are not saved. It may be asked for on any thread.</summary>
+    public bool Dirty => _map.Dirty;
 
     /// <summary>How the page looked when the editor closed, for the window to start as.</summary>
     public WindowLook LastLook => new(_settings.LastColors ?? SettingsRules.DefaultColors, _settings.Scale);
@@ -126,7 +129,8 @@ public sealed class EditorCore : IDisposable
     public Task<PageFile?> File(string path, string query) => _runner.File(path, query);
 
     /// <summary>
-    /// Saves the open map, with every edit received so far, for a program whose page cannot ask for it any more.
+    /// Saves the open map, and the campaign that is open beside it, with every edit received so far, for a program whose page cannot ask
+    /// for it any more.
     /// </summary>
     /// <returns>What the user should know about the save (see <see cref="SaveReport.Note"/>); empty for nothing.</returns>
     /// <exception cref="RefusedException">It was not saved, or not all of it; the message says why.</exception>
@@ -135,7 +139,16 @@ public sealed class EditorCore : IDisposable
         var note = "";
         try
         {
-            await _runner.Do(() => note = _map.Need().Save().Note);
+            await _runner.Do(() =>
+            {
+                var notes = new List<string> { _map.Save(_map.Current ?? _map.Beside ?? _map.Need()).Note };
+                if (_map is { Current: not null, Beside: { } beside } && beside.State().Dirty)
+                {
+                    notes.Add(_map.Save(beside).Note);
+                }
+
+                note = string.Join('\n', notes.Where(each => each.Length > 0));
+            });
         }
         catch (Exception exception) when (exception is not RefusedException)
         {
@@ -221,13 +234,18 @@ public sealed class EditorCore : IDisposable
     private GraphicsMode Mode => _terrain.Mode
         ?? (Enum.TryParse<GraphicsMode>(_settings.GraphicsMode, ignoreCase: true, out var chosen) ? chosen : GraphicsMode.De);
 
+    // While the campaign is in front, the page can still be loading what it draws of the map behind it.
+    private IMapImports? FilesOfMap()
+    {
+        IMapImports? front = _map.Nearest?.Part<ImportsPart>();
+        return front != null && _map is { Current.Store.IsCampaign: true, Beside: { } map } ? new Both(front, map.Part<ImportsPart>()) : front;
+    }
+
     // The map the program was started with, else the last one when the user wants that and it is still there.
     private string? FirstMap() => _host.Map ?? (_settings.ReopenLastMap ? _settings.LastMap : null);
 
     private void Follow(MapState state)
     {
-        _dirty = state.Dirty;
-
         // What was made of a file before can be wrong now.
         if (_map.Current?.Part<ImportsPart>().TakeTouched() is { Count: > 0 } touched)
         {
@@ -264,13 +282,15 @@ public sealed class EditorCore : IDisposable
         : LoadedGame.FromInstall(folder, _host.CacheFolder);
 
     // A map's parts, in the order a save writes them (docs/dev.md, "A save").
-    private IReadOnlyList<IMapPart> PartsOf(OpenMap map, IGameFiles files)
+    private IReadOnlyList<IMapPart> PartsOf(OpenMap map, Func<IMapImports, IGameFiles> filesWith)
     {
         var game = _game.Need();
         var sounds = SoundsOf(game);
+        var imports = new ImportsPart(map);
+        var files = filesWith(imports);
         return
         [
-            new ObjectsPart(map, game), map.Strings, new ImportsPart(map), new TerrainPart(map, files), new MapSettingsPart(map, game),
+            new ObjectsPart(map, game), map.Strings, imports, new TerrainPart(map, files), new MapSettingsPart(map, game), new CampaignPart(map, game),
             new LightPart(map, files), new SoundPart(map, sounds), new TriggersPart(map, game, sounds, _functions), new AiPart(map, _aiFunctions),
         ];
     }
@@ -288,6 +308,11 @@ public sealed class EditorCore : IDisposable
     }
 
     private sealed record KnownSounds(GameData Game, GameSounds Sounds);
+
+    private sealed record Both(IMapImports First, IMapImports Second) : IMapImports
+    {
+        public byte[]? ReadImport(string path) => First.ReadImport(path) ?? Second.ReadImport(path);
+    }
 }
 
 /// <summary>What of the page's look the window shares.</summary>

@@ -12,15 +12,20 @@ const close = () => (session.question = null);
 </script>
 
 {#if session.question?.about === "unsaved"}
-  {@const { text, canSave, answer } = session.question}
+  {@const { text, canSave, keeps, answer } = session.question}
+  {@const isCampaign = session.at === "campaign"}
   <Dialog title={t("dialog.unsaved.title")} oncancel={() => answer("cancel")}>
-    <p class="m-0">{t("dialog.unsaved.text", { question: text })}</p>
+    <p class="m-0">
+      {isCampaign
+        ? t("dialog.unsaved.campaignText", { question: text })
+        : t("dialog.unsaved.text", { question: text })}
+    </p>
     {#snippet actions()}
       {#if canSave}
         <DialogButton look="primary" onclick={() => answer("save")}>{t("dialog.unsaved.save")}</DialogButton>
       {/if}
       <DialogButton look={canSave ? "plain" : "danger"} onclick={() => answer("discard")}>
-        {t("dialog.unsaved.discard")}
+        {keeps ? t("dialog.unsaved.keep") : t("dialog.unsaved.discard")}
       </DialogButton>
     {/snippet}
   </Dialog>
@@ -77,6 +82,18 @@ const close = () => (session.question = null);
     onpath={(typed) => {
       close();
       return session.saveAs(typed);
+    }}
+    oncancel={close}
+  />
+{:else if session.question?.about === "newCampaign"}
+  <PathDialog
+    title={t("dialog.path.campaignTitle")}
+    label={t("dialog.path.campaignLabel")}
+    action={t("dialog.path.make")}
+    bind:path
+    onpath={(typed) => {
+      close();
+      return session.newCampaign(typed);
     }}
     oncancel={close}
   />

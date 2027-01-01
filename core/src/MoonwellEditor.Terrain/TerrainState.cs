@@ -242,16 +242,15 @@ internal sealed class TerrainState
     {
         if (!_cliffs.TryGetValue(mode, out var cliffs))
         {
-            if (!_cliffModels.TryGetValue(mode, out var models))
-            {
-                models = _cliffModels[mode] = new CliffModels(_game, mode);
-            }
-
-            cliffs = _cliffs[mode] = Cliffs.Of(NeedGround().Terrain, models);
+            cliffs = _cliffs[mode] = Cliffs.Of(NeedGround().Terrain, CliffModelsIn(mode));
         }
 
         return cliffs;
     }
+
+    /// <summary>The cliff and ramp models that the game has in a graphics mode.</summary>
+    public CliffModels CliffModelsIn(GraphicsMode mode) =>
+        _cliffModels.TryGetValue(mode, out var models) ? models : _cliffModels[mode] = new CliffModels(_game, mode);
 
     /// <summary>The ground's textures in a graphics mode.</summary>
     public TerrainTextures TexturesIn(GraphicsMode mode)

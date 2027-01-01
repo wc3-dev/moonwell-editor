@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  foldersOf,
-  isIn,
-  languageName,
-  type Order,
-  rowsOf,
-  type Shown,
-  sizeText,
-} from "./table.ts";
+import { foldersOf, isIn, languageName, type Order, rowsOf, type Shown } from "./table.ts";
 import { fileAt } from "./testing.ts";
 
 const files = [
@@ -74,17 +66,6 @@ describe("the rows", () => {
 });
 
 describe("what is written", () => {
-  it("of a size has two or three digits", () => {
-    expect([0, 999, 1000, 20_480, 1_020_000, 5_500_000].map(sizeText)).toEqual([
-      "0 B",
-      "999 B",
-      "1.0 KB",
-      "20 KB",
-      "996 KB",
-      "5.2 MB",
-    ]);
-  });
-
   it("of a language is its name and country", () => {
     expect(languageName("deDE")).toBe("German (Germany)");
   });

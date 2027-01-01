@@ -50,4 +50,22 @@ public sealed class FileNamesInTests
 
         Assert.Contains(@"war3mapImported\x.blp", FileNamesIn.Text("// 图标：war3mapImported\\x.blp"));
     }
+
+    [Theory]
+    [InlineData(@"a war3mapImported\Bark.blp b", @"a war3mapImported\0ark.blp b")]
+    [InlineData(@"WAR3MAPIMPORTED/BARK.tga", @"war3mapImported/0ark.tga")]
+    [InlineData(@"xwar3mapImported\Bark.blp", @"xwar3mapImported\0ark.blp")]
+    [InlineData(@"other\war3mapImported\Bark.blp", @"other\war3mapImported\Bark.blp")]
+    [InlineData(@"war3mapImported\Bark2.blp", @"war3mapImported\Bark2.blp")]
+    [InlineData("\"Moss.blp\"", "\"0oss.blp\"")]
+    [InlineData(@"Green Moss.blp", @"Green Moss.blp")]
+    public void A_name_that_a_file_has_becomes_another_one_in_its_place(string before, string now)
+    {
+        var bytes = Encoding.UTF8.GetBytes(before);
+
+        var renamed = FileNamesIn.Renamed(bytes, new Dictionary<string, string> { [@"war3mapImported\Bark"] = @"war3mapImported\0ark", ["Moss"] = "0oss" });
+
+        Assert.Equal(now, Encoding.UTF8.GetString(renamed));
+        Assert.Equal(before, Encoding.UTF8.GetString(bytes));
+    }
 }

@@ -114,8 +114,8 @@ public sealed partial class ObjectsPart : IMapPart
         :
         [
             .. from kind in ObjectRules.Kinds
-               where new[] { false, true }.Any(skin => _kinds[kind].File(skin) is { } file
-                   && (file.Custom.Count > 0 || file.Original.Any(entry => entry.Mods.Count > 0)))
+               where _kinds[kind].Customs().Any(custom => !IsOfCampaign(kind, custom) || IsChanged(kind, custom))
+                   || _kinds[kind].Originals().Any(original => IsChanged(kind, original))
                select DataOf(kind),
         ];
 
@@ -169,7 +169,7 @@ public sealed partial class ObjectsPart : IMapPart
                 return (Custom: custom, Standard: standard, Filed: filed);
             })
             .ToDictionary(each => each.Filed.Id, StringComparer.Ordinal);
-        foreach (var filed in Folders.Sorted(kind, customs.Values.Select(each => each.Filed)))
+        foreach (var filed in Folders.Sorted(kind, customs.Values.Select(each => each.Filed)).OrderBy(filed => IsOfCampaign(kind, customs[filed.Id].Custom)))
         {
             var (custom, standard, _) = customs[filed.Id];
             tree.Add(new TreeEntry(
@@ -177,8 +177,8 @@ public sealed partial class ObjectsPart : IMapPart
                 custom.BaseId,
                 filed.Name,
                 filed.Suffix,
-                [Folders.Custom, .. Folders.Of(kind, filed)],
-                custom.HasMods,
+                [IsOfCampaign(kind, custom) ? Folders.CampaignData : Folders.Custom, .. Folders.Of(kind, filed)],
+                IsChanged(kind, custom),
                 resolver.Icon(standard, custom),
                 resolver.IconModes(standard, custom)));
         }
@@ -193,7 +193,7 @@ public sealed partial class ObjectsPart : IMapPart
                 resolver.Name(standard, changes, standard.Id),
                 resolver.Suffix(standard, changes),
                 Folders.Of(kind, standard),
-                changes?.HasMods ?? false,
+                changes != null && IsChanged(kind, changes),
                 resolver.Icon(standard, changes),
                 resolver.IconModes(standard, changes),
                 standard.Hidden));
@@ -211,8 +211,8 @@ public sealed partial class ObjectsPart : IMapPart
 
     /// <summary>An object as <see cref="Object"/> gives it; null when the kind has no such object.</summary>
     public ObjectView? Find(ObjectKind kind, string id) => Seek(kind, id) is var (found, standard)
-        ? ResolverOf(kind).View(
-            id, standard, found, _kinds[kind].ReadOnly(found), found is { Custom: true } ? _kinds[kind].OriginalOf(found.BaseId) : null)
+        ? OverCampaign(ResolverOf(kind).View(
+            id, standard, found, _kinds[kind].ReadOnly(found), found is { Custom: true } ? _kinds[kind].OriginalOf(found.BaseId) : null), standard)
         : null;
 
     /// <summary>

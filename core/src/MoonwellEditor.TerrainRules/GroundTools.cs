@@ -265,7 +265,7 @@ public static class GroundTools
     }
 
     /// <summary>The corners of the map at most <paramref name="reach"/> columns and rows from one.</summary>
-    internal static IEnumerable<(int Column, int Row)> Within(MapEnvironment terrain, int column, int row, int reach)
+    public static IEnumerable<(int Column, int Row)> Within(MapEnvironment terrain, int column, int row, int reach)
     {
         for (var j = Math.Max(row - reach, 0); j <= Math.Min(row + reach, (int)terrain.Height); j++)
         {

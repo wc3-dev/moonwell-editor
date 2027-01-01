@@ -23,6 +23,8 @@ export class Land {
   dark: Dark;
   /** The greatest height without cliff levels, either way. */
   reach = 0;
+  /** The least height of the ground: at least as low as it is anywhere. */
+  lowest = 0;
   private numbers: On<Float32Array>;
 
   /** @param blocks Whether the dark lies in blocks, as Classic's does (dark.ts). */
@@ -35,6 +37,7 @@ export class Land {
     this.textures = this.sheets();
     this.dark = this.darkness();
     this.reach = reliefReach(terrain.relief);
+    this.lowest = least(terrain.ground);
   }
 
   /** How the ground falls at each corner, two numbers each. */
@@ -50,6 +53,7 @@ export class Land {
     this.textures = this.sheets();
     this.dark = this.darkness();
     this.reach = reliefReach(terrain.relief);
+    this.lowest = least(terrain.ground);
   }
 
   /** Takes over what a patch has written into its terrain. */
@@ -63,7 +67,9 @@ export class Land {
       const rows = { from: wide.bottom, to: wide.top };
       floatRows(gl, textures[sheet], terrain.columns, rows, numbers[sheet], channels[sheet]);
     }
-    this.reach = Math.max(this.reach, reliefReach(rowsOf(terrain, area.bottom, area.top)));
+    const changed = (heights: Float32Array) => rowsOf(heights, terrain, area.bottom, area.top);
+    this.reach = Math.max(this.reach, reliefReach(changed(terrain.relief)));
+    this.lowest = Math.min(this.lowest, least(changed(terrain.ground)));
     if (!dark) return;
     gl.deleteTexture(this.dark.texture);
     this.dark = this.darkness();
@@ -111,5 +117,12 @@ function numbersOf(terrain: Terrain): On<Float32Array> {
   };
 }
 
-const rowsOf = ({ relief, columns }: Terrain, from: number, to: number): Float32Array =>
-  relief.subarray(from * columns, (to + 1) * columns);
+const rowsOf = (
+  heights: Float32Array,
+  { columns }: Terrain,
+  from: number,
+  to: number,
+): Float32Array => heights.subarray(from * columns, (to + 1) * columns);
+
+const least = (heights: Float32Array): number =>
+  heights.reduce((low, height) => Math.min(low, height), 0);

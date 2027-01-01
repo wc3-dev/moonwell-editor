@@ -8,7 +8,8 @@ import type { mat3, mat4 } from "gl-matrix";
 import type { MapEmitter } from "../model/emitters.ts";
 import { blends, teamColorId, teamGlowId } from "../model/layers.ts";
 import { blendAs, blendFogGlsl, glaringGlsl, shownGlsl } from "./blending.ts";
-import { copyGlsl, copyUniforms, copyUnits, setCopies } from "./copies.ts";
+import { copyGlsl, copyUniforms, setCopies, setSheet } from "./copies.ts";
+import { framesGlsl, framesOf } from "./frames.ts";
 import {
   type Lighting,
   lightingUniforms,
@@ -54,7 +55,7 @@ precision highp sampler2D;
 layout(location = ${attributes.position}) in vec2 slot;
 uniform mat4 viewProjection;
 uniform mat3 camera; // toward the eye, right and up
-uniform sampler2D looks;
+uniform ivec3 looks; // where its model's frames are (frames.ts)
 uniform int look;
 uniform int frames;
 uniform int stride; // the rows from a frame to the next, none for one a frame that stands until then (posed.ts)
@@ -82,7 +83,9 @@ uniform bool unshaded;
 uniform bool unlit;
 uniform bool pbr;
 ${vertexLightGlsl}
+uniform ivec2 listed;
 ${copyGlsl}
+${framesGlsl}
 out vec2 vUv;
 out vec4 vColor;
 out vec3 vTeam;
@@ -100,12 +103,11 @@ float random() {
 }
 // A texel of the emitter's look at a frame of the loop, which goes round.
 vec4 lookAt(int texel, float frame) {
-  int rows = textureSize(looks, 0).y;
-  if (rows == 1) return texelFetch(looks, ivec2(look + texel, 0), 0);
+  int first = looks.x + look + texel;
+  if (looks.z == 0) return frameTexel(first);
   frame = mod(frame, float(frames));
   int row = min(int(frame), frames - 1) * max(stride, 1);
-  return mix(texelFetch(looks, ivec2(look + texel, row), 0),
-    texelFetch(looks, ivec2(look + texel, (row + 1) % rows), 0), fract(frame));
+  return mix(frameTexel(first + row * looks.y), frameTexel(first + (row + 1) % (looks.z + 1) * looks.y), fract(frame));
 }
 mat4 standing(float frame) {
   return transpose(mat4(lookAt(0, frame), lookAt(1, frame), lookAt(2, frame), vec4(0.0, 0.0, 0.0, 1.0)));
@@ -287,17 +289,21 @@ export type ParticleFrame = {
   camera: mat3;
   /** The clock, in seconds. */
   time: number;
+  /** The frames of all models (frames.ts), and what the layer's copies are (copies.ts). */
+  frames: WebGLTexture | null;
+  sheet: WebGLTexture | null;
   light: Lighting;
   /** Whether to draw them in the colours of their things' numbers. */
   picking: boolean;
 };
 
-const units = { picture: 0, births: 1, looks: 3, ...copyUnits };
+const units = { picture: 0, births: 1, frameTexels: 3 };
 
 /** The uniforms of its program. */
 const particleUniforms = [
   "picture",
   "births",
+  "frameTexels",
   "looks",
   ...copyUniforms,
   "viewProjection",
@@ -345,7 +351,7 @@ export class ParticlePass {
   }
 
   /** Makes ready to draw emitters in a frame. */
-  begin({ viewProjection, camera, time, light, picking }: ParticleFrame): void {
+  begin({ viewProjection, camera, time, frames, sheet, light, picking }: ParticleFrame): void {
     const { gl, uniforms } = this;
     this.time = time;
     this.picking = picking;
@@ -354,16 +360,18 @@ export class ParticlePass {
     gl.uniformMatrix3fv(uniforms.camera, false, camera);
     gl.uniform1i(uniforms.picking, picking ? 1 : 0);
     setLighting(gl, uniforms, light);
-    for (const name of ["picture", "births", "looks", "copies", "list"] as const) {
+    for (const name of ["picture", "births", "frameTexels"] as const) {
       gl.uniform1i(uniforms[name], units[name]);
     }
+    bindTexture(gl, units.frameTexels, frames);
+    setSheet(gl, uniforms, sheet);
   }
 
   /**
    * Has the emitters after go by a model's animation and give off its copies' particles: over what is there, minding its depth
    * but leaving none, unless they are picked.
    */
-  use({ stored, copies, room, strength }: Standing): void {
+  use({ stored, first, room, strength }: Standing): void {
     const { gl, uniforms } = this;
     const { looks, model } = stored;
     const { frames, rate, stride } = model.animation;
@@ -377,8 +385,8 @@ export class ParticlePass {
     gl.uniform1f(uniforms.rate, rate);
     // Whole loops do not matter, and a small number stays exact.
     gl.uniform1f(uniforms.time, this.time % (frames / rate));
-    bindTexture(gl, units.looks, looks);
-    setCopies(gl, uniforms, copies, room);
+    gl.uniform3i(uniforms.looks, ...framesOf(looks));
+    setCopies(gl, uniforms, first, room);
   }
 
   /** Draws the particles of an emitter for `copies` of its model. */

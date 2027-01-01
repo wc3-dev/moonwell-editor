@@ -130,7 +130,7 @@ internal sealed class ArchiveCheck
             }
 
             var now = EntryAt(_new.SlotOf(name, MpqLocale.Neutral), name);
-            if (_new.Decompressed(now) is not { } after || !after.AsSpan().SequenceEqual(bytes))
+            if (_new.Decompressed(now, bytes.Length) is not { } after || !after.AsSpan().SequenceEqual(bytes))
             {
                 throw Failed(Texts.Get("archive.checkBytes", ("file", name)));
             }

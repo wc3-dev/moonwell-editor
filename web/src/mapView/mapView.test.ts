@@ -727,6 +727,21 @@ describe("in a page", () => {
     expect(drawnAfter(20)).toBe(1);
   });
 
+  it("draws all the time while somebody hears how many frames it draws, and only then", () => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+    const rates: number[] = [];
+    view.attach(document.createElement("div"));
+    view.show("A", flat(), ground, []);
+    view.heard = (rate) => rates.push(rate);
+    vi.advanceTimersByTime(1100);
+    expect(rates).toEqual([expect.closeTo(62, -1), expect.closeTo(62, -1)]);
+    view.heard = null;
+    vi.advanceTimersByTime(20);
+    const { frames } = drawer();
+    vi.advanceTimersByTime(1000);
+    expect([rates.length, drawer().frames]).toEqual([2, frames]);
+  });
+
   it("reads files as the scene has them, or Classic's, and none any more once it is gone", async () => {
     const read = vi.fn(async () => null);
     view = new MapView({

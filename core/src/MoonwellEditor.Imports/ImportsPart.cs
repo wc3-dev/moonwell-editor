@@ -23,6 +23,10 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     // One of the map's own files, which this editor listed as an import before 0.5 was finished. World Editor's list never has it.
     private const string WronglyListed = "war3mapPostProcessing.txt";
 
+    // What a model and a picture can be in the map that the data name by another extension or by none.
+    private static readonly string[] ModelFiles = [".mdx", ".mdl"];
+    private static readonly string[] PictureFiles = [".blp", ".dds", ".tga"];
+
     private static readonly IReadOnlyDictionary<string, string> NoMoves = ImmutableDictionary<string, string>.Empty;
 
     private readonly Spool _spool = new();
@@ -138,6 +142,49 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         return Files.ContainsKey(name) || (!ImportPath.IsOwn(name) && IsFoundOnDisk(name));
     }
 
+    /// <summary>
+    /// Has the files that some names lead to among the imported ones from now on, where the map is an archive that does not say what they
+    /// are called, as many have that are made so that nobody opens them.
+    /// </summary>
+    /// <param name="names">The names, as data have them (see <see cref="FilePaths"/>).</param>
+    internal void FindNamed(IEnumerable<string> names)
+    {
+        if (!map.Store.IsArchive)
+        {
+            return;
+        }
+
+        foreach (var name in names.Select(ImportPath.Normal).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var extension = Path.GetExtension(name);
+            string[] others =
+                ModelFiles.Contains(extension, StringComparer.OrdinalIgnoreCase) ? ModelFiles
+                : PictureFiles.Contains(extension, StringComparer.OrdinalIgnoreCase) ? PictureFiles
+                : extension.Length == 0 ? [.. ModelFiles, .. PictureFiles] : [extension];
+            foreach (var path in others.Select(each => name[..^extension.Length] + each))
+            {
+                foreach (var mode in Enum.GetValues<ImportMode>())
+                {
+                    Finds(new ImportPath(mode, Teen: false, "", path).ToString());
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The bytes of some imported files, by their paths: an archive is opened for them only once. One that cannot be read is not among them.
+    /// </summary>
+    internal IReadOnlyDictionary<string, byte[]> ReadReadable(IReadOnlyCollection<Import> files)
+    {
+        var inMap = OnDisk(() => map.Store.ReadReadable([.. files.Select(file => file.Content.InMapAt).OfType<string>().Where(map.Store.Has)]));
+        return (
+            from file in files
+            let bytes = Edited(file) ?? (file.Content.InMapAt is { } path ? inMap.GetValueOrDefault(path) : null)
+                ?? MissingFiles.OrNull(file.Content.Read)
+            where bytes != null
+            select (file.Path, bytes)).ToDictionary(StringComparer.OrdinalIgnoreCase);
+    }
+
     /// <summary>Why no file can be put at a path, be it in place of one that is there, for the user; null when one can.</summary>
     public string? ProblemAt(string path)
     {
@@ -159,6 +206,12 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
             : Knows(Current, name) ? null
             : map.Read(name);
     }
+
+    /// <summary>The paths of the imported files, and of a campaign's maps, which are files of it too.</summary>
+    public IEnumerable<string> Paths => Files.Keys;
+
+    /// <summary>The size of such a file in bytes; null when the map has none by the path, or only lists it.</summary>
+    public long? SizeOf(string path) => Files.TryGetValue(ImportPath.Normal(path), out var file) ? file.Content.SizeIn(OnDisk(map.Store.Sizes)) : null;
 
     /// <summary>
     /// The imported files with an extension (<c>.wai</c>), by their paths, in order. Each has something that is another one once the
@@ -431,10 +484,13 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         PutList(save, files[false], files[true]);
     }
 
-    private static void PutList(SaveFiles save, IEnumerable<string> without, IEnumerable<string> with)
+    private void PutList(SaveFiles save, IEnumerable<string> without, IEnumerable<string> with)
     {
         var list = ImportList.Changed(
-            save.Read(ImportList.FileName), [.. without, WronglyListed], [.. with.Order(StringComparer.OrdinalIgnoreCase)]);
+            save.Read(ImportList.FileName),
+            [.. without, WronglyListed],
+            [.. with.Where(path => !map.Store.IsMap(path)).Order(StringComparer.OrdinalIgnoreCase)],
+            map.Store.ImportFolder);
         if (list != null)
         {
             save.Put(ImportList.FileName, list);
@@ -518,13 +574,14 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     /// <exception cref="RefusedException"><see cref="ImportsError.Disk"/>: they cannot be read.</exception>
     internal byte[]? Read(Import file) => OnDisk(() => BytesOf(file));
 
-    // Another part can have a file with changes that are not saved, as the lights do with their models.
-    private byte[]? BytesOf(Import file) =>
-        map.Parts.Where(part => part != this).Select(part => part.Now(file.Path)).FirstOrDefault(bytes => bytes != null)
-        ?? file.Content.Read();
+    private byte[]? BytesOf(Import file) => Edited(file) ?? file.Content.Read();
 
-    // The path that the map's data name a file by.
-    private static string NameOf(string path) => ImportPath.Of(path).Name;
+    // Another part can have a file with changes that are not saved, as the lights do with their models.
+    private byte[]? Edited(Import file) =>
+        map.Parts.Where(part => part != this).Select(part => part.Now(file.Path)).FirstOrDefault(bytes => bytes != null);
+
+    /// <summary>The path that the map's data name a file by.</summary>
+    internal static string NameOf(string path) => ImportPath.Of(path).Name;
 
     /// <summary>The keys (<see cref="FilePaths.Key"/>) of the paths that the map's data name files by.</summary>
     internal static HashSet<string> NamesIn(ImmutableDictionary<string, Import> files) =>
@@ -538,7 +595,8 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         return path => names.Value.Contains(FilePaths.Key(path, null));
     }
 
-    private static bool NamesFiles(string path) => ImportedFile.KindOf(path) is ImportKind.Model or ImportKind.Text or ImportKind.AiScript;
+    /// <summary>Whether a file is of a kind that names others: a model or a text.</summary>
+    internal static bool NamesFiles(string path) => ImportedFile.KindOf(path) is ImportKind.Model or ImportKind.Text or ImportKind.AiScript;
 
     // Those of some files that are not among others, or are other ones there.
     private static List<Import> Others(ImmutableDictionary<string, Import> files, ImmutableDictionary<string, Import> others) =>
@@ -736,7 +794,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         // Another part can have taken a file with the save that it brought, as an undone light's. One that was moved since is in the map
         // by its other path yet, until the next save. An archive can have a file that nobody knew the name of before it was asked for.
         var state = _state ?? State.None;
-        var listed = ImportList.Paths(list);
+        var listed = ImportList.Paths(list, map.Store.ImportFolder);
         bool IsGone(Import file) => file.Content.InMapAt is { } there && !names.ContainsKey(file.Path)
             && there.Equals(state.StoredAs(file.Path), StringComparison.OrdinalIgnoreCase) && !map.Store.Has(there)
             && !listed.Contains(file.Path, StringComparer.OrdinalIgnoreCase);

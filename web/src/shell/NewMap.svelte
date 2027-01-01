@@ -16,7 +16,17 @@ import {
   newMapRules as rules,
   toolRules,
 } from "../bridge/index.ts";
-import { Choice, Dialog, DialogButton, onlyIn, Select, TilePicture, t } from "../controls/index.ts";
+import {
+  Choice,
+  Dialog,
+  DialogButton,
+  icons,
+  onlyIn,
+  Select,
+  TextButton,
+  TilePicture,
+  t,
+} from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 
@@ -212,6 +222,13 @@ async function make(): Promise<void> {
     {/if}
     {#if problem}<p class="m-0 text-warning" role="alert">{problem}</p>{/if}
   </div>
+  {#snippet status()}
+    <div class="mr-auto">
+      <TextButton disabled={making} onclick={() => (shell.dialog = "compositeMap")}>
+        <icons.puzzle size={13} />{t("command.compositeMap")}
+      </TextButton>
+    </div>
+  {/snippet}
   {#snippet actions()}
     <DialogButton look="primary" disabled={!ready} onclick={make}>
       {making ? t("newMap.making") : t("newMap.make")}

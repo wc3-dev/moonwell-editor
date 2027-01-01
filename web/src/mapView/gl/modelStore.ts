@@ -1,31 +1,27 @@
 /** The models and textures on the graphics card, each loaded once however many batches draw it. */
 import type { GraphicsMode, Reading, Use } from "../../bridge/index.ts";
 import type { LayerTexture } from "../model/layers.ts";
-import type { MapGeoset, MapModel, Pose } from "../model/model.ts";
+import type { MapModel, Pose } from "../model/model.ts";
 import { readApart } from "../model/modelReader.ts";
+import { FrameStore, type Frames } from "./frames.ts";
 import { particleCorners, slotFloats } from "./particles.ts";
 import { attributes } from "./posed.ts";
 import { floatTexture } from "./program.ts";
 import { loadTexture } from "./textureFile.ts";
 import { dropTexture, isClear, makeTexture } from "./textures.ts";
-
-/** A geoset on the card: its vertices, and the triangles between them. */
-export type GeosetBuffers = { vao: WebGLVertexArrayObject; triangles: WebGLBuffer };
+import { type GeosetPlace, VertexStore } from "./vertices.ts";
 
 /** An emitter's particles on the card: their corners, how many indices make their triangles, and when each is born. */
 export type EmitterBuffers = { vao: WebGLVertexArrayObject; count: number; births: WebGLTexture };
 
-/**
- * A model on the card: its geosets' vertices and its emitters' particles, in the model's order, and its animation's frames, a
- * row each.
- */
+/** A model on the card: where its geosets and its animation's frames are, and its emitters' particles, in the model's order. */
 export type StoredModel = {
   model: MapModel;
-  buffers: GeosetBuffers[];
+  geosets: GeosetPlace[];
   emitters: EmitterBuffers[];
   /** The poses of its bones; null for a model that is stored as it stands. */
-  poses: WebGLTexture | null;
-  looks: WebGLTexture;
+  poses: Frames | null;
+  looks: Frames;
 };
 
 /** How a file is read: Classic's own with `classic`, whatever the mode. */
@@ -61,9 +57,12 @@ export async function loadModel(
 export class ModelStore {
   private readonly models = new Map<string, Promise<StoredModel | null>>();
   private readonly textures = new Map<string, Promise<WebGLTexture | null>>();
+  private readonly vertices: VertexStore;
+  private readonly frames: FrameStore;
+  /** What the emitters have. */
   private readonly buffers: WebGLBuffer[] = [];
   private readonly arrays: WebGLVertexArrayObject[] = [];
-  private readonly frames: WebGLTexture[] = [];
+  private readonly births: WebGLTexture[] = [];
   /** The textures that show nothing anywhere. */
   private readonly clear = new WeakSet<WebGLTexture>();
   private stopped = false;
@@ -72,7 +71,16 @@ export class ModelStore {
     private readonly gl: WebGL2RenderingContext,
     private readonly files: Files,
     private readonly mode: GraphicsMode,
-  ) {}
+  ) {
+    this.vertices = new VertexStore(gl);
+    this.frames = new FrameStore(gl);
+  }
+
+  /** Writes to the card what is new of the models, before something is drawn of them; gives the frames of them all. */
+  send(): WebGLTexture | null {
+    this.vertices.send();
+    return this.frames.send();
+  }
 
   /** The model at a path in a pose, Classic's with `classic`; null when it is missing or cannot be read. */
   model(path: string, pose: Pose, classic: boolean): Promise<StoredModel | null> {
@@ -134,61 +142,27 @@ export class ModelStore {
 
   private stored(model: MapModel): StoredModel {
     const { gl } = this;
-    const { bones, boneTexels, poses, poseFrames, looks, values } = model.animation;
+    const { bones, boneTexels, poses, looks, values } = model.animation;
     return {
       model,
-      buffers: model.geosets.map((geoset) => this.geoset(geoset)),
+      geosets: model.geosets.map((geoset) => this.vertices.put(geoset)),
       emitters: model.emitters.map((emitter) => {
         const { corners, indices } = particleCorners(emitter);
-        const vao = this.array([[attributes.position, corners, slotFloats]]);
+        const vao = gl.createVertexArray();
+        this.arrays.push(vao);
+        gl.bindVertexArray(vao);
+        this.buffer(gl.ARRAY_BUFFER, corners);
+        gl.enableVertexAttribArray(attributes.position);
+        gl.vertexAttribPointer(attributes.position, slotFloats, gl.FLOAT, false, 0, 0);
         this.buffer(gl.ELEMENT_ARRAY_BUFFER, indices);
         gl.bindVertexArray(null);
         const births = floatTexture(gl, emitter.births.length, 1, emitter.births);
-        this.frames.push(births);
+        this.births.push(births);
         return { vao, count: indices.length, births };
       }),
-      poses: bones > 0 ? this.rows(bones * boneTexels, poseFrames, poses) : null,
-      looks: this.rows(looks, values.length / Math.max(looks * 4, 1), values),
+      poses: bones > 0 ? this.frames.put(poses, bones * boneTexels) : null,
+      looks: this.frames.put(values, looks),
     };
-  }
-
-  // A vertex array of a geoset.
-  private geoset(geoset: MapGeoset): GeosetBuffers {
-    const { gl } = this;
-    const { positions, normals, tangents, coordinates, bones, weights, indices } = geoset;
-    const [first = new Float32Array(), second = first] = coordinates;
-    const vao = this.array([
-      [attributes.position, positions, 3],
-      [attributes.normal, normals, 3],
-      ...(tangents ? [[attributes.tangent, tangents, 4] as const] : []),
-      [attributes.coordinates, first, 2],
-      [attributes.moreCoordinates, second, 2],
-    ]);
-    this.buffer(gl.ARRAY_BUFFER, bones);
-    gl.enableVertexAttribArray(attributes.bones);
-    gl.vertexAttribIPointer(attributes.bones, 4, gl.UNSIGNED_SHORT, 0, 0);
-    this.buffer(gl.ARRAY_BUFFER, weights);
-    gl.enableVertexAttribArray(attributes.weights);
-    gl.vertexAttribPointer(attributes.weights, 4, gl.UNSIGNED_BYTE, true, 0, 0);
-    const triangles = this.buffer(gl.ELEMENT_ARRAY_BUFFER, indices);
-    gl.bindVertexArray(null);
-    return { vao, triangles };
-  }
-
-  // A vertex array with these lists of numbers at these places, so many a vertex; it stays bound.
-  private array(
-    lists: readonly (readonly [place: number, numbers: Float32Array, size: number])[],
-  ): WebGLVertexArrayObject {
-    const { gl } = this;
-    const vao = gl.createVertexArray();
-    this.arrays.push(vao);
-    gl.bindVertexArray(vao);
-    for (const [place, numbers, size] of lists) {
-      this.buffer(gl.ARRAY_BUFFER, numbers);
-      gl.enableVertexAttribArray(place);
-      gl.vertexAttribPointer(place, size, gl.FLOAT, false, 0, 0);
-    }
-    return vao;
   }
 
   private buffer(target: number, data: AllowSharedBufferSource): WebGLBuffer {
@@ -200,27 +174,14 @@ export class ModelStore {
     return buffer;
   }
 
-  // Frames of numbers as a texture, a row a frame; a texel at least, for a model that draws nothing.
-  private rows(width: number, height: number, values: Float32Array): WebGLTexture {
-    const { gl } = this;
-    const texture = gl.createTexture();
-    const [across, down] = [Math.max(width, 1), Math.max(height, 1)];
-    const data = values.length > 0 ? values : null;
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, across, down, 0, gl.RGBA, gl.FLOAT, data);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    this.frames.push(texture);
-    return texture;
-  }
-
   dispose(): void {
     const { gl } = this;
     this.stopped = true;
     for (const array of this.arrays) gl.deleteVertexArray(array);
     for (const buffer of this.buffers) gl.deleteBuffer(buffer);
-    for (const texture of this.frames) gl.deleteTexture(texture);
+    for (const texture of this.births) gl.deleteTexture(texture);
+    this.vertices.dispose();
+    this.frames.dispose();
     for (const made of this.textures.values())
       void made.then((texture) => dropTexture(gl, texture));
   }

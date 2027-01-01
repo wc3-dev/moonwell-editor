@@ -11,6 +11,7 @@ import TriggersToolbar from "./TriggersToolbar.svelte";
 export function triggers(shell: Shell, lists: ObjectLists, scripts: ScriptEditor): PageSubject {
   const editor = new TriggerEditor(shell, lists, scripts);
   return {
+    of: "map",
     page: {
       id: "showTriggers",
       keys: ["Ctrl+2"],

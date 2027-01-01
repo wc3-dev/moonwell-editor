@@ -27,6 +27,7 @@ Each folder in `src/` is a module. What another module may use of it is what its
 | `triggers`     | The trigger page: the tree, what is selected in it, and dialogs             | Controls, bridge, settings, lists, functions, scripts                      |
 | `ai`           | The AI page: the parts of an AI, its lists, and what can be added to them   | Controls, bridge, settings, lists, values, functions, scripts              |
 | `mapSettings`  | The map's settings in their window: fields, players, forces, technology     | Controls, bridge, settings, lists, values, fields                          |
+| `campaign`     | The Campaign Editor: a campaign's buttons and maps, and its settings' data  | Controls, bridge, settings, lists, values, fields                          |
 | `console`      | What is wrong with the map, and the shells, in xterm.js                     | Controls, bridge, settings                                                 |
 | `shell`        | Everything around the pages (below)                                         | Controls, bridge, settings                                                 |
 
@@ -73,6 +74,16 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   page (`Subject.settings`), as those of the map (mdlsvensson, 2026-12-31). A subject opens it by `Shell.showSettings`. Its commands count
   while its tab shows, with undo, redo and save. What goes to the settings counts on every tab, and nothing else does. That window lets
   commands run with `commands`; any other dialog has all keys, also one that comes over it (`dialogHasKeys`).
+
+- **A map and a campaign can be open beside each other,** and the user is at one of the two (`Opened`, `Session.at`). `Shell.map` is that one, and
+  so is what the core answers for. A subject or a command can be of one of them alone (`of`): the shell shows no page of the other, and none of its
+  commands is offered or has a key. What says nothing is of both, as the objects and the files are. The map's settings have sections for each
+  (`sections.ts`), and their tab is called Campaign Settings there.
+- **The switch at the top always has all pages:** the map's, and at its end the campaign's own. It turns to the other one of the two where it
+  has to (`EditorShell.goTo`). A campaign has a switch of its own in the tool row, as its objects and files are other ones than the map's.
+  Where no campaign is open, that place has what makes or opens one (`NoCampaign.svelte`).
+- **What an editor remembers of a map is kept by the map's id** (`PerMap`), such as what is selected, so it is there again when the user comes
+  back from the campaign. The history has the places of both, and back turns to the other one too.
 
 - **A command** has an id, a name, its keys, and what it does. Once a subject has it, it is in the palette and in the list of
   hotkeys, and its key works while the subject's page shows. The id is its name in the user's `hotkeys.json`, so it never
@@ -142,6 +153,16 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   while it is hidden, as shells run in it, and has its setting among the general ones.
 - **The window** has no title bar of its own: the page draws it, and works the window through the core (`shell/frame.svelte.ts`).
   When the user closes it, the page has to answer at once, and says when it may close: after a save that runs, if that went well. In a browser there is no window.
+
+### Composite maps
+
+The dialog that pieces maps together (`shell/compositeMap/`) shows them on a stage as they will lie. `pieces.ts` works out where each is,
+in tiles, and turns and mirrors a piece as the core does. What the user laid out is in `Composite`, which the shell keeps, so it is still
+there when the dialog was closed. While a map is dragged the stage keeps its scale and its place, and fits itself to all maps after that.
+
+The same dialog, by the same title, makes a new map (Create Composite Map, in the dialog of a new map) and adds maps to the open one (Join
+Terrain to This Map, in the Tools menu). For the second there is a `Composite` for each open map, with that map as its first piece (`isOpen`): it
+can be moved, and nothing else. The terrain hands the shell what it takes (`Subject.compositeMaker`), as its messages are its own.
 
 ## The areas
 
@@ -290,8 +311,11 @@ UTF-8, which the package does not know either, so they are made right after it.
 
 What a model shows is worked out in `mapView/model/`, from its file alone and without WebGL: which animation it plays, where its
 bones are in each frame, how its layers look and what its emitters give off (`mapModel`). `gl/models.ts` draws the copies of it,
-with `modelStore.ts` for what is on the card, `dressed.ts` for the textures of its layers, `modelPass.ts` for the geosets,
-`castPass.ts` for their shadows and `particles.ts` for the particles. Nothing is kept of a particle between frames: the clock says
+with `modelStore.ts` for what is on the card (all models' vertices in `vertices.ts`, their animations' frames in `frames.ts`),
+`dressed.ts` for the textures of its layers, `modelPass.ts` for the geosets,
+`castPass.ts` for their shadows and `particles.ts` for the particles. Where models cover one another many times over, as the trees of a
+forest do, how far away they are is drawn ahead of them, so that the card lights only what shows (`ahead.ts`). For that it has to put
+each corner at the very same place in two shaders, which nothing promises: it is tried once, and not done on a card that does not. Nothing is kept of a particle between frames: the clock says
 where each one is. A shader never gets the clock itself, but how far into its round something is: the numbers there have so few digits
 that all would go in steps once the page is open for days.
 
@@ -336,17 +360,17 @@ What is solid is drawn before what blends. Among what blends the order counts, a
 
 A texture unit belongs to one thing, so a pass does not undo another's:
 
-| Units  | What is read there                                                             |
-| ------ | ------------------------------------------------------------------------------ |
-| 0 to 6 | The layer's own. Each binds the first; what loads between frames is made there |
-| 7      | The sun's shadow map                                                           |
-| 8      | The pathing                                                                    |
-| 9      | The cliffs' joined normals                                                     |
-| 10     | The dark outside the playable area, and Classic's baked shadows                |
-| 11, 12 | The sky's two cube maps                                                        |
-| 13     | The table of how much a surface mirrors                                        |
-| 14, 15 | A model's copies, and the list of those a view sees                            |
-| 16, 17 | The regions of each cell, and the list of them                                 |
+| Units  | What is read there                                                     |
+| ------ | ---------------------------------------------------------------------- |
+| 0 to 6 | The layer's own, 3 the models' frames. What loads is made in the first |
+| 7      | The sun's shadow map                                                   |
+| 8      | The pathing                                                            |
+| 9      | The cliffs' joined normals                                             |
+| 10     | The dark outside the playable area, and Classic's baked shadows        |
+| 11, 12 | The sky's two cube maps                                                |
+| 13     | The table of how much a surface mirrors                                |
+| 14, 15 | The copies of a layer's models, and the list of those a view sees      |
+| 16, 17 | The regions of each cell, and the list of them                         |
 
 A shader may read sixteen textures at least, but from any of the units, of which WebGL2 has at least thirty-two.
 WebGL refuses to draw into a texture that a program in use could read, so passes read the target's copies.
@@ -354,11 +378,21 @@ WebGL refuses to draw into a texture that a program in use could read, so passes
 A whole map in Definitive Edition is ten million triangles a frame. What makes that slow is seldom the graphics card, but what
 it is told:
 
+- **Bind nothing that a draw can read for itself.** To go on to another vertex array costs some 7 microseconds a draw, to another
+  texture 3 to 5, and the draw itself half of one (measured 2027-01-01). So all models' vertices lie in one
+  vertex array (`gl/vertices.ts`), all their animations' frames in one texture (`gl/frames.ts`), and all copies of a layer's batches in
+  one (`CopySheet`): a draw is told by numbers where its own are. Only what a layer shows is a texture of its own.
+- **Draw at once what differs in nothing else.** The shadows need no textures but for what has holes, so most of them go in a few
+  calls (`gl/multiDraw.ts`), with what each draw goes by in a buffer (`recordedGlsl`). Where the browser cannot do that, they are drawn
+  one by one.
+- **Draw no shadow that nobody sees.** What the sun sees is more than what the camera does: only what can throw a shadow on something in
+  view is drawn for it (`castingPlanes` in `gl/culling.ts`).
 - **Write to it rarely, and much at once.** Each write costs the browser some 40 microseconds, however little it writes, and has
   it look again at every draw that reads the buffer. What a model's copies are is written once. Which of them a view sees goes
   in one write (`gl/copies.ts`), and only once the view has moved (`gl/sight.ts`).
 - **Set few uniforms a draw.** What a layer is goes in one (`gl/posed.ts`).
 - **Draw nothing twice.** Only the shadows need another view, and their shaders work out nothing but how far away things are.
+- **Make nothing in what runs for every copy.** A camera that moves has all copies of the map looked through, twice (`seen`).
 - **`flat` between the shaders** is as fast as the rest only because of `takeFirstCorner` (`gl/host.ts`).
 
 ### How a map shows soon

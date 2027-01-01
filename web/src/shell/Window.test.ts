@@ -863,10 +863,13 @@ describe("the menus", () => {
     await fireEvent.click(button("File"));
     expect(await names()).toEqual([
       "New Map… Ctrl N",
+      "New Campaign…",
       "Open Map… Ctrl O",
       "Open Folder… Ctrl Shift O",
+      "Open Campaign…",
       "Save Map Ctrl S",
       "Save Map As… Ctrl Shift S",
+      "Close Map",
       "Reload Map from Disk",
       "Preferences Ctrl ,",
     ]);
@@ -896,7 +899,7 @@ describe("the menus", () => {
     expect(all("edit")).toEqual(["Does turnThing", "Undo", "Redo"]);
     shell.show("showObjects");
     expect(all("edit")).toEqual(["Does rename", "Undo", "Redo"]);
-    expect(all("tools")).toEqual(["Does mapHeights"]);
+    expect(all("tools")).toEqual(["Does mapHeights", "Join Terrain to This Map…"]);
   });
 
   it("have the maps opened last, but for the one that is open and those that are gone", async () => {

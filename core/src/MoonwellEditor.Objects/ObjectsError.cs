@@ -29,4 +29,7 @@ public enum ObjectsError
 
     /// <summary>Another object of the kind has the id.</summary>
     IdTaken,
+
+    /// <summary>The object is one of the campaign that the map is in, where it can be deleted.</summary>
+    OfCampaign,
 }

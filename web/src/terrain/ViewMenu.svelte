@@ -117,6 +117,7 @@ function close(): void {
       {@render check(t("terrain.sight.limit"), sight.limited, () => (sight.limited = !sight.limited))}
       {@render check(t("terrain.sight.lock"), sight.locked, () => (sight.locked = !sight.locked))}
       {@render check(t("terrain.sight.letterbox"), sight.letterbox, () => (sight.letterbox = !sight.letterbox))}
+      {@render check(t("terrain.fpsCounter"), settings.fpsCounter, () => (settings.fpsCounter = !settings.fpsCounter))}
       <div class="my-1.5 border-t border-line-faint"></div>
       <div class="mb-1.5 flex items-center gap-2 px-1.5">
         <span class="w-14 text-faint">{t("terrain.hour")}</span>

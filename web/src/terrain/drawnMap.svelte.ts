@@ -73,8 +73,12 @@ export class DrawnMap {
   /** The asking under way; null when all that is wanted is there. */
   #asking: Promise<void> | null = null;
 
-  constructor(view: MapView) {
+  readonly #isOpen: (map: MapInfo) => boolean;
+
+  /** @param isOpen Whether a map is the one that the core has in front: it says nothing of one behind that. */
+  constructor(view: MapView, isOpen: (map: MapInfo) => boolean = () => true) {
     this.#view = view;
+    this.#isOpen = isOpen;
   }
 
   /** The scene as it is drawn; null for none. */
@@ -153,6 +157,8 @@ export class DrawnMap {
       try {
         await this.#take(done);
       } catch (error) {
+        // What it was asked for another one tells nothing.
+        if (this.#isLate(done)) continue;
         problem = errorText(error);
         // Whatever it was, the next edit takes the whole map again.
         this.#taken = null;
@@ -175,7 +181,9 @@ export class DrawnMap {
   }
 
   #isLate({ map, mode }: Wanted): boolean {
-    return this.#wanted?.map.info !== map.info || this.#wanted.mode !== mode;
+    return (
+      this.#wanted?.map.info !== map.info || this.#wanted.mode !== mode || !this.#isOpen(map.info)
+    );
   }
 
   // The whole map; null when it came too late.

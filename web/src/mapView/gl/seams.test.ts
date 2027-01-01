@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CliffPiece } from "../../bridge/index.ts";
-import { changedCorners, copiesNear, cornersOf, runsOf, SeamlessNormals } from "./seams.ts";
+import { runsOf } from "./runs.ts";
+import { changedCorners, copiesNear, cornersOf, SeamlessNormals } from "./seams.ts";
 import { anyGl, type FakeFloats } from "./testing.ts";
 
 vi.mock("./program.ts", async () => (await import("./testing.ts")).floatTextures);

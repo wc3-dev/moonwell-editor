@@ -43,6 +43,14 @@ internal static class StartLocations
         }
     }
 
+    /// <summary>Moves a start location to where a town can stand.</summary>
+    public static void Move(TerrainEdit edit, int number)
+    {
+        var others = edit.State.Things.All.Where(each => each.Key != number && each.Value.IsStart()).Select(each => ThingEdits.PlaceOf(each.Value));
+        var spot = Free(edit.State, [.. others]).First();
+        ThingEdits.Each(edit, [number], start => start.Position = new Vector3(spot, edit.GroundAt(spot.X, spot.Y)));
+    }
+
     private static void At(TerrainEdit edit, int player, Vector2 place) => edit.SetInfo(info =>
     {
         var at = info.Players.FindIndex(each => each.Id == player);

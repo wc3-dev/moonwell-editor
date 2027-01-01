@@ -85,15 +85,15 @@ function geosetOf(
   index: number,
   layers: DrawnLayer[] = [],
 ): Drawn[] {
-  const buffers = stored.buffers[index];
-  if (!buffers) return [];
+  const place = stored.geosets[index];
+  if (!place) return [];
   const { positions, normals } = geoset;
   // One that does not blend a texture that is clear all over.
   const shows = ({ layer, texture, pages }: DrawnLayer) =>
     !layer.blend || [texture, ...(pages?.values() ?? [])].some((each) => !store.isClear(each));
   const seen = layers.filter(shows);
   const body = seen.find(({ layer }) => layer.blend <= blends.blend) ?? seen[0];
-  return [{ ...buffers, geoset, layers, body, positions, normals, joined: null }];
+  return [{ place, geoset, layers, body, positions, normals, joined: null }];
 }
 
 function emitterOf(

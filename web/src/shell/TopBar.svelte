@@ -1,7 +1,7 @@
 <script lang="ts">
 /**
- * The top of the window, in one row: back and forward, the menus, the switch between the editors, the open map's name, Play, and
- * the window's buttons. The window treats a drag region as its caption: dragging and snapping it, a double click to maximize, its
+ * The top of the window, in one row: back and forward, the menus, the switch between the editors with the campaign's at its end, the
+ * open map's name, Play, and the window's buttons. The window treats a drag region as its caption: dragging and snapping it, a double click to maximize, its
  * menu on a right click. In a browser there is no window, and no buttons for it.
  */
 import {
@@ -35,6 +35,8 @@ const names: Record<MenuName, string> = {
   tools: t("menu.title.tools"),
   help: t("menu.title.help"),
 };
+/** The menus that there are: what is among the tools is for a map alone. */
+const menus = $derived(menuNames.filter((name) => name !== "tools" || shell.opened === "map"));
 const titles: Record<MenuName, HTMLElement | undefined> = $state({
   file: undefined,
   edit: undefined,
@@ -64,8 +66,8 @@ function enterMenu(name: MenuName): void {
 /** The menu beside the open one, round the ends. */
 function goBeside(by: 1 | -1): void {
   if (!open) return;
-  const at = menuNames.indexOf(open) + by + menuNames.length;
-  open = menuNames[at % menuNames.length] ?? null;
+  const at = menus.indexOf(open) + by + menus.length;
+  open = menus[at % menus.length] ?? null;
 }
 
 // The history hangs from an arrow that is held down.
@@ -122,7 +124,7 @@ const button =
     {@render arrow("back")}
     {@render arrow("forward")}
     <div class="ml-1 flex items-center gap-px self-stretch" role="group" aria-label={t("topBar.menus")}>
-      {#each menuNames as name (name)}
+      {#each menus as name (name)}
         <button
           type="button"
           class="dropdown rounded-[2px] border border-transparent px-2 py-0.5 text-soft hover:bg-hover hover:text-normal [app-region:no-drag]"
@@ -142,9 +144,12 @@ const button =
     role="group"
     aria-label={t("topBar.pages")}
   >
-    {#each shell.pages as subject (subject.page.id)}
+    {#each shell.switched as subject (subject.page.id)}
       {@const { id, name, icon: Icon } = subject.page}
-      {@const shows = shell.page === subject.page}
+      {@const shows = shell.isAt(subject)}
+      {#if subject.of === "campaign"}
+        <span class="mx-1 h-4 w-px bg-line" aria-hidden="true"></span>
+      {/if}
       <button
         type="button"
         class="tool-button flex items-center gap-1.5 px-2 {shows
@@ -153,8 +158,8 @@ const button =
         title={nameWithKey(shell, name, id)}
         aria-label={name}
         aria-pressed={shows}
-        disabled={shell.page === null}
-        onclick={() => shell.show(id)}
+        disabled={!shell.canGoTo(subject)}
+        onclick={() => shell.goTo(subject)}
       >
         <Icon size={16} />
         <span class="max-[1040px]:hidden">{subject.page.short ?? name}</span>
@@ -266,7 +271,7 @@ const button =
   <Menu
     label={t("topBar.history")}
     items={steps[way].map(({ visit, by }) => ({
-      name: visit.place.name(),
+      name: shell.history.nameOf(visit),
       note: visit.place.note,
       run: () => shell.walk(by),
     }))}

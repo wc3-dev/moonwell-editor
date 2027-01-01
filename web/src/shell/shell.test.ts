@@ -200,7 +200,7 @@ describe("the game's data", () => {
     const shell = new EditorShell(() => []);
     tellGame(loaded);
     answers["gameData.choose"] = () => answered(loaded);
-    await Promise.all([shell.game.choose(), shell.game.choose(), shell.session.ask(true)]);
+    await Promise.all([shell.game.choose(), shell.game.choose(), shell.session.ask("archive")]);
     expect(core.names).toEqual(["gameData.choose"]);
   });
 
@@ -320,14 +320,33 @@ describe("the commands", () => {
 
   it("are offered when they can run where the user is", async () => {
     expect(offered()).toEqual([
-      ...["settings", "showHotkeys", "newMap", "openArchive", "openFolder"],
+      ...[
+        "settings",
+        "showHotkeys",
+        "newMap",
+        "newCampaign",
+        "compositeMap",
+        "openArchive",
+        "openFolder",
+        "openCampaign",
+      ],
       ...["openErrorLog", "about"],
     ]);
     await shell.session.open("A");
     expect(offered()).toEqual([
       ...["save", "saveAs", "undo", "redo", "copyObject", "deleteObject", "nextGrid"],
-      ...["stageOnly", "settings", "showHotkeys", "newMap", "openArchive", "openFolder"],
-      ...["reload", "openErrorLog", "about", "showObjects", "nextPage", "previousPage"],
+      ...[
+        "stageOnly",
+        "settings",
+        "showHotkeys",
+        "newMap",
+        "newCampaign",
+        "compositeMap",
+        "openArchive",
+        "openFolder",
+        "openCampaign",
+      ],
+      ...["closeMap", "reload", "openErrorLog", "about", "showObjects", "nextPage", "previousPage"],
     ]);
   });
 
