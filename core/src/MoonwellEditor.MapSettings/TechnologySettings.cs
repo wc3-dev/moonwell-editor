@@ -36,7 +36,7 @@ internal sealed class TechnologySettings(OpenMap map)
             return new TechnologyView(Texts.Get("mapSettings.noInfo"), [], [], [], [], new Dictionary<string, int>());
         }
 
-        var players = info.Players.Select(player => player.Id).Order().ToList();
+        var players = PlayerSettings.PlayersOf(info).Select(player => player.Id).Order().ToList();
         return new TechnologyView(
             map.Store.WriteProblem(MapInfo.FileName),
             [.. Flags.Where(flag => info.MapFlags.HasFlag(flag.Flag)).Select(flag => flag.Kind)],

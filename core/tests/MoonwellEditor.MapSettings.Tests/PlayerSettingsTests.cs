@@ -47,6 +47,23 @@ public sealed class PlayerSettingsTests : IDisposable
         Assert.Equal("Nine", _map.Players.View().Players[9].Name);
     }
 
+    [Theory]
+    [InlineData(32)]
+    [InlineData(-1)]
+    public void A_player_with_a_number_that_no_force_has_room_for_does_not_keep_the_others_from_showing(int number)
+    {
+        _map.PutInfo(info => info.Players.Add(new PlayerData(number)
+        {
+            AllyLowPriorityFlags = new(1), AllyHighPriorityFlags = new(0), EnemyLowPriorityFlags = new(0), EnemyHighPriorityFlags = new(0),
+        }));
+
+        var view = _map.Players.View();
+        Assert.Equal(MapPlayerController.User, view.Players[0].Controller);
+        Assert.Equal([0], Assert.Single(view.Forces).Players);
+        Assert.Empty(view.AllyPriorities);
+        Assert.Equal([0], _map.Technology.View().Players);
+    }
+
     [Fact]
     public void A_race_to_choose_says_so_in_the_flags_too()
     {
