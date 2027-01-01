@@ -189,45 +189,33 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
     /// <inheritdoc cref="Write"/>
     public KeptTriggers? Switch(SaveFiles save, TriggerDocument? triggers, TriggerState? saved)
     {
+        TriggerCatalog catalog;
+        try
+        {
+            catalog = functions.Need();
+        }
+        catch (Bridge.RefusedException refused)
+        {
+            return Leave(refused.Message);
+        }
+
         var info = TriggersPart.InfoIn(name => Whole(save, name))!;
         var name = ScriptFile.NameOf(info.ScriptLanguage);
+        var blank = BlankMap.Files(info.ScriptLanguage == ScriptLanguage.Lua, [.. PlacedScript.SourceFiles, name]);
+        byte[]? Blank(string file) => blank.GetValueOrDefault(file);
+        var none = TriggerDocument.Read(Blank, catalog);
+        var had = none.Kept(none.State, TriggersPart.InfoIn(Blank));
 
         // A save that failed can have put a script there already, and that one is made from the map's files. JASS would be in the Lua as it is:
         // code that was switched off when the map got the other language, or that of a map whose info says another one than its script has.
         var problem = map.Store.WriteProblem(name)
             ?? (triggers != null && _switched == null ? AgainstAnew(save.Before, triggers, saved!) : null)
             ?? (info.ScriptLanguage == ScriptLanguage.Lua ? triggers?.CodeFrom(Then(saved!)) : null);
-        IReadOnlyDictionary<string, byte[]?>? blank = null;
-        KeptTriggers? had = null;
-        TriggerCode? code = null;
-        if (problem == null)
-        {
-            try
-            {
-                var catalog = functions.Need();
-                if (triggers != null)
-                {
-                    blank = BlankMap.Files(info.ScriptLanguage == ScriptLanguage.Lua, [.. PlacedScript.SourceFiles, name]);
-                    byte[]? BlankFile(string file) => blank.GetValueOrDefault(file);
-                    var none = TriggerDocument.Read(BlankFile, catalog);
-                    had = none.Kept(none.State, TriggersPart.InfoIn(BlankFile));
-                    code = triggers.Code(info, out problem, had);
-                }
-            }
-            catch (Bridge.RefusedException refused)
-            {
-                problem = refused.Message;
-            }
-        }
-
+        var code = problem == null ? triggers?.Code(info, out problem, had) : null;
         if (code == null)
         {
-            save.Note(Texts.Get("script.notSwitched", ("reason", problem ?? "")));
-            _left = Stays(save, triggers, saved);
-            return _left.Triggers?.Known;
+            return Leave(problem ?? "");
         }
-
-        byte[]? Blank(string file) => blank!.GetValueOrDefault(file);
 
         var objects = ObjectsIn(save);
         var change = PlacedScript.Write(
@@ -258,7 +246,7 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
         var files = PlacedScript.SourceFiles.ToDictionary(file => file, Blank);
         _left = new Behind(
             change.Behind.ToDictionary(part => part, _ => (FilesBefore)files),
-            change.TriggersBehind ? new TriggersBefore(had! with { Script = ScriptFile.HashOf(bytes) }, files) : null,
+            change.TriggersBehind ? new TriggersBefore(had with { Script = ScriptFile.HashOf(bytes) }, files) : null,
             unread);
         if (!save.Copies)
         {
@@ -266,6 +254,13 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
         }
 
         return _left.Triggers?.Known;
+
+        KeptTriggers? Leave(string reason)
+        {
+            save.Note(Texts.Get("script.notSwitched", ("reason", reason)));
+            _left = Stays(save, triggers, saved);
+            return _left.Triggers?.Known;
+        }
     }
 
     /// <summary>Notes that a save has written everything.</summary>
