@@ -54,14 +54,15 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
             new HashSet<string>());
 
     /// <summary>
-    /// Whether a save gives the script the other language: the map's info says that it has it, and the script there is does not.
+    /// Whether a save gives the script the other language: the map's info says that it has it, and the script there is does not. One that
+    /// lies there in the new language when the info gets that is not the map's.
     /// </summary>
     public bool Switches(SaveFiles save)
     {
         try
         {
             return TriggersPart.InfoIn(name => Whole(save, name)) is { ScriptLanguage: var language }
-                && (_switched == language || (Find(language) == null && Find(Other(language)) != null));
+                && (_switched == language || (Find(Other(language)) != null && (Find(language) == null || IsNew(language))));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -70,6 +71,10 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
         }
 
         string? Find(ScriptLanguage language) => ScriptFile.Find(language, map.Store.IsArchive, save.Read);
+
+        // A save that failed can have left the one of the language that was taken back.
+        bool IsNew(ScriptLanguage language) =>
+            _switched == null && TriggersPart.InfoIn(save.Before) is { } before && before.ScriptLanguage != language;
     }
 
     /// <summary>Goes on from what the save left behind that made the map's files from another map.</summary>
@@ -215,6 +220,11 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
         foreach (var note in change.Notes)
         {
             save.Note(note);
+        }
+
+        if (_switched == null && save.Read(name) != null)
+        {
+            save.Note(Texts.Get("script.replaced", ("name", name)));
         }
 
         var unread = NoteUnread(save, objects, change);

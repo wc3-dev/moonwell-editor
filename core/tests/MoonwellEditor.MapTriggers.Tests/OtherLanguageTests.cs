@@ -99,6 +99,50 @@ public sealed class OtherLanguageTests(ITestOutputHelper output)
         Assert.Contains("gg_trg_Untitled_Trigger_001", map.Script, StringComparison.Ordinal);
     }
 
+    // As another tool leaves one, or a save that stopped halfway.
+    [Fact]
+    public void One_in_the_other_language_that_lies_there_already_is_not_taken_for_the_maps()
+    {
+        using var map = EditedMap.Small();
+        map.Map.Store.Write([("war3map.j", "// an old one\nfunction main takes nothing returns nothing\nendfunction\n"u8.ToArray())]);
+
+        map.Info(Switch);
+        var note = map.Save();
+
+        Assert.Contains("war3map.j was in the map already", note, StringComparison.Ordinal);
+        Assert.False(map.Lua);
+        Assert.Contains("call InitBlizzard(  )", map.Script, StringComparison.Ordinal);
+
+        map.Info(Switch);
+        note = map.Save();
+
+        Assert.DoesNotContain("already", note, StringComparison.Ordinal);
+        Assert.True(map.Lua);
+        Assert.Null(map.OnDisk("war3map.j"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void One_that_a_failed_save_left_is_written_again_without_a_word_or_stays_out_of_it(bool back)
+    {
+        using var map = EditedMap.Small();
+        var script = map.Script;
+        map.Info(Switch);
+        map.SaveHalf("war3map.w3i");
+        Assert.NotNull(map.OnDisk("war3map.j"));
+        Assert.NotNull(map.OnDisk("war3map.lua"));
+        if (back)
+        {
+            map.Info(Switch);
+        }
+
+        Assert.DoesNotContain("already", map.Save(), StringComparison.Ordinal);
+
+        Assert.Equal(back, map.Lua);
+        Assert.Contains(back ? script : "call InitBlizzard(  )", map.Script, StringComparison.Ordinal);
+    }
+
     [InstallFact]
     public void A_map_with_scripts_of_its_own_says_that_it_cannot()
     {

@@ -790,7 +790,8 @@ saved all the same. More kinds of code stay out:
   `// INLINED!!` behind them, and the save puts those calls back. What it made of a library cannot be told from other code.
 
 **A map whose info says the other language gets a script in that one** (`SavedScript.Switch`): that of a blank map, with all parts and the
-triggers written into it, and the script it had is taken out. World Editor does so only for a map without scripts of its own, and so does
+triggers written into it, and the script it had is taken out. One that lies there in the new language was not the map's: the new one takes
+its place, and the save says so. World Editor does so only for a map without scripts of its own, and so does
 the setting: a map with a script in its triggers, or a protected one, says why it cannot (`TriggersPart`). So does a map with code in a
 custom script action that is on: it would be in the other script as it is, and the game cannot read that.
 
