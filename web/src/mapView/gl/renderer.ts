@@ -128,6 +128,8 @@ export class MapRenderer {
   private readonly textures: LayerTextures;
   private stopped = false;
   private loaded = false;
+  /** Whether more of the things turned out to show nothing since what goes by that was made (`takeBare`). */
+  private moreBare = false;
   /** What it was asked to draw and may not have all of yet. */
   private readonly coming = new Set<Promise<void>>();
   /** The lights at noon that it had last; "" before the first. */
@@ -191,8 +193,7 @@ export class MapRenderer {
       });
     this.terrainModels = models(redraw, () => {});
     this.things = models(this.arrived, () => {
-      this.help(this.helpers, this.things);
-      this.layShadows();
+      this.moreBare = true;
     });
     this.ghosts = models(redraw, () => this.help(this.ghostHelpers, this.ghosts));
     this.helpers = models(this.arrived, () => {});
@@ -331,6 +332,7 @@ export class MapRenderer {
    * (milliseconds, as performance.now gives them).
    */
   draw(view: View, width: number, height: number, now = 0): void {
+    this.takeBare();
     const { layers, scene } = this.shown;
     const { things, ghosts, helpers, ghostHelpers, target } = this;
     const models = [this.terrainModels, things, helpers, ghosts, ghostHelpers];
@@ -429,6 +431,7 @@ export class MapRenderer {
    * cliffs while those show.
    */
   pickAt(view: View, width: number, height: number, px: number, py: number): number {
+    this.takeBare();
     const { gl } = this;
     const matrix = viewProjection(view, width, height);
     const { terrain, units } = this.lights.now;
@@ -458,6 +461,7 @@ export class MapRenderer {
    * Null when the graphics card is lost meanwhile.
    */
   async picture(size: number): Promise<ImageData | null> {
+    this.takeBare();
     const { gl } = this;
     const view = pictureView(edgesOf(this.shown.terrain), size);
     this.things.camera = fromAbove;
@@ -563,6 +567,15 @@ export class MapRenderer {
     const bare = bareOf(things).map(helperOf);
     helpers.replace(thingBatches(bare, helpers.batches, this.shown.hidden));
     void helpers.load([0, 0]);
+  }
+
+  // The things that show nothing get their boxes and lose their shadows before the next picture, and not for each model that is
+  // missing: a map can have hundreds of those, and this goes over all of the things.
+  private takeBare(): void {
+    if (!this.moreBare) return;
+    this.moreBare = false;
+    this.help(this.helpers, this.things);
+    this.layShadows();
   }
 
   // How far a thing's model reaches over the ground, or the box over it; null while that is not known.
