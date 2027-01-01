@@ -139,6 +139,25 @@ describe("the recent maps", () => {
     expect(icon("Gone")).toBe(of(icons.fileMissing));
   });
 
+  it("lose one to a double click on its cross, and not the next, which is under the mouse by then", async () => {
+    const forgotten: string[] = [];
+    await recent([arena, troll, gone], {
+      "settings.forgetMap": ({ path }: { path: string }) => {
+        forgotten.push(path);
+        return answered();
+      },
+    });
+    const press = async (name: string, detail: number) =>
+      fireEvent.click(await screen.findByRole("button", { name: `Remove ${name} from the list` }), {
+        detail,
+      });
+    await press("Arena", 1);
+    await press("Troll Valley.w3x", 2);
+    await press("Gone", 1);
+    await waitFor(() => expect(forgotten).toContain(gone.path));
+    expect(forgotten).toEqual([arena.path, gone.path]);
+  });
+
   it("have a line that says where they will be while there are none", async () => {
     await recent([]);
     await screen.findByText("The maps you open are listed here.");

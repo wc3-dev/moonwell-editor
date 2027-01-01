@@ -75,6 +75,7 @@ const add = $derived(isTiles ? t("terrain.tileset.addTile") : t("terrain.tileset
           icon={icons.x}
           size={13}
           class="rounded-ui p-px"
+          once
           disabled={ids.length === 1}
           onclick={() => onset(takenOff(plan, list, id))}
         />

@@ -600,7 +600,9 @@ describe("the map's tables", () => {
     await open({ items: [], groups: [group] });
     await fireEvent.click(contents().getByRole("treeitem", { name: "Camp" }));
     const [first] = inspector().getAllByRole("button", { name: "Take out" });
-    await fireEvent.click(first as HTMLElement);
+    await fireEvent.click(first as HTMLElement, { detail: 1 });
+    // The second click of a double click, which the next position is under by then.
+    await fireEvent.click(first as HTMLElement, { detail: 2 });
     expect(desk.sent).toEqual([["removePosition", { group: 3, position: 0 }]]);
     // It shows so before the core has answered, and the next change starts from it.
     expect(desk.editor.tables.randomGroup?.lines[0]?.ids).toEqual(["Hpal"]);

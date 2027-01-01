@@ -11,6 +11,11 @@ type Props = {
   /** For one that opens a panel: whether it is open. */
   open?: boolean;
   size?: number;
+  /**
+   * For one that takes something out of a list: the second click of a double click does nothing, as the next one's button has slid under
+   * the mouse by then.
+   */
+  once?: boolean;
   /** The button itself, such as a panel's anchor. */
   element?: HTMLButtonElement | undefined;
 } & Pick<
@@ -24,6 +29,8 @@ let {
   pressed,
   open,
   size = 14,
+  once = false,
+  onclick,
   element = $bindable(),
   title = name,
   class: more = "rounded-ui p-[3px]",
@@ -43,6 +50,7 @@ let {
   aria-expanded={open}
   bind:this={element}
   {...rest}
+  onclick={once ? (event) => event.detail < 2 && onclick?.(event) : onclick}
 >
   <Icon {size} />
 </button>
