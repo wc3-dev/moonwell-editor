@@ -73,7 +73,7 @@ public sealed partial class ObjectsPart
             {
                 foreach (var mod in found.Entry(skin)?.Mods.ToList() ?? [])
                 {
-                    fields.Add(mod.Field);
+                    fields.Add(mod.FieldId());
                     RemoveMod(edit, kind, skin, found.Entry(skin)!, mod);
                 }
             }
