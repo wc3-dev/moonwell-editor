@@ -227,11 +227,48 @@ public sealed class MeleeMapTests : IDisposable
         await _page.Ask("map.open", new { path = _files.Map });
         Assert.Equal("680", await LifeOfGrunt());
 
-        async Task<string?> LifeOfGrunt() => (await _page.Ask("objects.object", new { kind = "unit", id = "ogru" }))
-            .GetProperty("fields").EnumerateArray().Single(field => field.GetProperty("id").GetString() == "uhpm")
-            .GetProperty("value").GetString();
         async Task<int> VersionOfObjects() => (await _page.Ask("map.current")).GetProperty("state").GetProperty("parts")
             .GetProperty("objects").GetProperty("version").GetInt32();
+    }
+
+    // Only a save changes the mark, whatever is done to the info meanwhile. The Grunt has 700 hit points in a melee map and else 680.
+    [InstallFact]
+    public async Task The_standard_values_stay_when_a_setting_is_changed_after_the_mark_is_gone()
+    {
+        await Open();
+        Change(info => info.GameDataVersion = GameDataVersion.RoC);
+        await _page.Ask("map.open", new { path = _files.Map });
+        await Set("water", "waterEdge", "40");
+        Assert.Equal("700", await LifeOfGrunt());
+        await _page.Ask("triggers.add", new { kind = "category", parent = 0 });
+        await Save();
+        Assert.Equal("680", await LifeOfGrunt());
+
+        await Set("water", "waterEdge", "60");
+        Assert.Equal("680", await LifeOfGrunt());
+        await _page.Ask("map.undo");
+        Assert.Equal("680", await LifeOfGrunt());
+
+        // Another data version has other ones at once, and an undo those of before.
+        await Set("options", "dataVersion", "1");
+        Assert.Equal("700", await LifeOfGrunt());
+        await _page.Ask("map.undo");
+        Assert.Equal("680", await LifeOfGrunt());
+
+        // Of before that save.
+        for (var steps = 0; steps < 2; steps++)
+        {
+            await _page.Ask("map.undo");
+            Assert.Equal("680", await LifeOfGrunt());
+        }
+
+        // So a value that is the standard one of a melee map alone is no standard one here.
+        await _page.Ask("map.redo");
+        await _page.Ask("map.redo");
+        await _page.Ask("objects.set", new { kind = "unit", id = "ogru", values = new[] { new { field = "uhpm", level = 0, value = "700" } } });
+        await Save();
+        await _page.Ask("map.open", new { path = _files.Map });
+        Assert.Equal("700", await LifeOfGrunt());
     }
 
     // The terrain has the info too, and does not take the mark that a save wrote for a change of another program's.
@@ -251,6 +288,13 @@ public sealed class MeleeMapTests : IDisposable
         Assert.False(Marked);
         Assert.False((await _page.Ask("map.current")).GetProperty("state").GetProperty("dirty").GetBoolean());
     }
+
+    private async Task<string?> LifeOfGrunt() => (await _page.Ask("objects.object", new { kind = "unit", id = "ogru" }))
+        .GetProperty("fields").EnumerateArray().Single(field => field.GetProperty("id").GetString() == "uhpm")
+        .GetProperty("value").GetString();
+
+    private Task Set(string sheet, string field, string value) =>
+        _page.Ask("mapSettings.set", new { sheet, values = new[] { new { field, level = 0, value } } });
 
     private IMapStore OnDisk => MapStore.Open(_files.Map);
 

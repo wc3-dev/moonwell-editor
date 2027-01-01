@@ -251,7 +251,8 @@ content of its own, gives it back to one that has none any more, and says so in 
 
 Each part answers for its own (`IMapPart.AgainstMelee`); the info and the two text files are in `MeleeInfo`. The mark stays as it is when
 something cannot be read, as the triggers of a protected map, and in a save that has nothing else to write. All 472 maps of the install have
-the mark that this gives them. The page hears that the standard values may be others (`ObjectsPart.ChangedBySave`).
+the mark that this gives them. The page hears that the standard values may be others (`ObjectsPart.ChangedBySave`). An edit of the info, its undo
+and its redo leave the mark as the last save did, whatever that info says (`OpenMap.SetOptions`).
 
 [archives.md](archives.md) says what War3Net does with real archives, and what a save must do so that none loses anything.
 
