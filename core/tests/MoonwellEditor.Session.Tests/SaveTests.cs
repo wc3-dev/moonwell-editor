@@ -268,6 +268,23 @@ public sealed class SaveTests
         Assert.Equal(["a"], map.Save().Written);
     }
 
+    // As a virus scanner does with a new file.
+    [Fact]
+    public void A_save_that_wrote_the_map_does_not_fail_when_another_program_has_it_open_right_after()
+    {
+        using var files = TextMap.Folder("a", MeleeInfo.FileName);
+        var map = TextMap.Open(new HeldAfterAWrite(MapStore.Open(files.Map)), "a", MeleeInfo.FileName);
+        Assert.Null(map.Options);
+        map.Text("a").Set("new");
+        map.Text(MeleeInfo.FileName).Set(Encoding.Latin1.GetString(Fixtures.Bytes("map-info/war3map.w3i")));
+
+        Assert.Equal(["a", MeleeInfo.FileName], map.Save().Written);
+
+        Assert.False(map.Dirty());
+        Assert.Equal(MapOptions.Read(MapStore.Open(files.Map)), map.Options);
+        Assert.NotNull(map.Options);
+    }
+
     // As an AI's: it is saved then, and the page shows how much is not.
     [Theory]
     [InlineData(true)]
@@ -320,5 +337,26 @@ public sealed class SaveTests
         save.Put("FOO.TXT", "old"u8.ToArray());
         Assert.Equal(["Bar.txt"], save.Written);
         Assert.Equal(["Bar.txt"], save.Changes.Select(change => change.Name));
+    }
+
+    private sealed class HeldAfterAWrite(IMapStore folder) : IMapStore
+    {
+        private bool _wrote;
+
+        public string Path => folder.Path;
+
+        public bool IsArchive => folder.IsArchive;
+
+        public byte[]? Read(string name) => _wrote ? throw new IOException("Another program has the file.") : folder.Read(name);
+
+        public string? WriteProblem(string name) => folder.WriteProblem(name);
+
+        public string Stamp(string name) => folder.Stamp(name);
+
+        public void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null)
+        {
+            folder.Write(files, stamp);
+            _wrote = true;
+        }
     }
 }

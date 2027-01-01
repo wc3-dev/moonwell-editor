@@ -48,6 +48,9 @@ public sealed class MeleeInfo
         }
     }
 
+    /// <summary>The game data option of a map that has this info, as <see cref="MapOptions.Read"/> gives it.</summary>
+    public MapOptions OptionsOf(IMapStore map) => MapOptions.Of(map, _info, Marked);
+
     /// <summary>What a melee map does not have in them, each named for the user.</summary>
     /// <param name="read">Gives a file of the map; null when it has none.</param>
     public IReadOnlyList<string> Against(Func<string, byte[]?> read)

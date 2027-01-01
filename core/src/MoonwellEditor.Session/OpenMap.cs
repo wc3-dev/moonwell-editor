@@ -47,7 +47,7 @@ public sealed class OpenMap
         _nextVersion = nextVersion ?? (() => ++own);
         _files = new MapFiles(store);
         Store = store;
-        ReadOptions();
+        (Options, _melee) = MapFiles.OnDisk(() => (MapOptions.Read(store), MapOptions.IsMelee(store)));
         var header = MapFiles.OnDisk(() => MapOptions.Header(store));
         _name = header?.Name;
         Expansion = header?.Expansion;
@@ -345,7 +345,9 @@ public sealed class OpenMap
         _history.Saved();
         if (report.Written.Contains(MeleeInfo.FileName, StringComparer.OrdinalIgnoreCase))
         {
-            ReadOptions();
+            // From what was written: another program can have the map open by now, though the save is done.
+            var info = MeleeInfo.Read(save.Read(MeleeInfo.FileName));
+            (Options, _melee) = (info?.OptionsOf(Store), info?.Marked == true);
         }
 
         foreach (var part in Parts)
@@ -454,9 +456,6 @@ public sealed class OpenMap
     // A reason in one can come from Windows or a library, with line ends of its own.
     private static string NoteOf(IEnumerable<string> notes) =>
         string.Join('\n', notes.Where(note => note.Length > 0).Select(note => note.ReplaceLineEndings(" ")));
-
-    private void ReadOptions() =>
-        (Options, _melee) = MapFiles.OnDisk(() => (MapOptions.Read(Store), MapOptions.IsMelee(Store)));
 
     private SaveFiles ToSave(bool copies = false, bool packs = false)
     {
