@@ -25,7 +25,11 @@ internal static class DiskFiles
                 // A whole drive has no name.
                 var name = Path.GetFileName(path);
                 var place = ImportRules.Roots.Contains(name, StringComparer.OrdinalIgnoreCase) ? "" : folder;
-                Add(new DirectoryInfo(path), place + (name.Length > 0 ? name + '\\' : ""));
+                var prefix = place + (name.Length > 0 ? name + '\\' : "");
+                foreach (var (file, relative) in MissingFiles.FilesIn(path))
+                {
+                    files.Add(new ChosenFile(file.FullName, prefix + relative));
+                }
             }
             else
             {
@@ -36,21 +40,6 @@ internal static class DiskFiles
         }
 
         return files;
-
-        void Add(DirectoryInfo from, string inside)
-        {
-            foreach (var entry in from.EnumerateFileSystemInfos().Where(entry => !entry.Name.StartsWith('.')))
-            {
-                if (entry is DirectoryInfo sub)
-                {
-                    Add(sub, inside + sub.Name + '\\');
-                }
-                else
-                {
-                    files.Add(new ChosenFile(entry.FullName, inside + entry.Name));
-                }
-            }
-        }
     });
 
     /// <summary>A file's bytes.</summary>

@@ -174,12 +174,11 @@ public static class MapCopy
     private static IReadOnlyDictionary<string, byte[]> FilesOf(string folder, IReadOnlyList<(string Name, byte[]? Bytes)> changed)
     {
         var files = new SortedDictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        foreach (var (file, name) in MissingFiles.FilesIn(folder))
         {
-            var name = System.IO.Path.GetRelativePath(folder, file).Replace('/', '\\');
-            if (!name.Split('\\').Any(part => part.StartsWith('.')) && !OfArchive.Contains(name, StringComparer.OrdinalIgnoreCase))
+            if (!OfArchive.Contains(name, StringComparer.OrdinalIgnoreCase))
             {
-                files[name] = File.ReadAllBytes(file);
+                files[name] = File.ReadAllBytes(file.FullName);
             }
         }
 
