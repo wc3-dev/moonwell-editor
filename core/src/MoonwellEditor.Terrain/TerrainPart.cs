@@ -595,23 +595,13 @@ public sealed partial class TerrainPart : IMapPart
     {
         try
         {
-            if (_state.IsValueCreated)
-            {
-                return State.Info;
-            }
-
-            if (_map.Store.Read(MapInfo.FileName) is { } bytes)
-            {
-                using var reader = new BinaryReader(new MemoryStream(bytes));
-                return reader.ReadMapInfo();
-            }
+            return _state.IsValueCreated ? State.Info : InfoFile.Read(_map.Store.Read(MapInfo.FileName));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            // War3Net throws whatever a broken file makes it throw. The scene says so.
+            // The scene says so.
+            return null;
         }
-
-        return null;
     }
 
     // From now on a save is refused once a file is another one on disk; and it may be one already.
