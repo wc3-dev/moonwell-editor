@@ -45,6 +45,9 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     // What the save that is being made takes from the map, and so has kept outside it, with what the map calls it.
     private readonly Dictionary<Content, string> _taken = [];
 
+    // The save that is being made.
+    private SaveFiles? _save;
+
     // What the parts have put into the last save of the map itself: what comes into the map by that, no other program has put there.
     private IReadOnlyList<string> _put = [];
 
@@ -339,6 +342,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     {
         if (!save.Copies)
         {
+            _save = save;
             _put = save.Written;
         }
 
@@ -442,10 +446,17 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     {
         _taken.Clear();
         ChangedBySave = false;
+        var save = _save!;
+        _save = null;
         if (_state is not { } state)
         {
             return;
         }
+
+        // Another part can have taken a file that it once brought, as an undone light's model.
+        var takenByOthers = state.Now.Values
+            .Where(file => (file.Content.InMapAt == null || save.Changed(file.Path)) && save.Read(file.Path) == null)
+            .Select(file => (File: file, Bytes: save.Before(file.Path) ?? file.Content.Read())).ToList();
 
         // What was not kept, as it could not be read, is gone for good: its path can be another file's now.
         foreach (var file in Others(state.Saved, state.Now))
@@ -465,6 +476,12 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         _state = state;
         ReadFiles();
         ChangedBySave = _state != state;
+
+        // A step that moved it can still bring it back.
+        foreach (var (file, bytes) in takenByOthers.Where(taken => taken.Bytes != null && !_state.Now.ContainsKey(taken.File.Path)))
+        {
+            file.Content.Keep(bytes);
+        }
     }
 
     // What was to go is in the map still, where another program can change it until a save takes it. After a save that failed half way
@@ -477,6 +494,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         }
 
         _taken.Clear();
+        _save = null;
     }
 
     /// <inheritdoc/>

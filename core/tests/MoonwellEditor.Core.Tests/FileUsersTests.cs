@@ -208,6 +208,42 @@ public sealed class FileUsersTests
         Assert.Equal([@"_HD.w3mod\" + path], ImportList.Paths(map.OnDisk.Read(ImportList.FileName)));
     }
 
+    // The light takes its model from the map with the save of the undo.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_lights_model_that_moved_is_in_the_map_again_once_that_was_undone_and_made_again_with_saves_between(bool each)
+    {
+        using var map = await ScriptedMap.Open();
+        await map.Page.Ask("light.import", new { kind = "terrain", path = Fixtures.PathOf("we-lights/classic.mdl") });
+        await map.Save();
+        var path = LightFile.Read(map.OnDisk.Read(LightFile.FileName)!).TerrainModelPath;
+        await map.Page.Ask("imports.move", new { files = new[] { new { path, mode = "hd" } } });
+        await map.Save();
+
+        for (var times = 0; times < 2; times++)
+        {
+            await Walk("map.undo", each);
+            Assert.Empty(ImportList.Paths(map.OnDisk.Read(ImportList.FileName)));
+            Assert.Null(map.OnDisk.Read(path));
+            await Walk("map.redo", false);
+            Assert.Equal(Fixtures.Bytes("we-lights/classic.mdl"), map.OnDisk.Read(@"_HD.w3mod\" + path));
+            Assert.Equal([@"_HD.w3mod\" + path], ImportList.Paths(map.OnDisk.Read(ImportList.FileName)));
+        }
+
+        async Task Walk(string step, bool savesBetween)
+        {
+            await map.Page.Ask(step);
+            if (savesBetween)
+            {
+                await map.Save();
+            }
+
+            await map.Page.Ask(step);
+            await map.Save();
+        }
+    }
+
     [Fact]
     public async Task Sounds_follow_down_to_the_script()
     {
