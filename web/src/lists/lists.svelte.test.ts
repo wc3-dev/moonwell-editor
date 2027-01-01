@@ -62,7 +62,7 @@ describe("a picture's address", () => {
     const before = iconAddress("Mine.blp");
     expect(before).toContain("path=Mine.blp");
     expect(iconAddress("Mine.blp")).toBe(before);
-    mapRead();
+    mapRead(1);
     expect(iconAddress("Mine.blp")).not.toBe(before);
     expect(iconAddress("")).toBe("");
   });

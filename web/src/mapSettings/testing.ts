@@ -5,12 +5,15 @@ import { vi } from "vitest";
 import {
   connect,
   type Kind,
+  type MapInfo,
   type PlayersView,
   type SettingSheet,
   type SheetView,
   type TechnologyView,
 } from "../bridge/index.ts";
 import { answered, FakeCore, idOf, mapAt } from "../bridge/testing.ts";
+import { CampaignData } from "../campaign/index.ts";
+import { campaignOf } from "../campaign/testing.ts";
 import { Heading, type OpenMap, SettingsWindow, type Shell, view } from "../controls/index.ts";
 import { fieldOf } from "../fields/testing.ts";
 import { ObjectLists } from "../lists/index.ts";
@@ -90,6 +93,8 @@ const objects: Partial<Record<Kind, ReturnType<typeof entryOf>[]>> = {
 /** The settings at the other end of the bridge. The page is connected, and the shell has the map open. */
 export class FakeSettings {
   readonly sheets = structuredClone(sheets);
+  /** What it has while a campaign is open. */
+  readonly campaign = campaignOf();
   players: PlayersView = {
     readOnly: null,
     customForces: true,
@@ -121,10 +126,12 @@ export class FakeSettings {
   readonly shell: Shell;
   readonly #map = new SvelteMap<"open", OpenMap>();
   // The same one all along: another one is another map to the page.
-  readonly #info = mapAt("A");
+  readonly #info: MapInfo;
   #version = 0;
 
-  constructor() {
+  /** @param isCampaign Whether a campaign is open, and no map. */
+  constructor(isCampaign = false) {
+    this.#info = mapAt("A", { isCampaign });
     this.core = new FakeCore(({ command, args }) => this.#answer(command, args as never));
     connect(this.core);
     const map = this.#map;
@@ -137,6 +144,7 @@ export class FakeSettings {
       warnings: [],
       facts: [],
       beforeSave: async () => {},
+      openMap: async () => {},
       say: (text, { warn = false } = {}) => void this.said.push({ text, warn }),
       keyOf: () => "",
       hasKey: () => false,
@@ -160,7 +168,14 @@ export class FakeSettings {
   change(change: () => void = () => {}): void {
     change();
     const part = { version: ++this.#version, changes: 0 };
-    const parts = { mapSettings: part, terrain: part, strings: part, objects: part };
+    const parts = {
+      mapSettings: part,
+      terrain: part,
+      strings: part,
+      objects: part,
+      campaign: part,
+      imports: part,
+    };
     const state = {
       dirty: false,
       canUndo: false,
@@ -175,7 +190,7 @@ export class FakeSettings {
   /** What the core was asked by a message, in order. */
   asked(message: string): unknown[] {
     return this.core.asked
-      .filter(({ command }) => command === `mapSettings.${message}`)
+      .filter(({ command }) => command === message || command === `mapSettings.${message}`)
       .map(({ args }) => args);
   }
 
@@ -183,6 +198,7 @@ export class FakeSettings {
     if (command === "objects.tree") return answered(objects[args.kind] ?? []);
     if (command === "gameData.choices") return answered({});
     if (command === "imports.list" || command === "assets.list") return answered([]);
+    if (command === "campaign.view") return answered(this.campaign);
     const message = command.replace("mapSettings.", "");
     const given = this.answers[message]?.();
     if (given) return given;
@@ -200,6 +216,7 @@ export class FakeSettings {
 
 /** Shows the window of the settings with the map's own, once one of the subject's commands has opened it. */
 export function showSettings(settings = new FakeSettings(), opens = "mapDescription") {
+  const { shell } = settings;
   const closed = vi.fn();
   // Those of the terrain page, which has tests of its own.
   const ground = {
@@ -207,7 +224,7 @@ export function showSettings(settings = new FakeSettings(), opens = "mapDescript
     tileset: view(Heading, { text: "The tileset" }),
     closed,
   };
-  const subject = mapSettings(settings.shell, new ObjectLists(settings.shell), ground);
+  const subject = mapSettings(shell, new ObjectLists(shell), ground, new CampaignData(shell));
   const run = (id: string) =>
     [...subject.commands, ...(subject.everywhere ?? [])].find((each) => each.id === id)?.run();
   run(opens);

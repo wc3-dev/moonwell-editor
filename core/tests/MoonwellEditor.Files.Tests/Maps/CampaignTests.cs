@@ -1,0 +1,220 @@
+using Moonwell.GameData;
+using Moonwell.MapFiles;
+using War3Net.IO.Mpq;
+
+namespace MoonwellEditor.Files.Tests;
+
+/// <summary>A campaign's archive by a map's names for its files, and the maps in it.</summary>
+public sealed class CampaignTests : IDisposable
+{
+    private readonly string _folder =
+        Path.Combine(Path.GetTempPath(), "MoonwellEditor.Tests", "campaigns", Guid.NewGuid().ToString("N"));
+
+    public CampaignTests()
+    {
+        Directory.CreateDirectory(_folder);
+        CampaignFile.Make(Saga);
+    }
+
+    private string Saga => Path.Combine(_folder, "Saga.w3n");
+
+    private static byte[] Sample => Fixtures.Bytes("moonwell-sample/Sample.w3x");
+
+    public void Dispose() => Directory.Delete(_folder, true);
+
+    [Theory]
+    [InlineData("war3map.w3u", "war3campaign.w3u")]
+    [InlineData("war3mapSkin.w3u", "war3campaignSkin.w3u")]
+    [InlineData("war3map.wts", "war3campaign.wts")]
+    [InlineData("war3map.imp", "war3campaign.imp")]
+    [InlineData("war3mapMisc.txt", "war3campaignMisc.txt")]
+    [InlineData("war3campaign.w3f", "war3campaign.w3f")]
+    [InlineData(@"units\Guard.mdx", @"units\Guard.mdx")]
+    [InlineData("One.w3x", "One.w3x")]
+    [InlineData("war3map.w3e", null)]
+    [InlineData("war3map.lua", null)]
+    [InlineData("war3campaign.w3u", null)]
+    public void A_file_that_a_map_has_too_goes_by_the_campaigns_name(string name, string? inside) =>
+        Assert.Equal(inside, CampaignStore.NameInside(name));
+
+    [Fact]
+    public void It_is_read_and_written_by_a_maps_names()
+    {
+        var store = MapStore.Open(Saga);
+
+        store.Write([("war3map.w3u", [1, 2]), (@"war3campImported\a.txt", [3])]);
+
+        Assert.True(store.IsCampaign);
+        Assert.Equal([1, 2], MapArchive.Open(Saga).Read("war3campaign.w3u"));
+        Assert.Equal([1, 2], store.Read("war3map.w3u"));
+        Assert.Null(store.Read("war3campaign.w3u"));
+        Assert.Null(store.ReadAll(["war3map.w3e"])["war3map.w3e"]);
+        Assert.Contains("war3map.w3u", store.Sizes().Keys);
+        Assert.Throws<InvalidOperationException>(() => store.Write([("war3map.w3e", [1])]));
+
+        store.Write([("war3map.w3u", null), ("war3map.w3e", null)]);
+        Assert.False(store.Has("war3map.w3u"));
+    }
+
+    [Fact]
+    public void A_path_goes_on_from_the_campaign_into_its_maps()
+    {
+        Assert.Equal((Saga, "One.w3x"), MapInCampaign.Parted(MapInCampaign.PathOf(Saga, "One.w3x")));
+        Assert.Null(MapInCampaign.Parted(Saga));
+        Assert.Null(MapInCampaign.Parted(Path.Combine(_folder, "Other.w3n", "One.w3x")));
+        Assert.Throws<FileNotFoundException>(() => MapStore.Open(MapInCampaign.PathOf(Saga, "One.w3x")));
+    }
+
+    [Fact]
+    public void Its_maps_are_in_it_unpacked()
+    {
+        // World Editor says "Main map file could not be opened" of one that is packed (3.0.1).
+        OpenOne().Write([("war3map.wts", [65])]);
+
+        using var archive = MpqArchive.Open(Saga, loadListFile: true);
+        Assert.Equal(MpqFileFlags.Exists, archive.Single(entry => entry.FileName == "One.w3x").Flags);
+        Assert.Equal(MpqFileFlags.CompressedMulti | MpqFileFlags.Exists, archive.Single(entry => entry.FileName == "war3campaign.w3f").Flags);
+    }
+
+    [Fact]
+    public void A_map_in_it_is_saved_into_it()
+    {
+        var map = OpenOne();
+
+        map.Write([("war3map.wts", [65])]);
+
+        Assert.Equal([65], OpenAlone().Read("war3map.wts"));
+        Assert.Equal([65], map.Read("war3map.wts"));
+        Assert.Equal([65], MapStore.Open(map.Path).Read("war3map.wts"));
+    }
+
+    [Fact]
+    public void A_map_that_another_program_put_there_is_read()
+    {
+        var map = OpenOne();
+        var stamp = map.Stamp("war3map.wts");
+        var other = Path.Combine(_folder, "Other.w3x");
+        File.WriteAllBytes(other, Sample);
+        MapStore.Open(other).Write([("war3map.wts", [66])]);
+
+        MapStore.Open(Saga).Write([("One.w3x", File.ReadAllBytes(other))]);
+
+        Assert.NotEqual(stamp, map.Stamp("war3map.wts"));
+        Assert.Equal([66], map.Read("war3map.wts"));
+
+        MapStore.Open(Saga).Write([("One.w3x", null)]);
+        Assert.False(map.IsThere);
+        Assert.Throws<FileNotFoundException>(() => map.Read("war3map.wts"));
+    }
+
+    [Fact]
+    public void Its_objects_are_in_its_maps_which_keep_only_what_is_other_there()
+    {
+        var ofCampaign = Units(("hfoo", "h600", [("unam", "TRIGSTR_001"), ("upro", "Guard")]), ("hfoo", "", [("unam", "Footman")]));
+        MapStore.Open(Saga).Write([("war3map.w3u", ofCampaign.ToBytes()), ("war3map.wts", "STRING 1\r\n{\r\nThe Guard\r\n}\r\n"u8.ToArray())]);
+        var map = OpenOne(Units(("hfoo", "", [("unam", "Private")]), ("hpea", "h001", [("unam", "Digger")])));
+
+        Assert.Equal(
+            ["hfoo unam Private", "h600 unam The Guard", "h600 upro Guard", "h001 unam Digger"],
+            Mods(map.Read("war3map.w3u")!));
+
+        // The map changes one text of the campaign's unit, and gives the footman back the name that the campaign has.
+        var joined = Read(map.Read("war3map.w3u")!);
+        Assert.Single(joined.Custom, unit => unit.Id == "h600").Set("upro", 0, 0, new FieldValue.Text("Captain"));
+        Assert.Single(joined.Original).Set("unam", 0, 0, new FieldValue.Text("Footman"));
+        var given = joined.ToBytes();
+        map.Write([("war3map.w3u", given)]);
+
+        Assert.Equal(["h600 upro Captain", "h001 unam Digger"], Mods(OpenAlone().Read("war3map.w3u")!));
+        Assert.Equal(given, map.Read("war3map.w3u"));
+        Assert.Equal(ofCampaign.ToBytes(), MapArchive.Open(Saga).Read("war3campaign.w3u"));
+    }
+
+    [Theory]
+    [InlineData("Crs")]
+    [InlineData("Crs\0")]
+    public void A_field_of_three_letters_is_found_with_the_zero_that_a_file_has_behind_it_or_without(string field)
+    {
+        MapStore.Open(Saga).Write([("war3map.w3u", Units(("hfoo", "h600", [("Crs", "1")])).ToBytes())]);
+
+        Assert.Equal(new FieldValue.Text("1"), OpenOne().CampaignObjects!.Value(Kind.Unit, "h600", field, 0, skin: false));
+    }
+
+    [Theory]
+    [InlineData("One.w3x", OpenArchive.MostMapBytes)]
+    [InlineData("One.W3M", OpenArchive.MostMapBytes)]
+    [InlineData(@"units\Guard.mdx", OpenArchive.MostFileBytes)]
+    public void Its_maps_can_be_larger_than_any_other_file(string name, int most) => Assert.Equal(most, OpenArchive.MostOf(name));
+
+    [Fact]
+    public void An_object_file_that_cannot_be_read_stays_the_maps()
+    {
+        MapStore.Open(Saga).Write([("war3map.w3u", Units(("hfoo", "h600", [("unam", "Guard")])).ToBytes())]);
+        var map = OpenOne();
+        map.Write([("war3map.w3u", [9, 9])]);
+
+        Assert.Equal([9, 9], map.Read("war3map.w3u"));
+    }
+
+    [Fact]
+    public void A_copy_of_its_map_has_all_that_it_had_from_the_campaign()
+    {
+        MapStore.Open(Saga).Write(
+        [
+            ("war3map.w3u", Units(("hfoo", "h600", [("unam", "Guard")])).ToBytes()),
+            ("war3map.wts", "STRING 4\r\n{\r\nLead\r\n}\r\n"u8.ToArray()),
+            ("war3mapSkin.txt", "[CustomSkin]\r\nGold=TRIGSTR_004"u8.ToArray()),
+            (@"war3campImported\a.txt", [3]),
+        ]);
+
+        var files = OpenOne().InCopy([("war3map.wts", [65])]).ToDictionary(file => file.Name, file => file.Bytes);
+
+        Assert.Equal([65], files["war3map.wts"]);
+        Assert.Equal(["h600 unam Guard"], Mods(files["war3map.w3u"]!));
+        Assert.Equal("[CustomSkin]\r\nGold=Lead"u8.ToArray(), files["war3mapSkin.txt"]);
+        Assert.Equal([3], files[@"war3campImported\a.txt"]);
+        Assert.Contains(@"war3campImported\a.txt", ImportList.Paths(files["war3map.imp"]));
+        Assert.DoesNotContain("One.w3x", files.Keys);
+    }
+
+    // A map of the campaign, which has these units itself.
+    private IMapStore OpenOne(ObjectFile? units = null)
+    {
+        var path = Path.Combine(_folder, "One.w3x");
+        File.WriteAllBytes(path, Sample);
+        var kinds = MapStore.ObjectAndStringFiles.Where(name => name.EndsWith(".w3u", StringComparison.Ordinal));
+        MapStore.Open(path).Write([.. kinds.Select(name => (name, name == "war3map.w3u" ? units?.ToBytes() : null))]);
+        MapStore.Open(Saga).Write([("One.w3x", File.ReadAllBytes(path))]);
+        return MapStore.Open(MapInCampaign.PathOf(Saga, "One.w3x"));
+    }
+
+    // The same map as it lies in the campaign, without what that one adds.
+    private IMapStore OpenAlone()
+    {
+        var path = Path.Combine(_folder, "Alone.w3x");
+        File.WriteAllBytes(path, MapArchive.Open(Saga).Read("One.w3x")!);
+        return MapStore.Open(path);
+    }
+
+    private static ObjectFile Units(params (string Base, string Id, (string Field, string Value)[] Mods)[] units)
+    {
+        var file = ObjectFile.Empty(Kind.Unit);
+        foreach (var (from, id, mods) in units)
+        {
+            var unit = id == "" ? file.AddOriginal(from) : file.AddCustom(from, id);
+            foreach (var (field, value) in mods)
+            {
+                unit.Set(field, 0, 0, new FieldValue.Text(value));
+            }
+        }
+
+        return file;
+    }
+
+    private static ObjectFile Read(byte[] bytes) => ObjectFile.ReadExact(Kind.Unit, bytes, "");
+
+    private static IEnumerable<string> Mods(byte[] bytes) =>
+        from entry in Read(bytes).Original.Concat(Read(bytes).Custom)
+        from mod in entry.Mods
+        select $"{(entry.Id == "" ? entry.BaseId : entry.Id)} {mod.Field} {((FieldValue.Text)mod.Value).Value}";
+}

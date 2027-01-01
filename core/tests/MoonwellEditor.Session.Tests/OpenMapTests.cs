@@ -58,6 +58,41 @@ public sealed class OpenMapTests
     }
 
     [Fact]
+    public void Edits_of_several_subjects_can_be_made_as_one_or_not_at_all()
+    {
+        using var files = TextMap.Folder("a", "b");
+        var map = TextMap.Open(files, "a", "b");
+        var told = 0;
+        map.Text("b").Set("b1");
+        map.Changed += () => told++;
+
+        map.Together(map.Text("a"), () =>
+        {
+            map.Text("a").Set("a1");
+            map.Text("b").Set("b2");
+            map.Text("a").Set("a2");
+        });
+
+        Assert.Equal(1, told);
+        Assert.True(map.Undo());
+        Assert.Equal(("old", "b1"), (map.Text("a").Text, map.Text("b").Text));
+        Assert.Throws<InvalidOperationException>(() => map.Together(map.Text("a"), () =>
+        {
+            map.Text("a").Set("a3");
+            map.Text("b").Set("b3");
+            throw new InvalidOperationException();
+        }));
+        Assert.Equal(("old", "b1"), (map.Text("a").Text, map.Text("b").Text));
+
+        // What was undone before can still be made again.
+        Assert.True(map.Redo());
+        Assert.Equal(("a2", "b2"), (map.Text("a").Text, map.Text("b").Text));
+        map.Text("a").Set("a4");
+        Assert.True(map.Undo());
+        Assert.Equal("a2", map.Text("a").Text);
+    }
+
+    [Fact]
     public void Edits_that_go_on_with_each_other_are_undone_together()
     {
         using var files = TextMap.Folder("a", "b");

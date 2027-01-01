@@ -105,7 +105,7 @@ describe("a model's preview", () => {
   it("loads the model anew once a map is read again, whose own files may be others", async () => {
     show();
     await tick();
-    mapRead();
+    mapRead(1);
     await tick();
     expect(View.last.shown.map(({ path }) => path)).toEqual(["Tree.mdl", "Tree.mdl"]);
   });

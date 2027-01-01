@@ -17,6 +17,7 @@ export function ai(shell: Shell, lists: ObjectLists, code: SharedCode): PageSubj
   const editor = new AiEditor(shell, lists, code);
   const shelf = view(AiShelf, { editor });
   return {
+    of: "map",
     page: {
       id: "showAi",
       keys: ["Ctrl+7"],

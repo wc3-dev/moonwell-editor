@@ -25,3 +25,16 @@ export function tCount(
 ): string {
   return t(`${key}.${count === 1 ? "one" : "other"}` as TextKey, { count, ...values });
 }
+
+/** A number of bytes to read. */
+export function sizeText(bytes: number): string {
+  if (bytes < 1000) return t("size.bytes", { size: bytes });
+  const [size, key] =
+    bytes < 1024 * 1000
+      ? ([bytes / 1024, "size.kilobytes"] as const)
+      : ([bytes / 1024 ** 2, "size.megabytes"] as const);
+  return t(key, { size: size < 10 ? size.toFixed(1) : Math.round(size) });
+}
+
+/** A text without the game's colour codes (`|cffffcc00 … |r`). */
+export const withoutColors = (text: string): string => text.replace(/\|c[0-9a-f]{8}|\|r/gi, "");

@@ -45,16 +45,11 @@ internal sealed record PlacedPiece(TerrainClip Clip, byte[]? Shadows, CornerArea
             piece.Levels);
     }
 
-    /// <summary>The corner of the map at a place, or the nearest one that it has, and whether it is the very one.</summary>
-    public (ClipCorner Corner, bool Inside) At(int column, int row)
-    {
-        var (i, j) = (Math.Clamp(column, Whole.Left, Whole.Right), Math.Clamp(row, Whole.Bottom, Whole.Top));
-        return (Clip.At(i - Whole.Left, j - Whole.Bottom), i == column && j == row);
-    }
+    /// <summary>The corner of the map at a place.</summary>
+    public ClipCorner At(int column, int row) => Clip.At(column - Whole.Left, row - Whole.Bottom);
 
-    /// <summary>How far a point is from the part, squared; 0 for one in it.</summary>
-    public float Away(float x, float y) => Vector2.DistanceSquared(
-        new Vector2(x, y), Vector2.Clamp(new Vector2(x, y), new Vector2(Part.Left, Part.Bottom), new Vector2(Part.Right, Part.Top)));
+    /// <summary>Whether a point is in the part, or on its edge.</summary>
+    public bool Has(float x, float y) => x >= Part.Left && x <= Part.Right && y >= Part.Bottom && y <= Part.Top;
 
     // Only a mirror and a turn to the left are asked for.
     private static byte[] Arranged(byte[] all, int columns, Arrangement how)
@@ -72,31 +67,46 @@ internal sealed record PlacedPiece(TerrainClip Clip, byte[]? Shadows, CornerArea
 }
 
 /// <summary>
-/// Which piece is where on the new map. The pieces' parts are its playable area. Around them, and in the gaps between them, is what lies
-/// there on the map of the nearest one, so that the map ends as that one does.
+/// Which piece is where on the new map. The pieces' parts are its playable area. Around them, and in the gaps between them, is none
+/// (<see cref="OpenGround"/>).
 /// </summary>
 internal sealed class PieceLayout
 {
+    /// <summary>The number where there is no piece.</summary>
+    public const int None = -1;
+
     private readonly int _left;
     private readonly int _bottom;
 
+    // What was played on of the open map, which is the first piece; null without one.
+    private readonly CornerArea? _played;
+
     /// <summary>The layout of some pieces.</summary>
+    /// <param name="pieces">The pieces.</param>
+    /// <param name="played">
+    /// What is played on of the first one, when that is the open map. All of that stays, also what lies around its playable area; null when
+    /// the map is a new one.
+    /// </param>
     /// <exception cref="RefusedException"><see cref="TerrainError.BadSize"/>: no map is so large, or so small.</exception>
-    public PieceLayout(IReadOnlyList<PlacedPiece> pieces)
+    public PieceLayout(IReadOnlyList<PlacedPiece> pieces, CornerArea? played = null)
     {
-        Pieces = pieces;
-        var (left, bottom) = (pieces.Min(piece => (long)piece.Part.Left), pieces.Min(piece => (long)piece.Part.Bottom));
-        var (across, up) = (pieces.Max(piece => piece.Part.Right) - left, pieces.Max(piece => piece.Part.Top) - bottom);
-        var (width, before, after) = Fitted(across, NewMapRules.MarginLeft, NewMapRules.MarginRight);
-        var (height, below, above) = Fitted(up, NewMapRules.MarginBottom, NewMapRules.MarginTop);
+        (Pieces, _played) = (pieces, played);
+        List<CornerArea> parts = [.. pieces.Select((piece, at) => at == 0 ? played ?? piece.Part : piece.Part)];
+        var (left, bottom) = (parts.Min(part => (long)part.Left), parts.Min(part => (long)part.Bottom));
+        var (across, up) = (parts.Max(part => part.Right) - left, parts.Max(part => part.Top) - bottom);
+        var stays = played == null ? null : pieces[0].Whole;
+        var x = (Least: NewMapRules.MarginLeft, Most: NewMapRules.MarginRight, Before: left - stays?.Left, After: stays?.Right - left - across);
+        var y = (Least: NewMapRules.MarginBottom, Most: NewMapRules.MarginTop, Before: bottom - stays?.Bottom, After: stays?.Top - bottom - up);
+        var (width, before, after) = Fitted(across, x.Least, x.Most, x.Before, x.After);
+        var (height, below, above) = Fitted(up, y.Least, y.Most, y.Before, y.After);
         if (Math.Max(width, height) > ToolRules.MostSize)
         {
             throw new RefusedException(TerrainError.BadSize, Texts.Get(
                 "newMap.tooLarge",
                 ("width", across),
                 ("height", up),
-                ("mostWidth", ToolRules.MostSize - NewMapRules.MarginLeft - NewMapRules.MarginRight),
-                ("mostHeight", ToolRules.MostSize - NewMapRules.MarginBottom - NewMapRules.MarginTop)));
+                ("mostWidth", ToolRules.MostSize - Math.Max(x.Least, x.Before ?? 0) - Math.Max(x.Most, x.After ?? 0)),
+                ("mostHeight", ToolRules.MostSize - Math.Max(y.Least, y.Before ?? 0) - Math.Max(y.Most, y.After ?? 0))));
         }
 
         if (Math.Min(across, up) < ToolRules.LeastPlayable)
@@ -121,26 +131,41 @@ internal sealed class PieceLayout
     /// <summary>What lies outside its playable area.</summary>
     public RectangleMargins Margins { get; }
 
-    /// <summary>The number of the piece that a corner of the new map is from.</summary>
+    /// <summary>How many tiles the open map, which is the first piece, gets on each side: none less than it has.</summary>
+    public (int Left, int Bottom, int Right, int Top) Added => Pieces[0].Whole is var whole
+        ? (whole.Left - _left, whole.Bottom - _bottom, _left + Width - whole.Right, _bottom + Height - whole.Top)
+        : default;
+
+    /// <summary>Whether another piece than the first shows at a point, which is in tiles from the new map's lower left corner.</summary>
+    public bool IsOver(Vector2 at) => At(at.X, at.Y) > 0;
+
+    /// <summary>
+    /// Whether a tile that a piece has the corner of stays out of bounds where the piece's map has it so. What a map has around its playable
+    /// area is often painted so, and would be a black patch between the pieces.
+    /// </summary>
+    public bool StaysBoundary(int piece, int column, int row) => HasTile(piece, column, row)
+        && (piece > 0 || _played is not { } played || MapSize.Outside(Margins, column, row, Width, Height)
+            || (column + _left >= played.Left && column + _left < played.Right && row + _bottom >= played.Bottom && row + _bottom < played.Top));
+
+    /// <summary>The number of the piece that a corner of the new map is from, or <see cref="None"/>.</summary>
     public int OfCorner(int column, int row) => At(column, row);
 
-    /// <summary>The number of the piece that a tile is from.</summary>
+    /// <summary>The number of the piece that a tile is from, or <see cref="None"/>.</summary>
     public int OfTile(int column, int row) => At(column + 0.5f, row + 0.5f);
 
-    /// <summary>Whether a tile is in the part that is asked for of a piece's map, and not in what lies around that.</summary>
-    public bool IsAsked(int piece, int column, int row) => Pieces[piece].Away(column + 0.5f + _left, row + 0.5f + _bottom) == 0;
+    /// <summary>Whether a piece has a tile, be it under another one.</summary>
+    public bool HasTile(int piece, int column, int row) => Pieces[piece].Has(column + 0.5f + _left, row + 0.5f + _bottom);
 
-    /// <summary>What a piece's map has at a corner of the new map.</summary>
-    public (ClipCorner Corner, bool Inside) Corner(int piece, int column, int row) => Pieces[piece].At(column + _left, row + _bottom);
+    /// <summary>What a piece's map has at a corner of the new map that is in the piece.</summary>
+    public ClipCorner Corner(int piece, int column, int row) => Pieces[piece].At(column + _left, row + _bottom);
 
-    /// <summary>Which quarter tile of a piece's map is at one of the new map, by its place in a list of them; null for none.</summary>
-    public int? Quarter(int piece, int x, int y)
+    /// <summary>Which quarter tile of a piece's map is at one of the new map that is in the piece, by its place in a list of them.</summary>
+    public int Quarter(int piece, int x, int y)
     {
         const int Across = Pathing.CellsAcross;
         var whole = Pieces[piece].Whole;
         var (i, j) = (x + ((_left - whole.Left) * Across), y + ((_bottom - whole.Bottom) * Across));
-        var (width, height) = ((whole.Right - whole.Left) * Across, (whole.Top - whole.Bottom) * Across);
-        return i >= 0 && j >= 0 && i < width && j < height ? (j * width) + i : null;
+        return (j * (whole.Right - whole.Left) * Across) + i;
     }
 
     /// <summary>The middle of a piece's map, in tiles from the new one's lower left corner.</summary>
@@ -152,28 +177,31 @@ internal sealed class PieceLayout
     public bool Shows(int piece, Vector2 fromMiddle)
     {
         var at = MiddleOf(piece) + fromMiddle;
-        return at.X >= 0 && at.Y >= 0 && at.X <= Width && at.Y <= Height && At(at.X, at.Y) == piece;
+        return At(at.X, at.Y) == piece;
     }
 
-    // The top one of those that are nearest.
+    // The top one of those that are there.
     private int At(float column, float row)
     {
-        var (nearest, away) = (0, float.PositiveInfinity);
-        for (var piece = Pieces.Count - 1; piece >= 0; piece--)
+        var piece = Pieces.Count - 1;
+        while (piece >= 0 && !Pieces[piece].Has(column + _left, row + _bottom))
         {
-            var distance = Pieces[piece].Away(column + _left, row + _bottom);
-            if (distance < away)
-            {
-                (nearest, away) = (piece, distance);
-            }
+            piece--;
         }
 
-        return nearest;
+        return piece;
     }
 
-    // The least size that has room for so many tiles to play on, and how the rest lies on the two sides.
-    private static (long Size, long Before, long After) Fitted(long tiles, int before, int after)
+    // The least size that has room for so many tiles to play on, and how the rest lies on the two sides. With the open map there is at
+    // least as much on them as that has there, and one that is large enough keeps its size, whatever that is.
+    private static (long Size, long Before, long After) Fitted(long tiles, long before, long after, long? staysBefore, long? staysAfter)
     {
+        if (staysBefore >= before && staysAfter >= after)
+        {
+            return (tiles + staysBefore.Value + staysAfter.Value, staysBefore.Value, staysAfter.Value);
+        }
+
+        (before, after) = (Math.Max(before, staysBefore ?? 0), Math.Max(after, staysAfter ?? 0));
         var step = ToolRules.SizeStep;
         var size = Math.Max((tiles + before + after + step - 1) / step * step, ToolRules.LeastSize);
         var rest = size - tiles - before - after;

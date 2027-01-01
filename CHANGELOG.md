@@ -6,13 +6,30 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 
 ### Added
 
-- **Join Maps**, in the File menu and on the start page, pieces the terrain of several maps together in a new one:
+- **Create Composite Map**, in the window of a new map, pieces the terrain of several maps together in a new one. **Join Terrain to This
+  Map**, in the Tools menu, does so with the map you have open and others:
   - the maps are laid out in a window, where they can be dragged beside or over each other, turned, mirrored, cropped, copied and raised
     by cliff levels,
   - heights go over smoothly from one map to the next, as far as you choose, and cliffs and shores are made to fit,
+  - between and around the maps the ground is flat and has the first tile of the new map's tileset, such as Dirt. Short slopes and ramps lead
+    there from the maps' edges,
   - doodads and destructibles come along, with the maps' own types, models and textures. Two maps can have different ones by the same id or name,
+  - you are asked whether the maps' imported files come along, and told how many they are. Without them, the doodads that need them are left
+    out. Files are found in protected maps too,
   - gates, walls and bridges of a map that is turned or mirrored become those that lie the new way, such as "Gate (Vertical)" for "Gate (Horizontal)",
-  - the maps that are joined stay as they are. Their units, regions, triggers and settings are not joined.
+  - the maps that it is made of stay as they are. Their units, regions, triggers and settings do not come along,
+  - the open map keeps all that is on it, in its place, but for the doodads that another map is laid over. One undo takes the others away again.
+- **Campaign Editor**: Campaign is always in the top bar, last of the editors. A campaign (`.w3n`) stays open while you edit its maps, so you can
+  go back and forth between the two, each with its own undo. With none open, New Campaign and Open Campaign are there:
+  - the buttons of the campaign screen in a list, as the players see them, with chapter, title and map. They can be dragged into another order,
+  - maps are added, replaced, exported, renamed, moved and taken out,
+  - a map of the campaign opens with a double click, and a save puts it back into the campaign,
+  - the campaign's own objects and imported files, in the same editors as a map's. Its maps have them too: a map's Object Editor
+    has them in a folder of their own, and a value that is changed there counts in that map alone,
+  - **Campaign Settings**, in the File menu where a map has Map Settings: name, difficulty, author, description and picture, the campaign screen with its background,
+    cursor, sound and fog, and the Gameplay Constants and Game Interface that all its maps have,
+  - a copy of such a map, and a test run, have the campaign's objects and files with them.
+- **Close Map** and **Close Campaign**, in the File menu.
 - **FPS counter**, in the View menu, shows over the map how many frames a second it is drawn.
 - **Map Settings**, in the File menu (Ctrl+.), with everything that World Editor's Scenario menu sets. They are a tab of the Settings window,
   beside Preferences, with a menu at its left:

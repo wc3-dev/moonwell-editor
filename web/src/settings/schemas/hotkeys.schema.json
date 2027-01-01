@@ -689,6 +689,22 @@
       "default": [],
       "description": "The map's game interface"
     },
+    "campaignDescription": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The campaign's name, difficulty, author, description and picture"
+    },
+    "campaignScreen": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The campaign's background, cursor, sound and fog"
+    },
     "mapBounds": {
       "type": "array",
       "items": {
@@ -1137,6 +1153,30 @@
       "default": ["Ctrl+E"],
       "description": "Export the files chosen"
     },
+    "addMaps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+I"],
+      "description": "Add Maps (Campaign Editor)"
+    },
+    "addButton": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Add Button (Campaign Editor)"
+    },
+    "openCampaignMap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Open the campaign's map that is selected"
+    },
     "filterFiles": {
       "type": "array",
       "items": {
@@ -1209,13 +1249,29 @@
       "default": ["Ctrl+N"],
       "description": "New Map"
     },
-    "joinMaps": {
+    "newCampaign": {
       "type": "array",
       "items": {
         "type": "string"
       },
       "default": [],
-      "description": "Join Maps"
+      "description": "New Campaign"
+    },
+    "compositeMap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Create Composite Map"
+    },
+    "compositeOpenMap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Join Terrain to This Map"
     },
     "openArchive": {
       "type": "array",
@@ -1232,6 +1288,30 @@
       },
       "default": ["Ctrl+Shift+O"],
       "description": "Open Folder"
+    },
+    "openCampaign": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Open Campaign"
+    },
+    "closeMap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Close Map"
+    },
+    "closeCampaign": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Close Campaign"
     },
     "reload": {
       "type": "array",
@@ -1312,6 +1392,14 @@
       },
       "default": ["Ctrl+7"],
       "description": "Show the AI Editor"
+    },
+    "showCampaign": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+8"],
+      "description": "Show the Campaign Editor"
     },
     "nextPage": {
       "type": "array",

@@ -1,17 +1,23 @@
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.Imports;
+using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
 using MoonwellEditor.TerrainRules;
 
 namespace MoonwellEditor.Terrain;
 
 /// <summary>The open map's terrain and the things placed on it: how the map view draws them, and what the user does to them.</summary>
-public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
+/// <param name="map">The open map.</param>
+/// <param name="parts">Makes the parts of a map whose terrain comes to the open one, in the order a save writes them.</param>
+/// <param name="game">The game's files, without those of any map.</param>
+public sealed class TerrainSubject(MapSubject map, Func<OpenMap, IReadOnlyList<IMapPart>> parts, IGameFiles game) : Subject("terrain")
 {
     // A page that asks for another scene before it has the files of the one before still gets those.
     private const int DrawingsKept = 3;
 
+    private readonly CompositeMapMaker _maker = new(parts, game);
     private readonly Lock _lock = new();
     private readonly Dictionary<int, Drawing> _drawings = [];
     private int _last;
@@ -66,6 +72,8 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
         Command.Of<ResetHeightsArgs, int>("resetHeights", args => Terrain.Do(edit => WholeGround.ResetHeights(edit, args))),
         Command.Of<AreaArgs, int>("resetVariations", args => Terrain.Do(edit => WholeGround.ResetVariations(edit, args))),
         Command.Do<SetBoundsArgs>("setBounds", args => Terrain.Do(edit => MapSize.Set(edit, args))),
+        Command.Of("piece", () => _maker.Look(map.Need())),
+        Command.Of<CompositeOpenMapArgs, IReadOnlyList<string>>("composite", args => _maker.AddTo(map.Need(), _maker.Lay(map.Need(), args))),
         Command.Of("tables", () => MapTables.Of(Terrain.State.Info)),
         Command.Do<MapTables>("setTables", args => Terrain.Do(edit => MapTables.Set(edit, args))),
         Command.Do<RemovePositionArgs>("removePosition", args => Terrain.Do(edit => MapTables.RemovePosition(edit, args))),
@@ -87,7 +95,8 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
     public GraphicsMode? Mode => (GraphicsMode?)_mode;
 
     /// <inheritdoc/>
-    public override IReadOnlyList<Type> Errors => [typeof(TerrainError), typeof(MapError)];
+    public override IReadOnlyList<Type> Errors =>
+        [typeof(TerrainError), typeof(MapError), typeof(GameDataError), typeof(ObjectsError), typeof(ImportsError)];
 
     /// <inheritdoc/>
     public override IReadOnlyList<Type> Rules => [typeof(GroundRules), typeof(PathingRules), typeof(ThingRules), typeof(ToolRules)];

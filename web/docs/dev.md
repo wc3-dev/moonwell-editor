@@ -27,6 +27,7 @@ Each folder in `src/` is a module. What another module may use of it is what its
 | `triggers`     | The trigger page: the tree, what is selected in it, and dialogs             | Controls, bridge, settings, lists, functions, scripts                      |
 | `ai`           | The AI page: the parts of an AI, its lists, and what can be added to them   | Controls, bridge, settings, lists, values, functions, scripts              |
 | `mapSettings`  | The map's settings in their window: fields, players, forces, technology     | Controls, bridge, settings, lists, values, fields                          |
+| `campaign`     | The Campaign Editor: a campaign's buttons and maps, and its settings' data  | Controls, bridge, settings, lists, values, fields                          |
 | `console`      | What is wrong with the map, and the shells, in xterm.js                     | Controls, bridge, settings                                                 |
 | `shell`        | Everything around the pages (below)                                         | Controls, bridge, settings                                                 |
 
@@ -73,6 +74,16 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   page (`Subject.settings`), as those of the map (mdlsvensson, 2026-12-31). A subject opens it by `Shell.showSettings`. Its commands count
   while its tab shows, with undo, redo and save. What goes to the settings counts on every tab, and nothing else does. That window lets
   commands run with `commands`; any other dialog has all keys, also one that comes over it (`dialogHasKeys`).
+
+- **A map and a campaign can be open beside each other,** and the user is at one of the two (`Opened`, `Session.at`). `Shell.map` is that one, and
+  so is what the core answers for. A subject or a command can be of one of them alone (`of`): the shell shows no page of the other, and none of its
+  commands is offered or has a key. What says nothing is of both, as the objects and the files are. The map's settings have sections for each
+  (`sections.ts`), and their tab is called Campaign Settings there.
+- **The switch at the top always has all pages:** the map's, and at its end the campaign's own. It turns to the other one of the two where it
+  has to (`EditorShell.goTo`). A campaign has a switch of its own in the tool row, as its objects and files are other ones than the map's.
+  Where no campaign is open, that place has what makes or opens one (`NoCampaign.svelte`).
+- **What an editor remembers of a map is kept by the map's id** (`PerMap`), such as what is selected, so it is there again when the user comes
+  back from the campaign. The history has the places of both, and back turns to the other one too.
 
 - **A command** has an id, a name, its keys, and what it does. Once a subject has it, it is in the palette and in the list of
   hotkeys, and its key works while the subject's page shows. The id is its name in the user's `hotkeys.json`, so it never
@@ -143,11 +154,15 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **The window** has no title bar of its own: the page draws it, and works the window through the core (`shell/frame.svelte.ts`).
   When the user closes it, the page has to answer at once, and says when it may close: after a save that runs, if that went well. In a browser there is no window.
 
-### Joining maps
+### Composite maps
 
-The dialog that pieces maps together (`shell/joinMaps/`) shows them on a stage as they will lie. `pieces.ts` works out where each is,
-in tiles, and turns and mirrors a piece as the core does. What the user laid out is in `Joining`, which the shell keeps, so it is still
+The dialog that pieces maps together (`shell/compositeMap/`) shows them on a stage as they will lie. `pieces.ts` works out where each is,
+in tiles, and turns and mirrors a piece as the core does. What the user laid out is in `Composite`, which the shell keeps, so it is still
 there when the dialog was closed. While a map is dragged the stage keeps its scale and its place, and fits itself to all maps after that.
+
+The same dialog, by the same title, makes a new map (Create Composite Map, in the dialog of a new map) and adds maps to the open one (Join
+Terrain to This Map, in the Tools menu). For the second there is a `Composite` for each open map, with that map as its first piece (`isOpen`): it
+can be moved, and nothing else. The terrain hands the shell what it takes (`Subject.compositeMaker`), as its messages are its own.
 
 ## The areas
 

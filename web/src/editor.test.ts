@@ -40,7 +40,7 @@ async function openTheMap(conversation = editAUnit()): Promise<void> {
   await fireEvent.click(within(notice).getByRole("button", { name: "Close" }));
   await waitFor(() => expect(button("Open Folder…").disabled).toBe(false));
   await fireEvent.click(button("Open Folder…"));
-  const box = await screen.findByLabelText("Map folder or archive (.w3x, .w3m)");
+  const box = await screen.findByLabelText("Map folder, archive or campaign (.w3x, .w3m, .w3n)");
   await fireEvent.input(box, { target: { value: map } });
   await fireEvent.click(button("Open"));
   // It opens on its terrain.
@@ -117,7 +117,7 @@ describe("the editor", () => {
     await fireEvent.click(
       await screen.findByRole("menuitem", { name: "Open Folder… Ctrl Shift O" }),
     );
-    const box = await screen.findByLabelText("Map folder or archive (.w3x, .w3m)");
+    const box = await screen.findByLabelText("Map folder, archive or campaign (.w3x, .w3m, .w3n)");
     await fireEvent.input(box, { target: { value: map } });
     await fireEvent.click(button("Open"));
     await screen.findByText("The map has unsaved changes. Save them before opening another map?");
@@ -240,9 +240,18 @@ describe("the commands", () => {
       ...["brushWeaker", "brushStronger"],
       ...["mapDescription", "mapOptions", "mapWater", "loadingScreen", "mapPreferences"],
       ...["postProcessing", "mapPlayers", "mapForces", "startPriorities", "mapTechtree"],
-      ...["mapAbilities", "mapUpgrades", "mapConstants", "mapInterface", "mapBounds", "mapTileset"],
+      ...[
+        "mapAbilities",
+        "mapUpgrades",
+        "mapConstants",
+        "mapInterface",
+        "campaignDescription",
+        "campaignScreen",
+        "mapBounds",
+        "mapTileset",
+      ],
       ...["itemTables", "randomGroups"],
-      ...["play", "stopGame", "newItem"],
+      ...["play", "stopGame", "newItem", "compositeMap"],
     ]);
   });
 
@@ -299,7 +308,7 @@ describe("a page with something typed", () => {
     const { shell, triggers, objects, asked } = await typeAComment();
     // What the box was given is there still, as for one that goes from a page that stays.
     objects.page.stage.props = triggers.page.stage.props;
-    shell.current = objects;
+    shell.goTo(objects);
     flushSync();
     expect(asked("triggers.setHeader")).toEqual([{ comment: "Typed" }]);
   });

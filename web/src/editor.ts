@@ -1,6 +1,7 @@
 import { mount } from "svelte";
 import { ai } from "./ai/index.ts";
 import { type Connection, connect, followFaults, logFault } from "./bridge/index.ts";
+import { CampaignData, campaign } from "./campaign/index.ts";
 import { console } from "./console/index.ts";
 import type { Shell, Subject } from "./controls/index.ts";
 import { files } from "./files/index.ts";
@@ -15,12 +16,14 @@ import { terrain } from "./terrain/index.ts";
 import { triggers } from "./triggers/index.ts";
 
 /**
- * The subjects, in the order the switch at the top has their pages. A map opens on the first. The map's settings have no page, and show what
- * the first has for them. This is the one place that lists them.
+ * The subjects, in the order the switch at the top has their pages, the campaign's own at its end. Those that say so are for a map alone,
+ * or for a campaign; both open on their first. The settings have no page, and show what the first has for them. This is the one place that
+ * lists them.
  */
 export function subjects(shell: Shell): Subject[] {
   const lists = new ObjectLists(shell);
   const code = new SharedCode();
+  const ownOfCampaign = new CampaignData(shell);
   const scriptEditor = new ScriptEditor(shell, code);
   const map = terrain(shell, lists);
   return [
@@ -31,7 +34,8 @@ export function subjects(shell: Shell): Subject[] {
     scripts(scriptEditor),
     files(shell),
     ai(shell, lists, code),
-    mapSettings(shell, lists, map.ground),
+    campaign(shell, ownOfCampaign),
+    mapSettings(shell, lists, map.ground, ownOfCampaign),
   ];
 }
 

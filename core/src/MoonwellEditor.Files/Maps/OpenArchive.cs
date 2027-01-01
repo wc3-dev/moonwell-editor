@@ -14,8 +14,9 @@ internal sealed class OpenArchive : IDisposable
     // The size of a file's blocks is this, doubled as often as the header says.
     private const int SmallestBlock = 512;
 
-    // Bounds decompression so a crafted archive cannot exhaust memory.
+    // Bounds decompression so a crafted archive cannot exhaust memory. A campaign's archive has whole maps in it, with all their files.
     internal const int MostFileBytes = 256 * 1024 * 1024;
+    internal const int MostMapBytes = 1024 * 1024 * 1024;
     internal const int MostListBytes = 32 * 1024 * 1024;
 
     private readonly Stream _stream;
@@ -47,9 +48,9 @@ internal sealed class OpenArchive : IDisposable
     /// <param name="archive">The archive.</param>
     /// <param name="stored">The stream that it was opened in.</param>
     /// <param name="name">The file's name.</param>
-    /// <param name="limit">The most bytes to decompress before failing.</param>
+    /// <param name="limit">The most bytes to decompress before failing; null for what a file of that name can have.</param>
     /// <exception cref="InvalidDataException">War3Net cannot read the file; the message names it.</exception>
-    public static byte[]? ReadFile(MpqArchive archive, Stream stored, string name, int limit = MostFileBytes)
+    public static byte[]? ReadFile(MpqArchive archive, Stream stored, string name, int? limit = null)
     {
         if (!MissingFiles.CanArchiveHold(name))
         {
@@ -66,9 +67,10 @@ internal sealed class OpenArchive : IDisposable
                 return null;
             }
 
-            if (entry.FileSize > limit)
+            var most = limit ?? MostOf(name);
+            if (entry.FileSize > most)
             {
-                throw new InvalidDataException(Texts.Get("archive.tooLarge", ("most", limit / (1024 * 1024))));
+                throw new InvalidDataException(Texts.Get("archive.tooLarge", ("most", most / (1024 * 1024))));
             }
 
             using var stream = OpenFile(archive, stored, entry);
@@ -80,15 +82,18 @@ internal sealed class OpenArchive : IDisposable
         }
     }
 
-    /// <inheritdoc cref="ReadFile(MpqArchive, Stream, string, int)"/>
-    public byte[]? ReadFile(string name, int limit = MostFileBytes) => ReadFile(Mpq, _stream, name, limit);
+    /// <inheritdoc cref="ReadFile(MpqArchive, Stream, string, int?)"/>
+    public byte[]? ReadFile(string name, int? limit = null) => ReadFile(Mpq, _stream, name, limit);
 
-    /// <summary>An entry's bytes, decompressed; null when War3Net cannot read them.</summary>
-    public byte[]? Decompressed(MpqEntry entry)
+    /// <summary>The most bytes that a file of this name is read with.</summary>
+    internal static int MostOf(string name) => CampaignStore.IsMapName(name) ? MostMapBytes : MostFileBytes;
+
+    /// <summary>An entry's bytes, decompressed; null when War3Net cannot read them, or they are more than <paramref name="limit"/>.</summary>
+    public byte[]? Decompressed(MpqEntry entry, int limit = MostFileBytes)
     {
         try
         {
-            if (entry.FileSize > MostFileBytes)
+            if (entry.FileSize > limit)
             {
                 return null;
             }
@@ -289,7 +294,12 @@ internal sealed class OpenArchive : IDisposable
     {
         using var list = new StreamReader(new MemoryStream(TryRead("(listfile)", MostListBytes) ?? []), Encoding.UTF8);
         var listed = list.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Where(MissingFiles.CanArchiveHold).ToList();
-        List<string> imported = [.. ImportList.Paths(TryRead(ImportList.FileName, MostListBytes)).Where(MissingFiles.CanArchiveHold)];
+        List<string> imported =
+        [
+            .. ImportList.Paths(TryRead(ImportList.FileName, MostListBytes))
+                .Concat(ImportList.Paths(TryRead(CampaignStore.ImportList, MostListBytes), CampaignStore.Imports))
+                .Where(MissingFiles.CanArchiveHold),
+        ];
         Mpq.MoveMisplacedFiles(listed.Concat(imported));
         Mpq.AddFileNames(listed);
         Mpq.AddFileNames(MapArchive.KnownNames);

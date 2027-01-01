@@ -1,24 +1,26 @@
 <script lang="ts">
 /**
  * The maps that are pieced together, from above, as they will lie. Each is dragged where it goes and its edges keep to those of the
- * others; the edges of the chosen one are dragged to show less of it. The dashed line is what will be played on.
+ * others; the edges of the chosen one are dragged to show less of it, but not those of the open map. The dashed line is what will be
+ * played on.
  */
 import type { CornerArea } from "../../bridge/index.ts";
 import { t } from "../../controls/index.ts";
-import type { Joining } from "./joining.svelte.ts";
+import type { Composite } from "./composite.svelte.ts";
 import {
   areaOf,
   around,
   cropped,
   type Grip,
   highOf,
+  isOpen,
   moved,
   type Piece,
   wholeOf,
   wideOf,
 } from "./pieces.ts";
 
-let { joining, disabled = false }: { joining: Joining; disabled?: boolean } = $props();
+let { composite, disabled = false }: { composite: Composite; disabled?: boolean } = $props();
 
 /** How near edges are drawn to each other, in pixels. */
 const reach = 9;
@@ -35,7 +37,7 @@ let height = $state(0);
 type View = { scale: number; x: number; y: number };
 /** All maps in the middle. */
 const fitting = $derived.by((): View => {
-  const all = around(joining.pieces) ?? { left: 0, bottom: 0, right: 1, top: 1 };
+  const all = around(composite.pieces) ?? { left: 0, bottom: 0, right: 1, top: 1 };
   const scale = Math.min(
     ((width || 800) * filled) / wideOf(all),
     ((height || 500) * filled) / highOf(all),
@@ -77,7 +79,7 @@ function onpointerdown(
   if (event.button !== 0 || disabled) return;
   event.stopPropagation();
   event.currentTarget.setPointerCapture?.(event.pointerId);
-  joining.chosenId = piece.id;
+  composite.chosenId = piece.id;
   drag = { from: piece, grip, x: event.clientX, y: event.clientY, view };
 }
 
@@ -85,9 +87,9 @@ function onpointermove(event: PointerEvent): void {
   if (!drag) return;
   const { from, grip, x, y, view } = drag;
   const by = { x: (event.clientX - x) / view.scale, y: (y - event.clientY) / view.scale };
-  const others = joining.pieces.filter(({ id }) => id !== from.id);
+  const others = composite.pieces.filter(({ id }) => id !== from.id);
   const near = reach / view.scale;
-  joining.set(grip ? cropped(from, grip, by, others, near) : moved(from, by, others, near));
+  composite.set(grip ? cropped(from, grip, by, others, near) : moved(from, by, others, near));
 }
 
 const stop = () => {
@@ -106,10 +108,10 @@ function onkeydown(event: KeyboardEvent, piece: Piece): void {
   const way = ways[event.key];
   if (way) {
     const by = event.shiftKey ? stride : 1;
-    joining.set(moved(piece, { x: way[0] * by, y: way[1] * by }));
+    composite.set(moved(piece, { x: way[0] * by, y: way[1] * by }));
   } else if (event.key === "Delete") {
-    joining.chosenId = piece.id;
-    joining.remove();
+    composite.chosenId = piece.id;
+    composite.remove();
     stage.focus();
   } else return;
   event.preventDefault();
@@ -127,8 +129,8 @@ const grips: (Grip & { look: string })[] = [
   { x: -1, y: -1, look: "-bottom-2 -left-2 size-4 cursor-nesw-resize" },
 ];
 
-const played = $derived(around(joining.pieces));
-const chosen = $derived(joining.chosen);
+const played = $derived(around(composite.pieces));
+const chosen = $derived(composite.chosen);
 /** The piece whose edge is dragged, all of whose map shows meanwhile. */
 const cropping = $derived(drag?.grip ? chosen : null);
 </script>
@@ -141,8 +143,8 @@ const cropping = $derived(drag?.grip ? chosen : null);
   bind:clientHeight={height}
   role="group"
   tabindex="-1"
-  aria-label={t("joinMaps.stage")}
-  onpointerdown={() => (joining.chosenId = null)}
+  aria-label={t("compositeMap.stage")}
+  onpointerdown={() => (composite.chosenId = null)}
 >
   {#if cropping}
     {@const whole = wholeOf(cropping)}
@@ -150,7 +152,7 @@ const cropping = $derived(drag?.grip ? chosen : null);
       <img class="absolute max-w-none" src="data:image/png;base64,{cropping.map.picture}" alt="" style={picture(cropping, whole)} />
     </div>
   {/if}
-  {#each joining.pieces as piece (piece.id)}
+  {#each composite.pieces as piece (piece.id)}
     {@const area = areaOf(piece)}
     <button
       type="button"
@@ -165,7 +167,7 @@ const cropping = $derived(drag?.grip ? chosen : null);
       {onpointermove}
       onpointerup={stop}
       onpointercancel={stop}
-      onfocus={() => (joining.chosenId = piece.id)}
+      onfocus={() => (composite.chosenId = piece.id)}
       onkeydown={(event) => onkeydown(event, piece)}
     >
       <img
@@ -182,7 +184,7 @@ const cropping = $derived(drag?.grip ? chosen : null);
   {/if}
   {#if chosen}
     <div class="pointer-events-none absolute outline-2 outline-accent" style={place(areaOf(chosen))}>
-      {#each disabled ? [] : grips as { x, y, look } (`${x} ${y}`)}
+      {#each disabled || isOpen(chosen) ? [] : grips as { x, y, look } (`${x} ${y}`)}
         <div
           class="pointer-events-auto absolute flex items-center justify-center {look}"
           role="none"

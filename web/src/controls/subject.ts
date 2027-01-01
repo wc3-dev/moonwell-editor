@@ -1,16 +1,29 @@
 import type { Component } from "svelte";
-import type { Kind, MapInfo, MapPick, MapState, TriggerUses } from "../bridge/index.ts";
+import type {
+  CompositeOpenMapArgs,
+  Kind,
+  MapInfo,
+  MapPick,
+  MapState,
+  PieceMap,
+  TriggerUses,
+} from "../bridge/index.ts";
 import type { SideGroup } from "./SettingsWindow.svelte";
 import { t } from "./text.ts";
 
 /** An icon of the page, one of our drawings (`icons.ts`, `drawings.ts`). */
 export type Icon = Component<{ size?: number; class?: string }>;
 
+/** What can be open: a map, and beside it a campaign of several (`.w3n`). The user is at one of the two. */
+export type Opened = "map" | "campaign";
+
 /**
  * What a subject of the editor, such as the objects, hands the shell. The shell knows nothing else of it, and a subject
  * knows the shell only as `Shell`.
  */
 export type Subject = {
+  /** What it is for: its page and its commands are there only while the user is at that. Without this it is for both. */
+  of?: Opened;
   /** Without one it has a tab in the window of the settings (`settings`). */
   page?: Page;
   /** For what has a tab there in the place of a page. Its commands count while that shows. */
@@ -38,6 +51,8 @@ export type Subject = {
   usedBy?: UsedBy;
   /** For the subject that has the map's files: brings some in for the others. */
   importer?: Importer;
+  /** For the subject that has the map's ground: makes a composite map of it with that of others. */
+  compositeMaker?: CompositeMaker;
 };
 
 /** A subject that has a page. */
@@ -80,6 +95,14 @@ export type Importer = {
    * when it did.
    */
   replace: (path: string, extensions: readonly string[]) => Promise<boolean>;
+};
+
+/** Makes the open map a composite map, with the terrain of others. */
+export type CompositeMaker = {
+  /** What there is to know of the open map, as it is now. */
+  look: () => Promise<PieceMap>;
+  /** Adds them, goes to the map, and gives what the user should know. */
+  make: (args: CompositeOpenMapArgs) => Promise<string[]>;
 };
 
 /** Something the mouse does: what, and how the user has it do that. */
@@ -152,6 +175,8 @@ export type Page = {
   name: string;
   /** What the switch between the pages calls it: its name in one word. */
   short?: string;
+  /** What the switch between the campaign's pages calls it, where that is something else than `short`. */
+  inCampaign?: string;
   icon: Icon;
   /**
    * What it shows now, as a place to go back to. Null while that is nothing in particular: the page itself is the place then, as one
@@ -226,6 +251,8 @@ export type Command = {
   menu?: `${MenuName}.${number}`;
   /** Its keys out of the box, such as `Ctrl+Shift+Z`. The user can give it others. */
   keys: string[];
+  /** What it is for, where its subject is for both a map and a campaign. */
+  of?: Opened;
   /** Whether there is something for it to do now; always, without this. */
   ready?: () => boolean;
   /**
@@ -242,7 +269,7 @@ export type Command = {
 
 /** What the shell gives every subject. */
 export type Shell = {
-  /** The open map; null with none. */
+  /** The open map, or the open campaign: the one that the user is at. Null while there is none. */
   readonly map: OpenMap | null;
   /**
    * Whether another map is on its way, or this one read again. The core does what it is asked from then on with that one, so nothing is
@@ -259,6 +286,8 @@ export type Shell = {
   beforeSave(): Promise<unknown>;
   /** Shows a short message in the status bar for a while. */
   say(text: string, options?: Notice): void;
+  /** Opens another map, such as one of the campaign's beside that, once the user has said what happens to what is not saved. */
+  openMap(path: string): Promise<void>;
   /** The first of a command's keys as the page shows it, such as `Ctrl C`; "" for none. */
   keyOf(command: string): string;
   /** Whether a key press runs a command now, for what takes the other keys as something typed. */

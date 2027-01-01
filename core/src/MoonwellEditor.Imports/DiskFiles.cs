@@ -4,7 +4,7 @@ using MoonwellEditor.Files;
 namespace MoonwellEditor.Imports;
 
 /// <summary>Files outside the map: those to import, and those that are written for the user.</summary>
-internal static class DiskFiles
+public static class DiskFiles
 {
     /// <summary>
     /// The files that a choice of the user's brings, with the paths they get in the map. A folder comes with its name and all that is

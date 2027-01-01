@@ -703,8 +703,8 @@ public sealed class EditorCoreTests
 
         Assert.Equal(
             [
-                "settings", "window", "gameData", "assets", "map", "newMap", "objects", "terrain", "mapSettings", "light", "imports",
-                "sounds", "triggers", "ai", "terminal", "play",
+                "settings", "window", "gameData", "assets", "map", "newMap", "objects", "terrain", "mapSettings", "campaign", "light",
+                "imports", "sounds", "triggers", "ai", "terminal", "play",
             ],
             subjects.Select(subject => subject.Name));
         var codes = subjects.SelectMany(subject => subject.Errors).Distinct()

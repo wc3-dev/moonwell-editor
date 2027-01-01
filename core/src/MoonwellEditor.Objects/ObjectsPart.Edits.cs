@@ -13,9 +13,10 @@ public sealed partial class ObjectsPart
 {
     private const string Triggers = "war3map.wtg";
 
-    // The files besides the object files whose texts can name an entry of the strings file: the map's info, its triggers and the
-    // texts of its interface; and its script, which only an archive may have in a folder.
-    private static readonly string[] OtherTexts = ["war3map.w3i", Triggers, "war3map.wct", "war3mapSkin.txt", "war3mapMisc.txt"];
+    // The files besides the object files whose texts can name an entry of the strings file: the map's info or the campaign's,
+    // its triggers and the texts of its interface; and its script, which only an archive may have in a folder.
+    private static readonly string[] OtherTexts =
+        ["war3map.w3i", CampaignFile.FileName, Triggers, "war3map.wct", "war3mapSkin.txt", "war3mapMisc.txt"];
     private static readonly string[] Scripts = ["war3map.j", "war3map.lua", @"scripts\war3map.j", @"scripts\war3map.lua"];
 
     /// <summary>
@@ -74,8 +75,21 @@ public sealed partial class ObjectsPart
                 {
                     foreach (var mod in entry.Mods.ToList())
                     {
+                        var ofCampaign = OfCampaign(kind, id, mod, skin);
+                        if (Equals(ofCampaign, mod.Value))
+                        {
+                            continue;
+                        }
+
                         fields.Add(mod.FieldId());
-                        RemoveMod(edit, kind, skin, entry, mod);
+                        if (ofCampaign == null)
+                        {
+                            RemoveMod(edit, kind, skin, entry, mod);
+                        }
+                        else
+                        {
+                            PutValue(edit, mod, ofCampaign);
+                        }
                     }
                 }
             }
@@ -126,7 +140,10 @@ public sealed partial class ObjectsPart
 
     private void Set(Edit edit, FieldTarget target, FieldValue? value, IReadOnlyList<(int Number, FieldMod Mod)> references)
     {
-        if (value == null || IsStandard(target, value))
+        // What the campaign says of it is the standard value for the map, and the game's own is a change of that.
+        var ofCampaign = _map.Store.CampaignObjects?.Value(target.Kind, target.Id, target.Field.Id, target.Level, target.Field.Skin);
+        value ??= ofCampaign;
+        if (value == null || (ofCampaign == null && IsStandard(target, value)))
         {
             RemoveMods(edit, target);
         }
@@ -287,13 +304,7 @@ public sealed partial class ObjectsPart
         var skin = target.Field.Skin;
         if (target.Found?.Entry(skin)?.Last(target.Field.Id, target.Level) is { } existing)
         {
-            var before = existing.Value;
-            if (before != value)
-            {
-                existing.Value = value;
-                edit.Did(() => existing.Value = value, () => existing.Value = before);
-            }
-
+            PutValue(edit, existing, value);
             return;
         }
 
@@ -302,6 +313,16 @@ public sealed partial class ObjectsPart
         var mod = entry.Set(target.Field.Id, target.Level, pointer, value);
         var index = IndexOf(entry.Mods, mod);
         edit.Did(() => entry.Insert(index, mod), () => entry.Remove(mod));
+    }
+
+    private static void PutValue(Edit edit, FieldMod mod, FieldValue value)
+    {
+        var before = mod.Value;
+        if (before != value)
+        {
+            mod.Value = value;
+            edit.Did(() => mod.Value = value, () => mod.Value = before);
+        }
     }
 
     // Removes the map's modification of the field at the level from both files.

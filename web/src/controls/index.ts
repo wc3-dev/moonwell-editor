@@ -40,6 +40,7 @@ export { default as PlayerColors } from "./PlayerColors.svelte";
 export { default as PopMenu, type OpenMenu } from "./PopMenu.svelte";
 export { default as Popover } from "./Popover.svelte";
 export { passOn } from "./passOn.ts";
+export { PerMap } from "./perMap.ts";
 export { playerColors, playerOf } from "./playerColors.ts";
 export { default as RenameInput } from "./RenameInput.svelte";
 export { default as Row } from "./Row.svelte";
@@ -54,6 +55,7 @@ export { default as SettingsWindow, type SideGroup } from "./SettingsWindow.svel
 export {
   type AreaName,
   type Command,
+  type CompositeMaker,
   type Console,
   type Fact,
   type Gesture,
@@ -66,6 +68,7 @@ export {
   menuNames,
   type Notice,
   nameWithKey,
+  type Opened,
   type OpenMap,
   type Page,
   type PageSubject,
@@ -83,7 +86,7 @@ export { default as TextRow } from "./TextRow.svelte";
 export { default as TilePicture } from "./TilePicture.svelte";
 export { default as Toolbar, type Tool } from "./Toolbar.svelte";
 export { default as ToolbarButton } from "./ToolbarButton.svelte";
-export { type TextKey, t, tCount } from "./text.ts";
+export { sizeText, type TextKey, t, tCount, withoutColors } from "./text.ts";
 export { isTyping, sendTyped, typedText, typing } from "./typing.ts";
 export { default as UsedByTriggers } from "./UsedByTriggers.svelte";
 export { Underway } from "./underway.svelte.ts";

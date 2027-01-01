@@ -38,12 +38,16 @@ import {
 } from "./rows.ts";
 import { FieldValues } from "./values.ts";
 
+/** A group of settings: a map's, or one of a campaign's own. */
+export type Sheet = SettingSheet | CampaignSheet;
+export type CampaignSheet = "campaignDescription" | "campaignScreen";
+
 /**
  * What has fields: an object of the map, or a group of its settings, which has no other id than what it is. An object is one as
  * the core gives it.
  */
 export type HasFields = {
-  kind: Kind | SettingSheet;
+  kind: Kind | Sheet;
   id: string;
   /** What the user knows it by. */
   name: string;

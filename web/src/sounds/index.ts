@@ -10,6 +10,7 @@ import SoundsToolbar from "./SoundsToolbar.svelte";
 export function sounds(shell: Shell): PageSubject {
   const editor = new SoundEditor(shell);
   return {
+    of: "map",
     page: {
       id: "showSounds",
       keys: ["Ctrl+4"],

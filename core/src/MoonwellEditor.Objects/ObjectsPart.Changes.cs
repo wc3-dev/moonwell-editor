@@ -46,7 +46,7 @@ public sealed partial class ObjectsPart
     /// a standard object that the map leaves as it is, and for one that it does not have.
     /// </summary>
     public string? ChangesOf(ObjectKind kind, string id) =>
-        _kinds[kind].Find(id) is { } found && (found.Custom || found.HasMods)
+        _kinds[kind].Find(id) is { } found && ((found.Custom && !IsOfCampaign(kind, found)) || IsChanged(kind, found))
             ? $"from {found.BaseId}: {Describe(new[] { false, true }.SelectMany(skin => found.Entry(skin)?.Mods ?? []))}"
             : null;
 

@@ -59,6 +59,8 @@ export function ownCommands(shell: EditorShell): Command[] {
   // While another map opens, the core would take these for that one.
   const mapStays = () => session.map !== null && !session.opening;
   const canOpen = () => shell.canOpen;
+  /** A name that says which of the two that can be open it is about. */
+  const named = (map: string, campaign: string) => (shell.opened === "campaign" ? campaign : map);
   const shows = (dialog: Shown) => () => {
     shell.dialog = dialog;
   };
@@ -66,7 +68,9 @@ export function ownCommands(shell: EditorShell): Command[] {
     {
       id: "save",
       menu: "file.2",
-      name: t("command.save"),
+      get name() {
+        return named(t("command.save"), t("command.saveCampaign"));
+      },
       keys: ["Ctrl+S"],
       ready: mapStays,
       run: session.save,
@@ -74,10 +78,30 @@ export function ownCommands(shell: EditorShell): Command[] {
     {
       id: "saveAs",
       menu: "file.2",
-      name: t("command.saveAs"),
+      get name() {
+        return named(t("command.saveAs"), t("command.saveCampaignAs"));
+      },
       keys: ["Ctrl+Shift+S"],
       ready: mapStays,
       run: () => session.saveAs(),
+    },
+    {
+      id: "closeMap",
+      menu: "file.2",
+      of: "map",
+      name: t("command.closeMap"),
+      keys: [],
+      ready: mapStays,
+      run: session.close,
+    },
+    {
+      id: "closeCampaign",
+      menu: "file.2",
+      of: "campaign",
+      name: t("command.closeCampaign"),
+      keys: [],
+      ready: mapStays,
+      run: session.close,
     },
     {
       id: "undo",
@@ -145,12 +169,29 @@ export function ownCommands(shell: EditorShell): Command[] {
       run: shows("newMap"),
     },
     {
-      id: "joinMaps",
+      id: "newCampaign",
       menu: "file.1",
-      name: t("command.joinMaps"),
+      name: t("command.newCampaign"),
       keys: [],
       ready: canOpen,
-      run: shows("joinMaps"),
+      run: () => session.newCampaign(),
+    },
+    // In no menu: the dialog of a new map has it.
+    {
+      id: "compositeMap",
+      name: t("command.compositeMap"),
+      keys: [],
+      ready: canOpen,
+      run: shows("compositeMap"),
+    },
+    {
+      id: "compositeOpenMap",
+      menu: "tools.3",
+      of: "map",
+      name: t("command.compositeOpenMap"),
+      keys: [],
+      ready: () => mapStays() && shell.compositeMaker !== null,
+      run: shows("compositeOpenMap"),
     },
     {
       id: "openArchive",
@@ -158,7 +199,7 @@ export function ownCommands(shell: EditorShell): Command[] {
       name: t("command.openArchive"),
       keys: ["Ctrl+O"],
       ready: canOpen,
-      run: () => session.ask(true),
+      run: () => session.ask("archive"),
     },
     {
       id: "openFolder",
@@ -166,12 +207,22 @@ export function ownCommands(shell: EditorShell): Command[] {
       name: t("command.openFolder"),
       keys: ["Ctrl+Shift+O"],
       ready: canOpen,
-      run: () => session.ask(false),
+      run: () => session.ask("folder"),
+    },
+    {
+      id: "openCampaign",
+      menu: "file.1",
+      name: t("command.openCampaign"),
+      keys: [],
+      ready: canOpen,
+      run: () => session.ask("campaign"),
     },
     {
       id: "reload",
       menu: "file.2",
-      name: t("command.reload"),
+      get name() {
+        return named(t("command.reload"), t("command.reloadCampaign"));
+      },
       keys: [],
       ready: mapStays,
       run: session.askReload,

@@ -78,6 +78,10 @@ internal sealed class TerrainClip
     public TerrainClip Where(Func<Vector2, bool> stays) =>
         With([.. _things.Where(each => stays(ThingEdits.PlaceOf(each.Thing)))]);
 
+    /// <summary>The same without the things of some types, or with such a skin.</summary>
+    public TerrainClip Without(IReadOnlySet<int> types) =>
+        With([.. _things.Where(each => !types.Contains(each.Thing.TypeId) && !types.Contains(each.Thing.SkinId))]);
+
     /// <summary>
     /// The same with things of other types, for a map that has those by other ids. They drop nothing: what they dropped can be the map's
     /// own that they are from.

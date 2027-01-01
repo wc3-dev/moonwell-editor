@@ -23,6 +23,7 @@ public sealed class MapArchive : IMapStore
         "war3mapPreview.tga", "war3mapPath.tga", "war3mapMisc.txt", "war3mapSkin.txt", "war3mapExtra.txt",
         "war3mapPostProcessing.txt", "war3map.w3o", "war3map.w3grp", "war3map.triggerlayout.json", "conversation.json",
         "(listfile)", "(attributes)", "(signature)",
+        .. CampaignStore.KnownNames,
     ];
 
     private ArchiveContents _contents;

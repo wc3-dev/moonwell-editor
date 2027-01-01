@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What a campaign has that no map does: its name, its screen with the buttons, and its maps. -->
+  <ItemGroup>
+    <ProjectReference Include="..\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Session\MoonwellEditor.Session.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Objects\MoonwellEditor.Objects.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Imports\MoonwellEditor.Imports.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.MapSettings\MoonwellEditor.MapSettings.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Moonwell.GameData" Version="$(MoonwellVersion)" />
+    <PackageReference Include="Moonwell.War3Net.Build.Core" Version="$(War3NetVersion)" />
+  </ItemGroup>
+
+</Project>

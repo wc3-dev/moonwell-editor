@@ -76,6 +76,11 @@ public sealed partial class ObjectsPart
         }
 
         RefuseReadOnly(kind, found);
+        if (IsOfCampaign(kind, found))
+        {
+            throw new RefusedException(ObjectsError.OfCampaign, Texts.Get("campaign.object", ("id", id)));
+        }
+
         _map.Do(this, edit =>
         {
             foreach (var file in _kinds[kind].Files)

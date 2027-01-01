@@ -251,10 +251,11 @@ public sealed class MapSubjectTests
     public void Asks_with_the_dialogs_there_are()
     {
         var (without, _) = Subject();
-        Assert.Equal(DialogError.NoDialogs, Refused(without, "ask", """{"archive":true}"""));
+        Assert.Equal(DialogError.NoDialogs, Refused(without, "ask", """{"kind":"archive"}"""));
         var with = new MapSubject(_ => [], new Dialogs());
-        Assert.Contains("\"archive\"", Ask(with, "ask", """{"archive":true}"""));
-        Assert.Contains("\"result\":null", Ask(with, "ask", """{"archive":false}"""));
+        Assert.Contains("\"archive\"", Ask(with, "ask", """{"kind":"archive"}"""));
+        Assert.Contains("\".w3n\"", Ask(with, "ask", """{"kind":"campaign"}"""));
+        Assert.Contains("\"result\":null", Ask(with, "ask", """{"kind":"folder"}"""));
     }
 
     [Fact]
@@ -380,7 +381,7 @@ public sealed class MapSubjectTests
 
         public MapPlace? AskNewMap(string text, MapPlace? like = null, string extension = ".w3x") => null;
 
-        public string? AskFile(string text, IReadOnlyList<string> extensions) => null;
+        public string? AskFile(string text, IReadOnlyList<string> extensions) => string.Join(' ', extensions);
 
         public IReadOnlyList<string>? AskFiles(string text, IReadOnlyList<string>? extensions) => null;
 

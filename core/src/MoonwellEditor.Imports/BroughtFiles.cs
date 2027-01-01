@@ -18,6 +18,51 @@ public static class BroughtFiles
     // What a name's first letter becomes.
     private const string Others = "0123456789abcdefghijklmnopqrstuvwxyz";
 
+    /// <summary>The files that some names lead to, and how many bytes they have: what <see cref="Bring"/> would bring.</summary>
+    /// <param name="from">The map that they are from.</param>
+    /// <param name="names">The names, as data have them.</param>
+    /// <param name="game">The game's own files.</param>
+    public static (int Count, long Size) Needed(OpenMap from, IEnumerable<string> names, IGameFiles game)
+    {
+        var files = Found(from.Part<ImportsPart>(), names, game);
+        return (files.Count, files.Sum(file => (long)file.Bytes.Length));
+    }
+
+    /// <summary>
+    /// Tells of some names of files whether one that they lead to is not in another map. One that stands for the game's own does not count:
+    /// there that one shows in its place.
+    /// </summary>
+    /// <param name="from">The map that the files are from.</param>
+    /// <param name="to">The map that would need them.</param>
+    /// <param name="names">All names that will be asked of, as data have them.</param>
+    /// <param name="game">The game's own files.</param>
+    public static Func<IEnumerable<string>, bool> Lacking(OpenMap from, OpenMap to, IEnumerable<string> names, IGameFiles game)
+    {
+        var target = to.Part<ImportsPart>();
+        var files = Found(from.Part<ImportsPart>(), names, game).ToLookup(file => IsGames(ImportsPart.NameOf(file.Path), game)
+            || (MissingFiles.OrNull(() => target.ReadImport(file.Path)) is { } there && FileBytes.Same(there, file.Bytes)));
+        var lacking = files[false].Select(KeyOf).ToHashSet(StringComparer.Ordinal);
+
+        // A file that is there can name one that is not.
+        while (files[true].Where(file => !lacking.Contains(KeyOf(file)) && IsLacking(file.Names)).ToList() is { Count: > 0 } more)
+        {
+            lacking.UnionWith(more.Select(KeyOf));
+        }
+
+        return IsLacking;
+
+        bool IsLacking(IEnumerable<string> names) => lacking.Count > 0 && names.SelectMany(FileUsers.KeysOf).Any(lacking.Contains);
+
+        static string KeyOf(Brought file) => FilePaths.Key(ImportsPart.NameOf(file.Path), null);
+    }
+
+    /// <summary>Those of some files of a map that stand for the game's own, by their paths.</summary>
+    /// <param name="from">The map.</param>
+    /// <param name="names">The names that lead to the files.</param>
+    /// <param name="game">The game's own files.</param>
+    public static IReadOnlyList<string> InPlaceOfGames(OpenMap from, IEnumerable<string> names, IGameFiles game) =>
+        [.. Found(from.Part<ImportsPart>(), names, game).Select(file => file.Path).Where(path => IsGames(ImportsPart.NameOf(path), game))];
+
     /// <summary>Brings the files.</summary>
     /// <param name="from">The map that they are from, which is not saved.</param>
     /// <param name="to">The map that gets them.</param>
@@ -75,51 +120,42 @@ public static class BroughtFiles
         }
     }
 
-    // The files that some names lead to, each once.
+    // The files that some names lead to, each once: those that the names say, then those that these name, and so on.
     private static List<Brought> Found(ImportsPart source, IEnumerable<string> names, IGameFiles game)
     {
-        var byKey = source.Files.Values.ToLookup(file => FilePaths.Key(ImportsPart.NameOf(file.Path), null), StringComparer.Ordinal);
-        if (byKey.Count == 0)
-        {
-            return [];
-        }
-
-        // Of the game's models it matters only what they show of the map's own, in the place of the game's.
-        var stands = byKey.Any(file => IsGames(ImportsPart.NameOf(file.First().Path), game));
         var (found, seen) = (new List<Brought>(), new HashSet<string>(StringComparer.Ordinal));
-        var asked = new Queue<string>(names);
-        while (asked.TryDequeue(out var name))
+        List<(string Name, string Key)> asked = Unseen(names);
+        source.FindNamed(asked.Select(each => each.Name));
+        bool? stands = null;
+        while (asked.Count > 0)
         {
-            foreach (var key in FileUsers.KeysOf(name).Where(seen.Add))
+            var byKey = source.Files.Values.ToLookup(file => FilePaths.Key(ImportsPart.NameOf(file.Path), null), StringComparer.Ordinal);
+
+            // Of the game's models it matters only what they show of the map's own, in the place of the game's.
+            stands ??= byKey.Any(file => IsGames(ImportsPart.NameOf(file.First().Path), game));
+            List<Import> files = [.. asked.SelectMany(each => byKey[each.Key])];
+            var bytes = source.ReadReadable(files);
+            var next = new List<string>();
+            foreach (var file in files.Where(file => bytes.ContainsKey(file.Path)))
             {
-                foreach (var file in byKey[key])
-                {
-                    if (MissingFiles.OrNull(() => source.Read(file)) is not { } bytes)
-                    {
-                        continue;
-                    }
-
-                    var named = ImportsPart.NamesFiles(file.Path) ? FileNamesIn.Bytes(bytes) : [];
-                    found.Add(new Brought(file.Path, bytes, named.Count > 0));
-                    AskFor(named);
-                }
-
-                if (stands && !byKey.Contains(key) && FilePaths.IsModel(key))
-                {
-                    AskFor(NamesInGames(name, game));
-                }
+                var named = ImportsPart.NamesFiles(file.Path) ? FileNamesIn.Bytes(bytes[file.Path]) : [];
+                found.Add(new Brought(file.Path, bytes[file.Path], named));
+                next.AddRange(named);
             }
+
+            if (stands.Value)
+            {
+                next.AddRange(asked.Where(each => FilePaths.IsModel(each.Key) && !byKey.Contains(each.Key)).SelectMany(each => NamesInGames(each.Name, game)));
+            }
+
+            asked = Unseen(next);
+            source.FindNamed(asked.Select(each => each.Name));
         }
 
         return found;
 
-        void AskFor(IEnumerable<string> named)
-        {
-            foreach (var each in named)
-            {
-                asked.Enqueue(each);
-            }
-        }
+        List<(string, string)> Unseen(IEnumerable<string> names) =>
+            [.. from name in names from key in FileUsers.KeysOf(name) where seen.Add(key) select (name, key)];
     }
 
     // What one of the game's models names, in any graphics mode.
@@ -150,7 +186,7 @@ public static class BroughtFiles
             // mode goes with that.
             var family = files.Where(file => FamilyOf(file.Path) == FamilyOf(other.Path)).Select(file => file.Path).ToList();
             var letter = Others.Select(each => (char?)each).FirstOrDefault(each => family.TrueForAll(path =>
-                !taken.Contains(FilePaths.Key(ImportsPart.NameOf(Lettered(path, each!.Value)), null))));
+                !taken.Contains(FilePaths.Key(ImportsPart.NameOf(Lettered(path, each!.Value)), null)) && !target.Has(Lettered(path, each.Value))));
             foreach (var path in family)
             {
                 // With no letter left it keeps its name, and stays behind.
@@ -179,11 +215,11 @@ public static class BroughtFiles
 
     private static string StemOf(string path) => Path.ChangeExtension(ImportsPart.NameOf(path), null);
 
-    // A file that is brought, and whether it names others.
-    private sealed record Brought(string Path, byte[] Bytes, bool NamesOthers)
+    // A file that is brought, and the names of others in it.
+    private sealed record Brought(string Path, byte[] Bytes, IReadOnlyCollection<string> Names)
     {
         // What is in it once some of the files that it names have other names.
         public byte[] With(Dictionary<string, string> stems) =>
-            NamesOthers && stems.Count > 0 ? FileNamesIn.Renamed(Bytes, stems) : Bytes;
+            Names.Count > 0 && stems.Count > 0 ? FileNamesIn.Renamed(Bytes, stems) : Bytes;
     }
 }

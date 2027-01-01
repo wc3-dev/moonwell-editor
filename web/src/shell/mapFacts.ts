@@ -10,6 +10,7 @@ export function mapFacts(map: Pick<OpenMap, "info" | "state">): Fact[] {
     { name: t("mapFacts.name"), value: titleOf(map) },
     { name: t("mapFacts.path"), value: info.path, mono: true },
     { name: t("mapFacts.kind"), value: kindOf(info) },
+    ...(info.campaign ? [{ name: t("mapFacts.campaign"), value: info.campaign, mono: true }] : []),
     ...(options
       ? [
           { name: t("mapFacts.dataSet"), value: options.dataSet },

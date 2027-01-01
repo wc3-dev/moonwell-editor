@@ -3,11 +3,13 @@ import { errorText, onLost } from "../bridge/index.ts";
 import type {
   AreaName,
   Command,
+  CompositeMaker,
   Console,
   Fact,
   MenuItem,
   MenuName,
   Notice,
+  Opened,
   Page,
   PageSubject,
   Place,
@@ -15,15 +17,15 @@ import type {
   Shell,
   Subject,
 } from "../controls/index.ts";
-import { nameWithKey, sendTyped, t } from "../controls/index.ts";
+import { nameWithKey, PerMap, sendTyped, t } from "../controls/index.ts";
 import { hotkeyIds, settings } from "../settings/index.ts";
 import { Areas } from "./areas.svelte.ts";
 import { foldCommands, folds, ownCommands } from "./commands.ts";
+import { Composite } from "./compositeMap/composite.svelte.ts";
 import { Frame } from "./frame.svelte.ts";
 import { GameData } from "./gameData.svelte.ts";
-import { History } from "./history.svelte.ts";
+import { History, type Visit } from "./history.svelte.ts";
 import { keysOf } from "./hotkeys.ts";
-import { Joining } from "./joinMaps/joining.svelte.ts";
 import { keysOfPress, shownKey } from "./keys.ts";
 import { mapFacts } from "./mapFacts.ts";
 import { placeOf } from "./names.ts";
@@ -35,7 +37,14 @@ import { Session } from "./session.svelte.ts";
 const besideSettings: ReadonlySet<string> = new Set(["undo", "redo", "save"]);
 
 /** The shell's own dialogs. */
-export type Shown = "settings" | "about" | "alpha" | "palette" | "newMap" | "joinMaps";
+export type Shown =
+  | "settings"
+  | "about"
+  | "alpha"
+  | "palette"
+  | "newMap"
+  | "compositeMap"
+  | "compositeOpenMap";
 
 /**
  * Everything around the subjects' pages: the window, the open map, the game's data, the commands and their keys, and the
@@ -45,17 +54,23 @@ export class EditorShell implements Shell {
   readonly game = new GameData((folder, error) =>
     this.say(t("notice.gameFailed", { folder, error }), { warn: true }),
   );
-  readonly history = new History();
+  readonly history = new History(() => this.opened);
   readonly session: Session;
   readonly frame: Frame;
   readonly subjects: Subject[];
   readonly console: Console | null;
   readonly recent = new Recent();
   /** The maps that are pieced together, which stay when their dialog is closed. */
-  readonly joining = new Joining();
+  readonly composite = new Composite();
+  /** And those that are added to the open one. */
+  readonly #toOpen = new PerMap(() => new Composite());
   readonly areas = new Areas(() => this.page?.id ?? "");
-  /** The subject whose page shows. */
-  current = $state.raw<PageSubject | undefined>();
+  // The subjects whose pages the user went to last, on the map and on the campaign.
+  #picked = $state.raw<Partial<Record<Opened, PageSubject>>>({});
+  /** The one whose page shows: a campaign has other pages than a map. */
+  readonly current: PageSubject | undefined = $derived.by(
+    () => this.#picked[this.opened] ?? this.pages[0],
+  );
   /** What the window of the settings has: the preferences, and what the subjects have settings of. */
   readonly settingsTabs: readonly SettingsTab[];
   readonly preferences = new Preferences(this);
@@ -72,6 +87,8 @@ export class EditorShell implements Shell {
   /** The commands that count on every page. */
   readonly commands: Command[];
   readonly #ofPages: ReadonlySet<Command>;
+  /** What the commands are for that are not for everything. */
+  readonly #of: ReadonlyMap<Command, Opened>;
   // The map the program was started with comes before any the user picks.
   #started = $state(false);
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -81,24 +98,24 @@ export class EditorShell implements Shell {
    * @param console Makes the console.
    */
   constructor(subjects: (shell: Shell) => Subject[], console?: (shell: Shell) => Console) {
-    this.session = new Session(
-      this.say,
-      (another) => {
+    this.session = new Session(this.say, {
+      leaves: () => this.history.leave(),
+      opened: (another) => {
         if (another) {
-          this.history.clear();
+          this.history.forget(this.opened);
           if (this.current) this.#arrive(this.current);
         }
         this.recent.opened(this.map?.info);
       },
-      this.beforeSave,
-    );
+      closed: (of) => this.history.forget(of),
+      beforeSave: this.beforeSave,
+    });
     this.frame = new Frame(this.session.mayClose);
     this.subjects = subjects(this);
     this.settingsTabs = [
       this.preferences,
       ...this.subjects.flatMap(({ settings }) => settings ?? []),
     ];
-    this.current = this.pages[0];
     this.console = console?.(this) ?? null;
     this.#ofPages = new Set(
       this.subjects.flatMap(({ commands, everywhere = [] }) => [...commands, ...everywhere]),
@@ -106,10 +123,18 @@ export class EditorShell implements Shell {
     this.commands = [
       ...ownCommands(this),
       ...this.subjects.flatMap(({ everywhere }) => everywhere ?? []),
-      ...this.pages.map(this.#showing),
+      ...this.subjects.filter(hasPage).map(this.#showing),
       ...foldCommands(this),
       ...(this.console?.commands ?? []),
     ];
+    this.#of = new Map(
+      [
+        ...this.commands.map((command) => [command, command.of] as const),
+        ...this.subjects.flatMap(({ of, commands, everywhere = [] }) =>
+          [...commands, ...everywhere].map((command) => [command, command.of ?? of] as const),
+        ),
+      ].filter((each): each is [Command, Opened] => each[1] !== undefined),
+    );
     onLost(() => {
       this.problem = t("error.lost");
     });
@@ -127,9 +152,54 @@ export class EditorShell implements Shell {
     name: t("command.showPage", { page: subject.page.name }),
     keys: subject.page.keys ?? [],
     menu: "view.1",
-    ready: () => this.page !== null && this.current !== subject,
-    run: () => this.#go(subject),
+    ready: () =>
+      this.canGoTo(subject) && (this.current !== subject || this.opened !== placeOfPage(subject)),
+    run: () => this.goTo(subject),
   });
+
+  /** Those that the switch at the top has: the map's pages and, last, the campaign's own, whichever of the two the user is at. */
+  get switched(): PageSubject[] {
+    const all = this.subjects.filter(hasPage);
+    return [
+      ...all.filter(({ of }) => of !== "campaign"),
+      ...all.filter(({ of }) => of === "campaign"),
+    ];
+  }
+
+  /** Whether the switch at the top can go to a subject's page: also to where a map or a campaign would be, to open one there. */
+  canGoTo(subject: PageSubject): boolean {
+    if (!this.#hasGame) return false;
+    if (placeOfPage(subject) !== this.opened) return !this.opening;
+    return this.opened === "campaign" || this.map !== null;
+  }
+
+  /** Whether the switch at the top is at a subject: at that of the campaign on every page that is about the campaign. */
+  isAt(subject: PageSubject): boolean {
+    if (this.opened === "campaign") return subject.of === "campaign";
+    return this.page !== null && this.current === subject;
+  }
+
+  /** Goes to a subject's page as the switch at the top has it: of what a map and a campaign both have, it is the map's. */
+  readonly goTo = (subject: PageSubject): void => {
+    const of = placeOfPage(subject);
+    if (of === this.opened) this.#go(subject);
+    else void this.#cross(of, subject);
+  };
+
+  /** Goes to a subject's page on the other one of the two that can be open. */
+  async #cross(of: Opened, subject: PageSubject): Promise<void> {
+    if (!(await this.#turn(of))) return;
+    this.#picked = { ...this.#picked, [of]: subject };
+    this.#arrive(subject);
+  }
+
+  /** Brings the user to the map or to the campaign. Where none is open, that is the campaign that the open map is in. */
+  async #turn(of: Opened): Promise<boolean> {
+    const own = this.map?.info.campaign;
+    if (of === "campaign" && own && !this.session.opened(of)) await this.session.open(own);
+    else await this.session.turn(of);
+    return this.opened === of;
+  }
 
   /**
    * Shows a subject's page, to which back goes from the next one.
@@ -139,7 +209,7 @@ export class EditorShell implements Shell {
     if (!subject || subject === this.current) return;
     sendTyped();
     this.#arrive(subject, passing);
-    this.current = subject;
+    this.#picked = { ...this.#picked, [this.opened]: subject };
   }
 
   /** What a page shows is a place that the user is at now; the page itself where that is nothing in particular. */
@@ -157,9 +227,25 @@ export class EditorShell implements Shell {
     this.history.visit({ place, subject, ...(standing && { standing }) });
   }
 
-  /** The subjects with a page, in the order of the switch between them. */
+  /** Whether the user is at the map or at the campaign, be one open or not. */
+  get opened(): Opened {
+    return this.session.at;
+  }
+
+  #isFor({ of }: { of?: Opened }): boolean {
+    return of === undefined || of === this.opened;
+  }
+
+  /** The subjects that are for the one that the user is at. */
+  get #here(): Subject[] {
+    return this.subjects.filter((subject) => this.#isFor(subject));
+  }
+
+  /** Those of them with a page, in the order of the switch between them; a campaign's own page comes first there. */
   get pages(): PageSubject[] {
-    return this.subjects.filter((subject): subject is PageSubject => subject.page !== undefined);
+    const all = this.#here.filter(hasPage);
+    if (this.opened === "map") return all;
+    return [...all.filter(({ of }) => of), ...all.filter(({ of }) => !of)];
   }
 
   get map() {
@@ -170,10 +256,19 @@ export class EditorShell implements Shell {
     return this.session.opening;
   }
 
+  /** Whether the game's data is there to show anything with, or on its way. */
+  get #hasGame(): boolean {
+    return this.game.view !== "missing" && this.game.view !== "failed";
+  }
+
   /** The page that shows; null while no map is open, or the game's data is not there to show it with. */
   get page(): Page | null {
-    const hasGame = this.game.view !== "missing" && this.game.view !== "failed";
-    return (this.map && hasGame && this.current?.page) || null;
+    return (this.map && this.#hasGame && this.current?.page) || null;
+  }
+
+  /** Whether the user is where a campaign would be, while none is open. */
+  get lacksCampaign(): boolean {
+    return this.opened === "campaign" && this.map === null && this.#hasGame;
   }
 
   get problems(): readonly string[] {
@@ -187,14 +282,14 @@ export class EditorShell implements Shell {
   /** What of the open map is changed and not saved, as the subjects call it; "" for nothing. */
   get changed(): string {
     const { map } = this;
-    const all = this.subjects.map(({ changed }) => (map && changed?.(map.state)) || "");
+    const all = this.#here.map(({ changed }) => (map && changed?.(map.state)) || "");
     return all.filter(Boolean).join(", ");
   }
 
   get facts(): readonly Fact[] {
     const { map } = this;
     if (!map) return [];
-    return [...mapFacts(map), ...this.subjects.flatMap(({ facts }) => facts?.() ?? [])];
+    return [...mapFacts(map), ...this.#here.flatMap(({ facts }) => facts?.() ?? [])];
   }
 
   /** Whether the user can open a map now. */
@@ -217,7 +312,9 @@ export class EditorShell implements Shell {
   }
 
   readonly beforeSave = (): Promise<unknown> =>
-    Promise.all(this.subjects.map(({ beforeSave }) => beforeSave?.()));
+    Promise.all(this.#here.map(({ beforeSave }) => beforeSave?.()));
+
+  readonly openMap = (path: string): Promise<void> => this.session.open(path);
 
   say = (text: string, options: Notice = {}): void => {
     clearTimeout(this.#timer);
@@ -305,15 +402,35 @@ export class EditorShell implements Shell {
     return this.subjects.find((subject) => subject.importer)?.importer ?? null;
   }
 
+  /** What adds other maps to the open one; null where nothing has its ground. */
+  get compositeMaker(): CompositeMaker | null {
+    return this.subjects.find((subject) => subject.compositeMaker)?.compositeMaker ?? null;
+  }
+
+  get openComposite(): Composite {
+    return this.#toOpen.of(this.map?.id);
+  }
+
   /** Goes a number of steps forward through the places the user has been to, or back when it is below 0. */
   walk = (by: number): void => {
-    const visit = this.history.move(by);
+    const visit = this.history.find(by);
     if (!visit) return;
+    if (visit.of === this.opened) this.#return(visit);
+    else {
+      void this.session.turn(visit.of).then((there) => {
+        if (there) this.#return(visit);
+      });
+    }
+  };
+
+  /** Goes to a place where the user has been before. */
+  #return(visit: Visit): void {
+    this.history.goTo(visit);
     // Its boxes go with the page that shows.
     if (visit.subject !== this.current) sendTyped();
-    this.current = visit.subject;
+    this.#picked = { ...this.#picked, [visit.of]: visit.subject };
     void visit.place.show();
-  };
+  }
 
   readonly showSettings = (id: string | null): void => {
     // What is typed is for the tab that shows still.
@@ -368,20 +485,21 @@ export class EditorShell implements Shell {
   }
 
   /** The commands that count on the page that shows, or in the settings over it: those of its subject, then the shell's. */
-  get #here(): Command[] {
+  get #commandsHere(): Command[] {
     if (this.dialog === "settings") return this.#inSettings;
     const { page } = this;
     const counts = ({ id }: Command) => {
       const area = folds[id];
       return area === undefined || page?.[area] !== undefined;
     };
-    return [...(page ? (this.current?.commands ?? []) : []), ...this.commands.filter(counts)];
+    const all = [...(page ? (this.current?.commands ?? []) : []), ...this.commands.filter(counts)];
+    return all.filter((command) => this.#isFor({ of: this.#of.get(command) }));
   }
 
   /** What a menu has on the page that shows, by its groups. */
   menuOf(menu: MenuName): MenuItem[] {
     const groups = new Map<number, MenuItem[]>();
-    for (const command of this.#here) {
+    for (const command of this.#commandsHere) {
       const { id, menu: place, name, run } = command;
       const [of, group] = place?.split(".") ?? [];
       if (of !== menu) continue;
@@ -396,7 +514,7 @@ export class EditorShell implements Shell {
       .flatMap(([, items], at) => (at === 0 ? items : ["line" as const, ...items]));
   }
 
-  /** The maps opened last, but for the one that is open and those that are gone. */
+  /** The maps opened last, but for the one that shows and those that are gone. */
   #recentMaps(): MenuItem[] {
     const open = this.map?.info.path ?? "";
     return (this.recent.maps ?? [])
@@ -410,7 +528,7 @@ export class EditorShell implements Shell {
 
   /** The command a key stands for. Of two that have it, it is the one that comes first in the schema of `hotkeys.json`. */
   commandOf(key: string): Command | undefined {
-    return inOrder(this.#here).find((command) => keysOf(command).includes(key));
+    return inOrder(this.#commandsHere).find((command) => keysOf(command).includes(key));
   }
 
   hasKey(press: KeyboardEvent): boolean {
@@ -423,12 +541,13 @@ export class EditorShell implements Shell {
   /** Whether a command has something to do now. Those of the pages have nothing while another map opens. */
   canRun(command: Command): boolean {
     if (this.opening && this.#ofPages.has(command)) return false;
+    if (!this.#isFor({ of: this.#of.get(command) })) return false;
     return command.ready?.() ?? true;
   }
 
   /** What the command palette offers: everything that can run now. */
   offers(): Command[] {
-    return inOrder(this.#here).filter(
+    return inOrder(this.#commandsHere).filter(
       (command) => command.id !== "commandPalette" && this.canRun(command),
     );
   }
@@ -473,6 +592,11 @@ export class EditorShell implements Shell {
       .find((other) => other.id !== command.id && keysOf(other).some((key) => keys.includes(key)));
   }
 }
+
+const hasPage = (subject: Subject): subject is PageSubject => subject.page !== undefined;
+
+/** Whether the switch at the top has a subject's page of the map or of the campaign. */
+const placeOfPage = ({ of }: PageSubject): Opened => of ?? "map";
 
 /** Commands in the order of the schema of `hotkeys.json`, each id once. */
 function inOrder(commands: Command[]): Command[] {

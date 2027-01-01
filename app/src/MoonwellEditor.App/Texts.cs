@@ -5,6 +5,8 @@ internal static class Texts
 {
     public const string Name = "Moonwell Editor";
     public const string Archives = "Map archives (*.w3x, *.w3m)";
+    public const string MapsAndCampaigns = "Maps and campaigns (*.w3x, *.w3m, *.w3n)";
+    public const string Campaign = "Campaign (*.w3n)";
     public const string NewArchive = "Map archive (*.w3x)";
     public const string NewFolder = "Map folder (*.w3x)";
     public const string CloseUnsaved = "The map has unsaved changes. Save them before closing the window?";

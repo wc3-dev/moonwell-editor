@@ -32,6 +32,9 @@ internal sealed class MapFiles(IMapStore store)
         return file.Bytes;
     }
 
+    /// <summary>Holds a file no more, as the editor has written it anew by another way.</summary>
+    public void LetGo(string name) => _held.Remove(name);
+
     /// <summary>
     /// A file as it is held, else as it is on disk now, which is then not held. A damaged one of an archive is without its bytes
     /// (<see cref="FileRead.Damaged"/>).
@@ -97,7 +100,7 @@ internal sealed class MapFiles(IMapStore store)
                 continue;
             }
 
-            if (!Path.Exists(store.Path) || !FileBytes.Same(OnDisk(() => store.Read(name)), file.Bytes))
+            if (!store.IsThere || !FileBytes.Same(OnDisk(() => store.Read(name)), file.Bytes))
             {
                 throw ChangedOnDisk();
             }

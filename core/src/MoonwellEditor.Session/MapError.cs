@@ -23,4 +23,7 @@ public enum MapError
 
     /// <summary>A file outside the map could not be read or written; the message says why.</summary>
     OutsideFile,
+
+    /// <summary>The save would take from the campaign the map that is open beside it; nothing was written.</summary>
+    OpenBeside,
 }

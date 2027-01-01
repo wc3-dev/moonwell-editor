@@ -150,16 +150,6 @@ const languages = new Intl.DisplayNames(["en"], { type: "language", languageDisp
 export const languageName = (locale: string): string =>
   languages.of(`${locale.slice(0, 2)}-${locale.slice(2)}`) ?? locale;
 
-/** A number of bytes to read. */
-export function sizeText(bytes: number): string {
-  if (bytes < 1000) return t("imports.size.bytes", { size: bytes });
-  const [size, key] =
-    bytes < 1024 * 1000
-      ? ([bytes / 1024, "imports.size.kilobytes"] as const)
-      : ([bytes / 1024 ** 2, "imports.size.megabytes"] as const);
-  return t(key, { size: size < 10 ? size.toFixed(1) : Math.round(size) });
-}
-
 /** How large some files are together. */
 export const sizeOf = (files: readonly ImportedFile[]): number =>
   files.reduce((sum, { size }) => sum + (size ?? 0), 0);

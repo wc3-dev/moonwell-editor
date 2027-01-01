@@ -29,6 +29,11 @@ internal sealed class CliffBuilder
 
     private readonly List<CliffPiece> _pieces = [];
 
+    // The ramps' sides that have a model, by the tiles that they lie over, with the line that a ramp climbs; and the corners of those that
+    // have none.
+    private readonly Dictionary<int, (RampSide Side, int Line)> _sides = [];
+    private readonly List<int> _bare = [];
+
     /// <summary>Makes one for a terrain.</summary>
     /// <param name="terrain">The terrain.</param>
     /// <param name="types">The folders of each of its cliff types.</param>
@@ -72,6 +77,50 @@ internal sealed class CliffBuilder
         }
 
         return (_pieces, new CliffTiles(_columns, Tiles(), _typed, [.. _corners.Select(corner => corner.CliffLevel)]));
+    }
+
+    /// <summary>The ramp-flagged corners where a ramp does not fit what is beside it (<see cref="Cliffs.LooseRamps"/>), once all is built.</summary>
+    public IReadOnlyList<int> Loose()
+    {
+        var loose = new HashSet<int>(_bare);
+        for (var row = 0; row < _rows - 1; row++)
+        {
+            for (var column = 0; column < _columns - 1; column++)
+            {
+                // The edge that the tile has with the one below, and with the one to the left.
+                Meet(At(column, row), At(column + 1, row), row > 0 ? At(column, row - 1) : null);
+                Meet(At(column, row), At(column, row + 1), column > 0 ? At(column - 1, row) : null);
+            }
+        }
+
+        return [.. loose.Where(index => _corners[index].IsRamp)];
+
+        void Meet(int from, int to, int? beside)
+        {
+            if (beside is { } other && _corners[from].CliffLevel != _corners[to].CliffLevel && IsSlope(from, from, to) != IsSlope(other, from, to))
+            {
+                loose.UnionWith([from, to]);
+            }
+        }
+    }
+
+    // Whether an edge of a tile, between corners of different levels, is a slope there and not a cliff's steps.
+    private bool IsSlope(int tile, int from, int to)
+    {
+        if (_ramps.Tile(tile % _columns, tile / _columns))
+        {
+            return true;
+        }
+
+        if (!_side[tile])
+        {
+            return false;
+        }
+
+        return !_sides.TryGetValue(tile, out var its)
+            || (IsOn(from) && IsOn(to));
+
+        bool IsOn(int corner) => Enumerable.Range(0, 3).Any(step => At(its.Side.Corner(step, its.Line)) == corner);
     }
 
     private CliffTile[] Tiles()
@@ -130,12 +179,17 @@ internal sealed class CliffBuilder
         }
 
         // The line no ramp climbs is a cliff or level beside the ramp.
-        if (SidePiece(side, climbs ? 1 : 0, named ?? 0) is not { } piece)
+        var cliff = climbs ? 1 : 0;
+        if (SidePiece(side, cliff, named ?? 0) is not { } piece)
         {
+            // The ramp fits once that line is no ramp; if it is none already, this ramp cannot be there.
+            var line = HasFlag(side, cliff) ? cliff : 1 - cliff;
+            _bare.AddRange(Enumerable.Range(0, 3).Select(step => At(side.Corner(step, line))));
             return false;
         }
 
         _pieces.Add(piece);
+        _sides[first] = _sides[second] = (side, 1 - cliff);
         _modelled[first] = _modelled[second] = true;
         return true;
     }

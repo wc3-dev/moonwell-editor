@@ -54,6 +54,24 @@ public sealed class RampCliffsTests
         }
     }
 
+    // The corners by column and row from the top. The models are the game's.
+    [InstallTheory]
+    [InlineData("three wide", "4 4r 4r 4r 4/3 3r 3r 3r 3/3 3r 3r 3r 3/3 3 3 3 3", "")]
+    [InlineData("in a trench, where no model is for its sides", "4 4r 4r 4/4 3r 3r 4/4 3r 3r 4/3 3 3 3", "1,0 1,1 1,2 2,0 2,1 2,2")]
+    [InlineData("no ramp at all", "4 4 4 2/3 3 3 2/3 3 3 2/2 2 2 2", "")]
+    [InlineData("the ground beside its top lies lower than its foot", "4 4r 4r 2/3 3r 3r 3/3 3r 3r 3/3 3 3 3", "2,0 2,1 2,2")]
+    [InlineData("part of its foot", "4 4r 4r 4r 4/3 3r 3r 3r 3/3 3r 3r 3 3/3 3 3 3 3", "3,0 3,1")]
+    public void A_ramp_is_loose_where_it_has_no_side_to_the_cliff_beside_it(string shape, string rows, string loose)
+    {
+        var terrain = Grids.Of(rows);
+
+        var found = Cliffs.LooseRamps(terrain, new CliffModels(TestGame.Files, GraphicsMode.Sd));
+
+        var columns = (int)terrain.Width + 1;
+        var corners = string.Join(" ", found.Select(index => $"{index % columns},{terrain.Height - (index / columns)}").Order());
+        Assert.True(loose == corners, $"{shape}: {corners}");
+    }
+
     [Fact]
     public void Corners_of_a_ramp_that_is_none_take_the_cliffs_ground_and_keep_their_level()
     {

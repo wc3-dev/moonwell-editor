@@ -4,6 +4,7 @@
   <ItemGroup>
     <ProjectReference Include="..\MoonwellEditor.Ai\MoonwellEditor.Ai.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Campaigns\MoonwellEditor.Campaigns.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Settings\MoonwellEditor.Settings.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Session\MoonwellEditor.Session.csproj" />

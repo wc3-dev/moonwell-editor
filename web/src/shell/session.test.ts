@@ -24,11 +24,10 @@ beforeEach(() => {
   said = [];
   opened = [];
   beforeSave = vi.fn(async () => {});
-  session = new Session(
-    (text, options) => said.push({ text, ...options }),
-    (another) => opened.push(another),
+  session = new Session((text, options) => said.push({ text, ...options }), {
+    opened: (another) => opened.push(another),
     beforeSave,
-  );
+  });
 });
 
 const asked = (command: string) => askedOf(core, command);
@@ -182,11 +181,16 @@ describe("opening a map", () => {
 
   it("asks for one once, and for nothing else before that is answered", async () => {
     answers["map.ask"] = () => answered(null);
-    const first = session.ask(true);
-    await Promise.all([session.ask(true), session.ask(false), session.saveAs(), session.open("A")]);
+    const first = session.ask("archive");
+    await Promise.all([
+      session.ask("archive"),
+      session.ask("folder"),
+      session.saveAs(),
+      session.open("A"),
+    ]);
     await first;
     expect(core.names).toEqual(["map.ask"]);
-    await session.ask(false);
+    await session.ask("folder");
     expect(core.names).toEqual(["map.ask", "map.ask"]);
   });
 
@@ -194,7 +198,7 @@ describe("opening a map", () => {
     await session.open("A");
     answers["map.ask"] = () => answered("B");
     answers["map.save"] = () => answered({ written: [], removed: [], note: "" });
-    await Promise.all([session.ask(true), session.save()]);
+    await Promise.all([session.ask("archive"), session.save()]);
     expect(session.map?.info.path).toBe("B");
   });
 
@@ -222,16 +226,17 @@ describe("opening a map", () => {
   });
 
   it("asks the core's window for it, and opens nothing when the user picks none", async () => {
-    answers["map.ask"] = ({ archive }: { archive: boolean }) => answered(archive ? "A.w3x" : null);
-    await session.ask(false);
+    answers["map.ask"] = ({ kind }: { kind: string }) =>
+      answered(kind === "archive" ? "A.w3x" : null);
+    await session.ask("folder");
     expect(asked("map.open")).toEqual([]);
-    await session.ask(true);
+    await session.ask("archive");
     expect(asked("map.open")).toEqual([{ path: "A.w3x", discard: false }]);
   });
 
   it("asks for its path where the core has no window", async () => {
     answers["map.ask"] = () => refused("noDialogs");
-    await session.ask(false);
+    await session.ask("folder");
     expect(session.question).toEqual({ about: "path" });
   });
 
@@ -362,14 +367,15 @@ describe("reading the map again", () => {
   });
 
   it("is counted, as is opening one, but not when that failed: the map's own files may be others", async () => {
-    const before = readings();
+    const seen = [readings()];
     await session.reloadAnyway();
-    expect(readings()).toBe(before + 1);
+    seen.push(readings());
     await session.open("B");
-    expect(readings()).toBe(before + 2);
+    seen.push(readings());
+    expect(new Set(seen).size).toBe(3);
     answers["map.reload"] = () => refused("mapFile", "No.");
     await session.reloadAnyway();
-    expect(readings()).toBe(before + 2);
+    expect(readings()).toBe(seen.at(-1));
   });
 
   // Else it would be set in the map read again, once its box goes.
@@ -393,7 +399,8 @@ describe("another game's data", () => {
     core.tell(told({ map, state: stateOf(9) }), changed(stateOf(9)));
 
     expect(session.map).toEqual({ id: 1, info: map, state: stateOf(9) });
-    expect([readings(), opened.length]).toEqual([before + 1, opens]);
+    expect(readings()).not.toBe(before);
+    expect(opened.length).toBe(opens);
     expect(said.at(-1)?.text).toBe("Read the map again with the data of the other Warcraft III");
     expect(session.question).toBeNull();
   });

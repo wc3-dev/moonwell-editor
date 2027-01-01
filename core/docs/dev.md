@@ -10,7 +10,7 @@ file is the list of what a module may use.
 | Bridge | The form of a message, and running messages in order | Nothing |
 | Settings | The `.moonwell` folder: settings, hotkeys, themes, what the editor remembers | Nothing |
 | Files | Map folders and archives, the game's data and pictures, the core's texts | The moonwell packages, War3Net |
-| Session | The open map: undo, what changed, saving | Files |
+| Session | The open map, and the campaign beside it: undo, what changed, saving | Files |
 | Imports | The files the open map has besides its own: bringing them in, moving and removing them | Session, Files |
 | Objects | Object data: trees, values, edits | Session, Files |
 | Map script | What World Editor makes in a map's script for what is placed on it, in JASS and Lua, and what the script and the terrain both go by: ground heights, the names of placed things, the playable area. Knows nothing of the open map | Files, War3Net |
@@ -18,8 +18,9 @@ file is the list of what a module may use.
 | Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. What World Editor's brushes and its pathing do. Knows nothing of the open map | Map script, Files, War3Net |
 | Light | The open map's own lights of the day and the night | Session, Terrain rules, Files, the moonwell packages |
 | Sounds | The open map's sounds and music, and the game's and the map's files that can become one | Session, Map script, Files, War3Net |
-| Terrain | The open map's terrain and placed things, and the scene the page draws. New maps, and maps pieced together from others | Session, Objects and Light (to read; a joined map gets objects), Imports (for the files of a joined map), Terrain rules, Map script, Files |
+| Terrain | The open map's terrain and placed things, and the scene the page draws. New maps, and maps pieced together from others | Session, Objects and Light (to read; a composite map gets objects), Imports (for the files of a composite map), Terrain rules, Map script, Files |
 | Map settings | The open map's settings: what World Editor's Scenario menu has, and its gameplay constants, interface and post processing | Session, Objects (to read), Terrain (which has the map's info), Map triggers (for the language of the script), Map script, Files, the moonwell packages, War3Net |
+| Campaigns | The open campaign: its settings, its buttons and its maps | Session, Objects and Map settings (for its fields), Imports (for the files), Files, the moonwell packages, War3Net |
 | Map triggers | Ties the triggers and the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Triggers, Map script, Files |
 | AI | The AIs of World Editor's AI Editor: their files, and the script that the game runs, made from one | Session, Objects and Imports (to read), Triggers, Map script, Files, the moonwell packages, War3Net |
 | Terminal | The shells of the terminal, each in a console that the program hands over | Files, for its texts and the map's place |
@@ -505,7 +506,8 @@ since that number, as it is now: the bytes of a part of the ground, the cliffs a
 another way. When the ground is of another size or has other tiles, it gives a whole scene. `DrawnMap` in the tests is such a
 page, and checks that it ends up with what a new page would read.
 
-What the page sends bit by bit, as a brush's stroke or things placed in one drag, is one edit: `OpenMap.Do` joins those with the same key.
+What the page sends bit by bit, as a brush's stroke or things placed in one drag, is one edit: `OpenMap.Do` joins those with the same key. Several
+edits that one command makes, of whichever parts, are one by `OpenMap.Together`.
 
 ## The map's settings
 
@@ -547,6 +549,36 @@ What the page sends bit by bit, as a brush's stroke or things placed in one drag
 `tests/MoonwellEditor.MapSettings.Tests` has the files and the info after each kind of edit. Whether World Editor agrees was seen by giving
 a map another value in every setting, saving it in World Editor, and comparing the two: the info, the four files, the strings and the script are the
 same.
+
+## Campaigns
+
+A campaign (`.w3n`) is an archive like a map's, and is opened as one. So its objects, texts, imports, constants, undo and save are those of a map.
+All names and numbers are World Editor 3.0.1's (2026-12-31), and were compared with campaigns that it saved.
+
+- **A campaign is open beside a map, not in place of it.** `MapSubject` holds both, each with its own edits and undo. One is in front, which is
+  the open map (`MapSubject.Current`) to every other subject, so none of them knows of two. `map.show` brings the other to the front. Events are
+  of the one in front alone.
+- **The two are kept right for each other.** A save of a map in the campaign is no change by another program to the campaign (`WroteBeside`).
+  A save of the campaign's objects, texts or files has the map read again as it comes to the front, or the page is told that it has the old ones,
+  when it has edits. The campaign cannot rename, replace or take out the map that is open (`mapIsOpen`).
+- **Files of the map are found while the campaign is in front** (`EditorCore.FilesOfMap`), as the page may still be loading its models.
+- **`CampaignStore` calls the archive's files what a map calls them:** `war3campaign.w3u` is read and written as `war3map.w3u`. What only a map has,
+  such as a terrain, is not there, and `OpenMap.Info` says `isCampaign`.
+- **`CampaignPart` has the rest,** which is `war3campaign.w3f`: the settings as two groups of fields, the buttons, and the maps' order. The maps
+  themselves are files of the archive, which the imports leave out of their list and `CampaignPart` puts in and takes out.
+- **A map in a campaign has a path that goes on from the campaign's,** `Saga.w3n\One.w3x` (`MapInCampaign`). It is read and written as a copy in a temporary
+  folder, and each save puts that back. When another program has saved the campaign meanwhile, the copy is made again first.
+- **Its maps lie in the archive unpacked** (`NewArchive`), as neither World Editor nor the game opens an archive that is packed inside another.
+- **Such a map's object files say only what is other in it,** and World Editor and the game lay them over the campaign's, field by field.
+  `CampaignObjects` joins the two when a file is read, and takes them apart again for a save, so no part of a map knows of it but the objects': it
+  shows the campaign's in a folder of their own, takes their values as the standard ones, and deletes none.
+- **A map's files come before the campaign's:** an import is looked for in the map, then in the campaign.
+- **A copy of it has all of that itself** (`IMapStore.InCopy`), for Save As and for a test run: the game cannot be started with a campaign. An
+  export is the map as it lies in the campaign, as World Editor's is.
+- **An old campaign keeps its format** until it is given a setting that this has no place for, as a map's info does. World Editor raises each to
+  version 3 as it saves it.
+
+`tests/MoonwellEditor.Files.Tests` has the stores (`CampaignTests`), and `tests/MoonwellEditor.Core.Tests` what the page asks.
 
 ## The map's lights
 
@@ -712,30 +744,50 @@ minimap's picture, which is the ground's or the water's mean colour.
 The user says where it goes in a dialog of the system's (`IDialogs.AskNewMap`), which asks before a map is replaced. Without one, as
 in the development host, the page sends a path, and a map that is there already is never replaced.
 
-### Maps joined to one
+### Composite maps
 
-`newMap.join` makes a new map whose terrain is pieced together from others' (`MapJoiner`). Those are only read, from the disk: what is
+`newMap.composite` makes a composite map: a new one whose terrain is pieced together from others' (`CompositeMapMaker`). Those are only read, from the disk: what is
 not saved of the open one is not in it. The page lays the pieces out, each a part of a map that can be mirrored, turned by quarters
 and raised by cliff levels (`MapPiece`). `newMap.piece` tells it what a map is like, with a picture that the core makes itself
 (`MapOverview`), as the page draws only the open map. The new map's minimap is made in the same way.
 
 - **The pieces' parts are the playable area** (`PieceLayout`). A map is a multiple of 32 tiles, and what that leaves goes to the margins.
-  Around the parts, and in gaps between them, lies what the map of the nearest one has there, but for painted boundary. Beyond that map
-  its edge goes on.
-- **Each corner is from one piece**, the top one that has it. `JoinedGround` lists the tiles and cliff types of all the maps, or
+- **Around the parts, and in gaps between them, the ground is open** (`OpenGround`): flat, in the tileset's first tile, at the cliff level that
+  most of the parts' edges have. It gets there in as few tiles as it can:
+  - Heights fall off by half a level a tile. Nine in ten slopes in the install's maps are gentler.
+  - To an edge at another cliff level go ramps, two tiles for each level, in the cliff type of the nearest piece. All that can be a ramp is
+    flagged first, then the flags go where a ramp does not fit what is beside it (`Cliffs.LooseRamps`): a ramp's ground is a slope and a
+    cliff's side has steps, so without a ramp's side between the two there is a hole. A cliff stays there.
+  - No ramp is made that would lie on a piece. Of a piece only its outermost corners can change: they can become the end of a ramp.
+  - Water at an edge gets a bank. A piece's tiles go on here and there by one corner, as the line between the tiles would be ruler-straight.
+- **`terrain.composite` makes the open map a composite map** (`CompositeMapMaker.AddTo`). It is then the piece at the bottom
+  (`CompositeMapMaker.Lay`), as it is now, and `terrain.piece` tells the page what that is like:
+  - All of it stays, also what lies around its playable area, and its margins count only as far as they are wider than a new map's. Where it
+    was out of bounds around the old playable area it is not in the new one (`PieceLayout.StaysBoundary`).
+  - It gets its new size first (`MapSize`), so its things, regions and cameras keep their coordinates. Then it gets the composite ground,
+    and what stands on it rises and sinks with that.
+  - Its doodads and destructables go where another piece lies over them, and its units stay. What its seams bar goes, as after a paste.
+  - Its tileset, its settings and its minimap are left alone: the next save brings the minimap's picture up to date.
+  - Types, files and ground are edits of three parts that one undo takes back (`OpenMap.Together`), and a refusal leaves nothing behind.
+- **Each corner is from one piece**, the top one that has it. `CompositeGround` lists the tiles and cliff types of all the maps, or
   only the used ones where all would be more than 16 tiles: more of them need version 12 of the terrain's file.
-- **Along a seam the ground is made one:** heights go over from one side to the other within some tiles (`JoinRules.Blend`), cliff
+- **Along a seam the ground is made one:** heights go over from one side to the other within some tiles (`CompositeMapRules.Blend`), cliff
   levels follow so that no tile spans more than two, and land that is lower than the water beside it becomes a bank.
 - **Doodads and destructables come along,** with nothing that they drop. Where two maps meet, the top one's stay, and those go
   that cannot stand there. Units, items, regions, cameras, triggers and settings stay behind.
-- **A type that a map changes or has of its own becomes a custom one** (`ObjectsPart.Take`), so the standard ones stay as they are
-  and two maps can have different ones by one id. Two that are the same become one.
+- **A type that is another one in the map than in the piece becomes a custom one** (`ObjectsPart.Take`), so what the map has by its id stays
+  as it is, and two maps can have different ones by one id. Two that are the same become one.
 - **A type with a facing of its own is another one in a piece that is turned or mirrored** (`TurnedTypes`), as the game and World
   Editor face it by its type: Gate (Horizontal) becomes Gate (Vertical). Its pathing texture, turned, tells which standard type lies
   so. Where there is none, or the map changes the type, the new map gets a custom one with another facing.
 - **The files that those types and the ground name come too,** and what these name in turn (`BroughtFiles`, Imports). Where two maps have
   different files by one name, the later map's gets another of the same length, as a model has its textures' names in places of
-  a fixed size. A file that stands for one of the game's can be there only once: the first map's stays, and the user is told.
+  a fixed size. A file that stands for one of the game's can be there only once: the first map's stays, and the user is told. The open map
+  gets such a file for all of its ground and its doodads, so the user is told of those too.
+- **They come only where the user wants them** (`MapPiece.Imports`, the same for all pieces of a map). `newMap.piece` says how many there are. Without
+  them a doodad stays behind if its type needs a file that neither the map nor the game has (`BroughtFiles.Lacking`).
+- **Many protected maps do not list their files.** An archive is asked for a file by its name, so those that the types, the ground and the
+  files themselves name are looked up so (`ImportsPart.FindNamed`).
 
 ## The map's script
 

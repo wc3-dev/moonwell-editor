@@ -1,7 +1,6 @@
 import {
   type ChosenFile,
   errorText,
-  importRules,
   inSystemDialog,
   isRefusal,
   type LeftImport,
@@ -16,8 +15,6 @@ import type { Questions } from "./questions.svelte.ts";
 import { fileOf } from "./table.ts";
 
 const messages = part("imports");
-
-const defaultFolder = importRules.folder.replace(/\\$/, "");
 
 /** Bringing files of the user's into the map, or into the place of one that it has. */
 export class Importing {
@@ -38,10 +35,16 @@ export class Importing {
   readonly files = (): Promise<void> => this.#here(false);
   readonly folder = (): Promise<void> => this.#here(true);
 
+  /** The folder that a file goes in where the user says no other, also while the files do not show. */
+  async #usualFolder(): Promise<string> {
+    await this.#table.caughtUp();
+    return this.#table.usualFolder;
+  }
+
   /** Imports files or a folder into the folder open. */
   async #here(folder: boolean): Promise<void> {
     const { moment } = this.#table;
-    const into = this.#table.folder || defaultFolder;
+    const into = this.#table.folder || (await this.#usualFolder());
     await this.#show(await this.#choosing({ folder, into }), moment);
   }
 
@@ -52,7 +55,7 @@ export class Importing {
 
   /** Imports files of some kinds for another page, which does not show the folder open here. */
   readonly bringFor = async (extensions: readonly string[]): Promise<string[]> => [
-    ...(await this.#choosing({ folder: false, into: defaultFolder, extensions })),
+    ...(await this.#choosing({ folder: false, into: await this.#usualFolder(), extensions })),
   ];
 
   /** Has the user choose what comes in, and gives the paths that it got. */
@@ -99,7 +102,7 @@ export class Importing {
     const info = this.#shell.map?.info;
     const { moment } = this.#table;
     try {
-      const found = await dropped(data, folder || defaultFolder);
+      const found = await dropped(data, folder || this.#table.usualFolder);
       if (found.length === 0) this.#shell.say(t("imports.nothingFound"));
       await this.#show(await this.#bring(found, info), moment);
     } catch (error) {

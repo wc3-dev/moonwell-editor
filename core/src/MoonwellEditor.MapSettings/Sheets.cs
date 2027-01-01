@@ -8,6 +8,7 @@ using MoonwellEditor.Session;
 using MoonwellEditor.Terrain;
 using War3Net.Build.Info;
 using MapInfo = War3Net.Build.Info.MapInfo;
+using MapSetting = MoonwellEditor.MapSettings.InfoSetting<War3Net.Build.Info.MapInfo, War3Net.Build.Info.MapInfoFormatVersion>;
 
 namespace MoonwellEditor.MapSettings;
 
@@ -15,9 +16,6 @@ namespace MoonwellEditor.MapSettings;
 /// <param name="map">The open map.</param>
 internal sealed class Sheets(OpenMap map)
 {
-    // The number that places a field among the others of its sheet has as many digits.
-    private const string Place = "0000";
-
     private readonly MapSettingsPart _part = map.Part<MapSettingsPart>();
     private readonly TerrainPart _terrain = map.Part<TerrainPart>();
 
@@ -44,7 +42,7 @@ internal sealed class Sheets(OpenMap map)
             _terrain.InfoProblem,
             [
                 .. SettingsOf(sheet).Select((setting, place) => (Setting: setting, Place: place)).Where(each => each.Setting.Counts(latest))
-                    .Select(each => ViewOf(each.Setting, each.Place, each.Setting.Get(latest))),
+                    .Select(each => each.Setting.View(each.Place, latest, map.Strings, _part.Game.FileNames)),
             ],
             Choices(latest),
             sheet == SettingSheet.Description ? FactsOf(info) : []);
@@ -106,7 +104,7 @@ internal sealed class Sheets(OpenMap map)
         _ => FileSettings.PostProcessing(_part.Game.Settings.PostProcessing),
     };
 
-    private static IReadOnlyList<InfoSetting> SettingsOf(SettingSheet sheet) => sheet switch
+    private static IReadOnlyList<MapSetting> SettingsOf(SettingSheet sheet) => sheet switch
     {
         SettingSheet.Description => InfoSettings.Description,
         SettingSheet.Options => InfoSettings.Options,
@@ -134,31 +132,6 @@ internal sealed class Sheets(OpenMap map)
         .. info.GameVersion is { } version ? [new Fact(Texts.Get("mapSettings.gameVersion"), version.ToString())] : Array.Empty<Fact>(),
     ];
 
-    private FieldView ViewOf(InfoSetting setting, int place, string had)
-    {
-        var value = setting.MaxLength == null ? had : map.Strings.Shown(had);
-        var changed = value != setting.Default;
-        return new FieldView(
-            setting.Id,
-            setting.Label,
-            setting.Category,
-            place.ToString(Place, CultureInfo.InvariantCulture),
-            setting.Type,
-            setting.Choice,
-            null,
-            0,
-            value,
-            setting.Default,
-            changed,
-            false,
-            changed ? SettingValues.Warning(setting.Min, setting.Max, setting.MaxLength, setting.Type, setting.Meta, value, setting.Default) : null,
-            null,
-            setting.Asset,
-            setting.Meta,
-            MaxLength: setting.MaxLength,
-            FileNames: _part.Game.FileNames.Shown(setting.Asset == AssetKind.Model ? "model" : "", value));
-    }
-
     private FieldView ViewOf(SettingField field, int place, string? had)
     {
         var standard = field.ValueIn(map.Options?.Values);
@@ -167,7 +140,7 @@ internal sealed class Sheets(OpenMap map)
             field.Id,
             field.Label,
             field.Category,
-            place.ToString(Place, CultureInfo.InvariantCulture),
+            SettingValues.Place(place),
             field.Type,
             field.Choice,
             field.ListOf,
@@ -210,14 +183,11 @@ internal sealed class Sheets(OpenMap map)
     private ChoiceList? ChoicesOf(SettingField field) =>
         field is { Type: FieldType.Choice, Choice: { } key } ? Choices(null).GetValueOrDefault(key) : null;
 
-    private void Set(Edit edit, MapInfo info, InfoSetting setting, string? typed)
+    private void Set(Edit edit, MapInfo info, MapSetting setting, string? typed)
     {
-        var value = typed == null
-            ? setting.Default
-            : SettingValues.Parse(
-                setting.Label, setting.Type, setting.Meta, setting is { Type: FieldType.Choice, Choice: { } key } ? Choices(info).GetValueOrDefault(key) : null, typed);
+        var value = setting.Parse(typed, Choices(info));
         var latest = Latest(info);
-        if (setting.Get(latest) is var had && (setting.MaxLength == null ? had : map.Strings.Shown(had)) == value)
+        if (setting.Shown(latest, map.Strings) == value)
         {
             return;
         }
@@ -238,7 +208,7 @@ internal sealed class Sheets(OpenMap map)
             InfoFormat.Raise(info, map.Store);
         }
 
-        setting.Set(info, setting.MaxLength == null ? value : SettingStrings.Put(map, edit, had, value));
+        setting.Set(info, !setting.InStrings ? value : SettingStrings.Put(map, edit, setting.Get(latest), value));
         info.MapFlags |= MapFlags.HasMapPropertiesMenuBeenOpened;
     }
 }

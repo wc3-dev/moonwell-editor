@@ -112,9 +112,12 @@ export class ImportsCore {
       case "imports.list":
         if (this.frees && this.problem !== null) {
           this.problem = null;
-          return answered({ files: this.files, problem: null }, this.#edited());
+          return answered(
+            { files: this.files, problem: null, folder: "war3mapImported\\" },
+            this.#edited(),
+          );
         }
-        return answered({ files: this.files, problem: this.problem });
+        return answered({ files: this.files, problem: this.problem, folder: "war3mapImported\\" });
       case "imports.uses":
         return answered(
           (args as { paths: string[] }).paths.map((path) => ({

@@ -74,16 +74,18 @@ export type Bridge = {
     };
     errors: never;
   };
-  /** The open map itself: opening, saving, undo and redo. What is in the map belongs to the other subjects. */
+  /** The open map itself: opening, saving, undo and redo. What is in the map belongs to the other subjects. A campaign can be open beside a map, each with its own edits and undo history. One of the two is in front: that is the open map (MapSubject.Current) to every other subject, and the other one waits as it is until it comes to the front (MapSubject.Show). */
   map: {
     commands: {
       ask: { args: AskArgs; answer: string | null };
+      close: { args: CloseArgs; answer: null };
       current: { args: Record<string, never>; answer: CurrentMap | null };
       open: { args: OpenArgs; answer: MapInfo };
       redo: { args: Record<string, never>; answer: boolean };
       reload: { args: ReloadArgs; answer: MapInfo };
       save: { args: Record<string, never>; answer: SaveReport };
       saveAs: { args: SaveAsArgs; answer: SavedAs | null };
+      show: { args: ShowMapArgs; answer: ShownMap };
       startup: { args: Record<string, never>; answer: string | null };
       undo: { args: Record<string, never>; answer: boolean };
     };
@@ -95,11 +97,12 @@ export type Bridge = {
     files: Record<never, never>;
     errors: MapError | DialogError | GameDataError;
   };
-  /** Makes new maps. It does nothing to the open map: the page opens a new one with `map.open`, as any other. */
+  /** Makes new maps and campaigns. It does nothing to the open map: the page opens a new one with `map.open`, as any other. */
   newMap: {
     commands: {
       askPieces: { args: AskPiecesArgs; answer: string[] | null };
-      join: { args: JoinMapsArgs; answer: JoinedMap | null };
+      campaign: { args: NewCampaignArgs; answer: string | null };
+      composite: { args: CompositeMapArgs; answer: CompositeMap | null };
       make: { args: NewMapArgs; answer: string | null };
       piece: { args: PieceArgs; answer: PieceMap };
       tilesets: { args: ViewArgs; answer: NewTileset[] };
@@ -134,6 +137,7 @@ export type Bridge = {
       arrangeClip: { args: ArrangeClipArgs; answer: null };
       changes: { args: ChangesArgs; answer: TerrainChanges };
       clip: { args: ViewArgs; answer: ClipView | null };
+      composite: { args: CompositeOpenMapArgs; answer: string[] };
       convertedTileset: { args: TilesetArgs; answer: TilesetPlan };
       copy: { args: CopyThingsArgs; answer: null };
       duplicate: { args: DuplicateArgs; answer: number[] };
@@ -145,6 +149,7 @@ export type Bridge = {
       moveCliffs: { args: MoveCliffsArgs; answer: number };
       palette: { args: ViewArgs; answer: Palette };
       paste: { args: PasteArgs; answer: number[] };
+      piece: { args: Record<string, never>; answer: PieceMap };
       place: { args: PlaceArgs; answer: number[] };
       placeType: { args: PlaceTypeArgs; answer: PlaceType };
       players: { args: Record<string, never>; answer: PlacePlayer[] };
@@ -182,7 +187,7 @@ export type Bridge = {
       pathing: Record<string, never>;
       things: DrawingArgs;
     };
-    errors: TerrainError | MapError;
+    errors: TerrainError | MapError | GameDataError | ObjectsError | ImportsError;
   };
   /** The open map's settings: all that World Editor has in its Scenario menu, and its gameplay constants, interface and post processing. The size and the bounds of the map are the terrain's (`terrain.bounds`). */
   mapSettings: {
@@ -207,6 +212,27 @@ export type Bridge = {
     events: Record<never, never>;
     files: Record<never, never>;
     errors: MapSettingsError | TerrainError | ObjectsError | MapError;
+  };
+  /** The open campaign: what World Editor has on the pages General and Loading Screen of its Campaign Editor. Its objects, constants, texts and other files are those subjects' of a map. */
+  campaign: {
+    commands: {
+      addButton: { args: AddButtonArgs; answer: number };
+      addMaps: { args: AddMapsArgs; answer: AddedImports | null };
+      exportMap: { args: MapFileArgs; answer: boolean };
+      moveButton: { args: MoveButtonArgs; answer: null };
+      moveMap: { args: MoveMapArgs; answer: null };
+      removeButton: { args: ButtonArgs; answer: null };
+      removeMap: { args: CampaignMapArgs; answer: null };
+      renameMap: { args: RenameMapArgs; answer: null };
+      replaceMap: { args: MapFileArgs; answer: boolean };
+      set: { args: SetCampaignArgs; answer: null };
+      setButton: { args: SetButtonArgs; answer: null };
+      view: { args: Record<string, never>; answer: CampaignView };
+    };
+    tells: Record<never, never>;
+    events: Record<never, never>;
+    files: Record<never, never>;
+    errors: CampaignError | MapSettingsError | ObjectsError | ImportsError | MapError | DialogError;
   };
   /** The open map's own lights of the day and the night, which World Editor makes in its Light Editor. How they light the map at an hour is for the terrain to say (`terrain.lights`). */
   light: {
@@ -453,7 +479,7 @@ export declare const newMapRules: {
 };
 
 /** What both sides know of a map that is pieced together, besides a new map's margins (NewMapRules). */
-export declare const joinRules: {
+export declare const compositeMapRules: {
   /** Over how many tiles heights are blended until the user says something else. */
   readonly blend: number;
   /** Over how many the user can choose to. 0 leaves both sides as they are. */
@@ -586,8 +612,6 @@ export declare const lightRules: {
 
 /** What the page needs to know of imported files. */
 export declare const importRules: {
-  /** The folder World Editor puts an imported file in, unless the user says otherwise. */
-  readonly folder: string;
   /** The folders that have a place of their own in a map. One that is imported goes there and not into another folder: its files come from a map, or are laid out for one. */
   readonly roots: readonly string[];
   /** The languages that a file can be for. */
@@ -676,6 +700,12 @@ export type AddAiArgs = {
   replace?: boolean;
 };
 
+/** What `campaign.addButton` takes. It gives the button's place. */
+export type AddButtonArgs = {
+  /** The map that the button opens; null for the first that no button opens yet. */
+  map?: string | null;
+};
+
 /** A new function, with what the game fills in for it. */
 export type AddFunctionArgs = {
   /** The trigger's id. */
@@ -718,6 +748,12 @@ export type AddLightPointArgs = {
   lamp: number;
   /** Which of the lamp's values. */
   quality: LightQuality;
+};
+
+/** What `campaign.addMaps` takes. All of it is one edit. */
+export type AddMapsArgs = {
+  /** The maps' paths on the computer; null to ask the user, where there is a window. */
+  files?: string[] | null;
 };
 
 /** What `sounds.add` takes. It gives the numbers of the new sounds, in the order of their paths. */
@@ -1246,8 +1282,8 @@ export type Arrangement = "left" | "right" | "mirrorX" | "mirrorY";
 
 /** What `map.ask` takes. */
 export type AskArgs = {
-  /** True to ask for an archive, false for a folder. */
-  archive: boolean;
+  /** What to ask for. */
+  kind: MapKind;
 };
 
 /** Which maps to ask the user for. */
@@ -1298,6 +1334,28 @@ export type Brush = {
 /** A brush's outline. */
 export type BrushShape = "circle" | "square" | "worldEditorCircle";
 
+/** A button of the campaign. */
+export type ButtonArgs = {
+  /** Its place, from 0. */
+  button: number;
+};
+
+/** A button of the campaign's screen, which opens a map. */
+export type ButtonView = {
+  /** The line above its title. */
+  chapter: string;
+  /** Its title. */
+  title: string;
+  /** The name of the map; empty for none. */
+  map: string;
+  /** Whether it is there from the start. A map's triggers can show any other later on. */
+  visible: boolean;
+  /** Whether it shows as a cinematic. */
+  cinematic: boolean;
+  /** Whether the campaign does not have the map, so that the button does nothing. */
+  missing: boolean;
+};
+
 /** A camera, as the view draws and picks it. */
 export type CameraMark = {
   /** Its number, which it keeps as long as the map is open. */
@@ -1332,6 +1390,45 @@ export type CameraMark = {
   localYaw: number;
   /** Its roll about itself, in degrees. */
   localRoll: number;
+};
+
+/** Why a message about a campaign is refused, besides for what an imported file is refused for. */
+export type CampaignError = "noCampaign" | "noCampaignMap" | "noButton" | "notMap" | "mapIsOpen";
+
+/** A map of the campaign. */
+export type CampaignMapArgs = {
+  /** Its name there. */
+  map: string;
+};
+
+/** A map of the campaign. */
+export type CampaignMapView = {
+  /** Its name in the campaign. */
+  name: string;
+  /** What `map.open` takes for it, once the campaign is saved with it. */
+  path: string;
+  /** Its size in bytes; null when the campaign only lists it. */
+  size: number | null;
+  /** How many buttons open it. Without any, only another map can. */
+  buttons: number;
+};
+
+/** The open campaign as the page shows it. */
+export type CampaignView = {
+  /** Why none of it can be edited; null when it can. */
+  readOnly: string | null;
+  /** Its texts and its picture, each a field as an object has them, without levels. */
+  general: FieldView[];
+  /** The screen that its buttons are on, likewise. What counts for nothing as it is is left out, such as the color of a fog that is off. */
+  screen: FieldView[];
+  /** The lists that these are chosen from, by the keys of the fields. */
+  choices: Record<string, ChoiceList>;
+  /** What else there is to know, which nobody can change. */
+  facts: Fact[];
+  /** Its buttons, in the order the players see them. */
+  buttons: ButtonView[];
+  /** Its maps, in their order. */
+  maps: CampaignMapView[];
 };
 
 /** What is right in a category: one of its items, with all that it is. */
@@ -1526,10 +1623,54 @@ export type CloseAiArgs = {
   discard?: boolean;
 };
 
+/** What `map.close` takes. */
+export type CloseArgs = {
+  /** True to drop its unsaved edits. */
+  discard?: boolean;
+};
+
 /** What `terminal.close` takes. */
 export type CloseShellArgs = {
   /** The shell that runs. */
   id: number;
+};
+
+/** The map that was pieced together. */
+export type CompositeMap = {
+  /** Its path. */
+  path: string;
+  /** What the user should know: what of the pieces is not in it as it was. */
+  notes: string[];
+};
+
+/** A new map whose terrain is pieced together from others'. */
+export type CompositeMapArgs = {
+  /** The pieces. Where two overlap the later one shows. */
+  pieces: MapPiece[];
+  /** The letter of its tileset, which gives it its water and its light. It lists the tiles of all the pieces. */
+  tileset: string;
+  /** Whether the doodads and destructables come along. */
+  doodads?: boolean;
+  /** Over how many tiles on either side of a seam the heights go from one piece's to the other's. */
+  blend?: number;
+  /** Whether its script is Lua, else JASS. */
+  lua?: boolean;
+  /** Where its archive goes, with or without `.w3x`; null to ask the user in a dialog of the system's. */
+  path?: string | null;
+};
+
+/** The terrain of other maps that makes the open one a composite map. */
+export type CompositeOpenMapArgs = {
+  /** The pieces. Each lies over the open map, and over those before it. */
+  pieces: MapPiece[];
+  /** Where the left edge of the open map's playable area is among them. */
+  left: number;
+  /** Where its bottom edge is. */
+  bottom: number;
+  /** Whether the doodads and destructables come along. */
+  doodads?: boolean;
+  /** Over how many tiles on either side of a seam the heights go from one piece's to the other's. */
+  blend?: number;
 };
 
 /** What `ai.copy` and `ai.exportScript` take. The first saves an AI as it is now in another file, opens that and gives its id; the other gives the path of the script it wrote. One for the map's own folder goes into the map, as an edit, and has its path there. Both give null when the user picks no file. */
@@ -1592,6 +1733,8 @@ export type CurrentMap = {
   map: MapInfo;
   /** Where it stands. */
   state: MapState;
+  /** What is open beside it; null for nothing, and where only the one is asked for. */
+  beside: CurrentMap | null;
 };
 
 /** Why a message that asks the user for a path is refused. */
@@ -2091,6 +2234,8 @@ export type ImportsView = {
   files: ImportedFile[];
   /** Why they cannot be edited, for the user; null when they can. */
   problem: string | null;
+  /** The folder World Editor puts an imported file in, unless the user says otherwise. */
+  folder: string;
 };
 
 /** An item of the tree. */
@@ -2107,30 +2252,6 @@ export type ItemTable = {
   name: string;
   /** Its sets: the game drops one item of each. */
   sets: DropSet[];
-};
-
-/** A new map whose terrain is pieced together from others'. */
-export type JoinMapsArgs = {
-  /** The pieces. Where two overlap the later one shows. */
-  pieces: MapPiece[];
-  /** The letter of its tileset, which gives it its water and its light. It lists the tiles of all the pieces. */
-  tileset: string;
-  /** Whether the doodads and destructables come along. */
-  doodads?: boolean;
-  /** Over how many tiles on either side of a seam the heights go from one piece's to the other's. */
-  blend?: number;
-  /** Whether its script is Lua, else JASS. */
-  lua?: boolean;
-  /** Where its archive goes, with or without `.w3x`; null to ask the user in a dialog of the system's. */
-  path?: string | null;
-};
-
-/** The map that was pieced together. */
-export type JoinedMap = {
-  /** Its path. */
-  path: string;
-  /** What the user should know: what of the pieces is not in it as it was. */
-  notes: string[];
 };
 
 /** What `settings.keep` takes, to remember for the next start. */
@@ -2264,7 +2385,15 @@ export type MapClick = {
 };
 
 /** Why a message about the open map is refused. */
-export type MapError = "noMap" | "unsaved" | "changedOnDisk" | "mapFile" | "placeTaken" | "outsideChanged" | "outsideFile";
+export type MapError = "noMap" | "unsaved" | "changedOnDisk" | "mapFile" | "placeTaken" | "outsideChanged" | "outsideFile" | "openBeside";
+
+/** What `campaign.replaceMap` and `campaign.exportMap` take. They give whether the user chose a file. */
+export type MapFileArgs = {
+  /** The map's name in the campaign. */
+  map: string;
+  /** The file on the computer; null to ask the user, where there is a window. */
+  file?: string | null;
+};
 
 /** The map's fog, as its info has it. */
 export type MapFog = {
@@ -2315,7 +2444,14 @@ export type MapInfo = {
   expansion: boolean | null;
   /** What was wrong with its files. */
   problems: string[];
+  /** Whether it is a campaign (`.w3n`) and no map. */
+  isCampaign: boolean;
+  /** The path of the campaign that the map is in; null for a map of its own. */
+  campaign: string | null;
 };
+
+/** What the user is asked for. */
+export type MapKind = "folder" | "archive" | "campaign";
 
 /** What a map's scripts are in. */
 export type MapLanguage = "jass" | "lua";
@@ -2351,6 +2487,8 @@ export type MapPiece = {
   mirrored?: boolean;
   /** How many cliff levels it goes up, its water with it; down when negative. */
   levels?: number;
+  /** Whether the map's own files that it is shown with come along. Without them a doodad that needs one stays behind too. What holds for one piece of a map holds for all. */
+  imports?: boolean;
 };
 
 /** One player. */
@@ -2521,6 +2659,14 @@ export type MoveArgs = {
   overlap?: boolean;
 };
 
+/** What `campaign.moveButton` takes. */
+export type MoveButtonArgs = {
+  /** Its place, from 0. */
+  button: number;
+  /** Its place then. */
+  to: number;
+};
+
 /** How far to move all cliff levels. */
 export type MoveCliffsArgs = {
   /** How many levels up; down when negative. */
@@ -2553,6 +2699,14 @@ export type MoveItemArgs = {
   parent: number;
   /** Its place among what is there, counted without itself. */
   index: number;
+};
+
+/** What `campaign.moveMap` takes. */
+export type MoveMapArgs = {
+  /** The map's name in the campaign. */
+  map: string;
+  /** Its place among the maps then, from 0. */
+  to: number;
 };
 
 /** What `mapSettings.movePlayers` takes. */
@@ -2617,6 +2771,12 @@ export type NameAiGroupArgs = {
 export type NewAiArgs = {
   /** The race it plays, which says what it starts with. */
   race: AiRace;
+};
+
+/** What `newMap.campaign` takes. It gives the path of the new campaign. */
+export type NewCampaignArgs = {
+  /** Where it goes, for a page with no window to ask in; null to ask the user. */
+  path?: string | null;
 };
 
 /** A file to import: one on the computer, or one that the page sent. */
@@ -2736,7 +2896,7 @@ export type ObjectView = {
 };
 
 /** Why a message about the map's objects is refused. */
-export type ObjectsError = "noObject" | "noField" | "notNumber" | "badValue" | "badText" | "readOnly" | "idInvalid" | "idTaken";
+export type ObjectsError = "noObject" | "noField" | "notNumber" | "badValue" | "badText" | "readOnly" | "idInvalid" | "idTaken" | "ofCampaign";
 
 /** What `ai.open` takes. It gives the AI's id, or null when the user picks no file. */
 export type OpenAiArgs = {
@@ -2746,9 +2906,9 @@ export type OpenAiArgs = {
 
 /** What `map.open` takes. */
 export type OpenArgs = {
-  /** The map: a folder, a Moonwell project's folder, or an archive file. */
+  /** The map: a folder, a Moonwell project's folder, or an archive file, which can be a campaign's. */
   path: string;
-  /** True to drop the open map's unsaved edits. */
+  /** True to drop the unsaved edits of the one it takes the place of: the open map, or for a campaign the open campaign. */
   discard?: boolean;
 };
 
@@ -2910,6 +3070,10 @@ export type PieceMap = {
   doodads: number | null;
   /** What it looks like from above, all of it, north at the top: a PNG. */
   picture: string;
+  /** How many files of its own its ground, its doodads and its destructables are shown with. */
+  imports: number;
+  /** How many bytes those have. */
+  importsSize: number;
 };
 
 /** Things to place. */
@@ -3216,6 +3380,14 @@ export type RenameItemArgs = {
   name: string;
 };
 
+/** What `campaign.renameMap` takes. */
+export type RenameMapArgs = {
+  /** The map's name in the campaign. */
+  map: string;
+  /** Its name then, with or without its extension. */
+  name: string;
+};
+
 /** What `sounds.rename` takes. Triggers and regions that have the sound follow. */
 export type RenameSoundArgs = {
   /** The sound's number. */
@@ -3476,6 +3648,22 @@ export type SetBoundsArgs = {
   top: number;
 };
 
+/** What `campaign.setButton` takes. What is null stays as it is. */
+export type SetButtonArgs = {
+  /** Its place, from 0. */
+  button: number;
+  /** The line above its title. */
+  chapter?: string | null;
+  /** Its title. */
+  title?: string | null;
+  /** The map that it opens; empty for none. */
+  map?: string | null;
+  /** Whether it is there from the start. */
+  visible?: boolean | null;
+  /** Whether it shows as a cinematic. */
+  cinematic?: boolean | null;
+};
+
 /** A new camera, or what to change of one; what is null stays as it is, or is as World Editor makes a new one. */
 export type SetCameraArgs = {
   /** The camera's number; null for a new one. */
@@ -3508,6 +3696,12 @@ export type SetCameraArgs = {
   localRoll?: number | null;
   /** Its name. The triggers that use it follow; code that the user wrote as text does not. */
   name?: string | null;
+};
+
+/** What `campaign.set` takes: values of its settings, all in one edit. */
+export type SetCampaignArgs = {
+  /** The values, by the ids of their fields and level 0. When one is refused, none is set. */
+  values: NewValue[];
 };
 
 /** The new text of a script, or of a trigger that is text. */
@@ -3810,10 +4004,24 @@ export type ShowArgs = {
   place?: string | null;
 };
 
+/** What `map.show` takes. */
+export type ShowMapArgs = {
+  /** True for the open campaign, false for the open map. */
+  campaign: boolean;
+};
+
 /** Whose lights to show. */
 export type ShownLightsArgs = {
   /** The graphics mode the map shows in: the game has other lights in each. */
   mode: GraphicsMode;
+};
+
+/** What of the two that are open came to the front. Where it stands is told with `map.changed` before this. */
+export type ShownMap = {
+  /** It, once it was read again, as it had data of before; null when it is as the page had it last. */
+  readAgain: CurrentMap | null;
+  /** What the user should know, such as that it still has data of before; empty for nothing. */
+  note: string;
 };
 
 /** Why a message about the map's sounds is refused. */

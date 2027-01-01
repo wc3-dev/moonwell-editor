@@ -24,6 +24,8 @@ export function aMap(
     },
     doodads: 0,
     picture: "",
+    imports: 0,
+    importsSize: 0,
     ...more,
   };
 }

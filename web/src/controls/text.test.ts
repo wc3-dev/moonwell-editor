@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import strings from "./strings.json";
-import { t, tCount } from "./text.ts";
+import { sizeText, t, tCount } from "./text.ts";
 
 const texts: Record<string, string> = strings;
 const src = join(import.meta.dirname, "..");
@@ -35,6 +35,19 @@ describe("tCount", () => {
     expect(tCount("status.problems", 1)).toBe("1 map problem");
     expect(tCount("status.problems", 0)).toBe("0 map problems");
     expect(tCount("status.problems", 12)).toBe("12 map problems");
+  });
+});
+
+describe("sizeText", () => {
+  it("has two or three digits", () => {
+    expect([0, 999, 1000, 20_480, 1_020_000, 5_500_000].map(sizeText)).toEqual([
+      "0 B",
+      "999 B",
+      "1.0 KB",
+      "20 KB",
+      "996 KB",
+      "5.2 MB",
+    ]);
   });
 });
 

@@ -26,6 +26,8 @@ type Wanted = {
   /** How many of the screen's pixels it is wide and high. */
   pixels: number;
   by: number;
+  /** The map that it is for. */
+  mapId: number | undefined;
 };
 
 /**
@@ -77,7 +79,9 @@ export class TypePictures {
     const by = (this.#wanted.get(key)?.by ?? 0) + 1;
     const mode = settings.graphicsMode;
     const pixels = Math.round(size * this.#scale);
-    this.#wanted.set(key, { kind, typeId, mode, background: colorBehind(behind), pixels, by });
+    const background = colorBehind(behind);
+    const mapId = this.#shell.map?.id;
+    this.#wanted.set(key, { kind, typeId, mode, background, pixels, by, mapId });
     void this.#draw();
     return () => {
       const wanted = this.#wanted.get(key);
@@ -96,8 +100,12 @@ export class TypePictures {
     for (let next = this.#next(); next; next = this.#next()) {
       const [key, wanted] = next;
       this.#wanted.delete(key);
+      // Another map is in front by now, which the core would answer for. What shows one of this one's wants it again.
+      if (wanted.mapId !== this.#shell.map?.id) continue;
       try {
-        this.#drawn.set(key, await this.#pictureOf(wanted));
+        const picture = await this.#pictureOf(wanted);
+        // The core may have answered for the other map.
+        if (wanted.mapId === this.#shell.map?.id) this.#drawn.set(key, picture);
       } catch {
         // Leave it uncached so a transient load error can retry later.
       }

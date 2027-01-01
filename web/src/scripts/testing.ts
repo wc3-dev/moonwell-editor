@@ -143,6 +143,7 @@ export class FakeTriggers {
       warnings: [],
       facts: [],
       beforeSave: async () => {},
+      openMap: async () => {},
       say: (text, { warn = false } = {}) => void this.said.push({ text, warn }),
       keyOf: (command) => ({ rename: "F2", deleteObject: "Delete" })[command] ?? "",
       hasKey: ({ key, shiftKey }) => shiftKey && key === "A",

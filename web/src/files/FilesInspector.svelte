@@ -4,7 +4,15 @@
  * what names it.
  */
 import { importRules } from "../bridge/index.ts";
-import { IconButton, icons, nameWithKey, type Shell, t, tCount } from "../controls/index.ts";
+import {
+  IconButton,
+  icons,
+  nameWithKey,
+  type Shell,
+  sizeText,
+  t,
+  tCount,
+} from "../controls/index.ts";
 import {
   Inspector,
   InspectorHead,
@@ -17,7 +25,7 @@ import {
 } from "../values/index.ts";
 import type { FilesEditor } from "./editor.svelte.ts";
 import FilePreview from "./FilePreview.svelte";
-import { fileOf, folderOf, kindNames, languageName, modes, sizeOf, sizeText } from "./table.ts";
+import { fileOf, folderOf, kindNames, languageName, modes, sizeOf } from "./table.ts";
 import UseList from "./UseList.svelte";
 
 let { editor, shell }: { editor: FilesEditor; shell: Pick<Shell, "keyOf"> } = $props();

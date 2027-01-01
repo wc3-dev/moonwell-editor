@@ -40,17 +40,19 @@ public sealed record MapOptions(string DataSet, string DataVersion, string Value
     /// <summary>
     /// The map's name as its info file writes it (a <c>TRIGSTR_n</c> for most maps) and whether it is an expansion
     /// (Frozen Throne) map: an archive by its extension (<c>.w3x</c>, <c>.w3m</c>), a folder by its info file's format
-    /// (Reign of Chaos maps have a format below 25). Null when the info file is missing or cannot be read.
+    /// (Reign of Chaos maps have a format below 25). Of a campaign, its name. Null when the info file is missing or cannot be read.
     /// </summary>
     public static (string Name, bool Expansion)? Header(IMapStore store) =>
-        Info(store) is { } info ? (info.MapName ?? "", IsExpansion(store, info)) : null;
+        store.IsCampaign ? CampaignFile.HeaderOf(store)
+        : Info(store) is { } info ? (info.MapName ?? "", IsExpansion(store, info)) : null;
 
     /// <summary>
     /// The extension with which an archive of the map keeps the map's data version: <c>.w3m</c> for a Reign of Chaos map whose info
-    /// file does not say that it is one, and <c>.w3x</c> for any other.
+    /// file does not say that it is one, and <c>.w3x</c> for any other. A campaign has its own.
     /// </summary>
     public static string ExtensionOf(IMapStore store) =>
-        Info(store) is { FormatVersion: < WithDataVersion } info && !IsExpansion(store, info) ? ".w3m" : ".w3x";
+        store.IsCampaign ? CampaignStore.Extension
+        : Info(store) is { FormatVersion: < WithDataVersion } info && !IsExpansion(store, info) ? ".w3m" : ".w3x";
 
     private static bool IsMelee(MapInfo info) => info.MapFlags.HasFlag(MapFlags.MeleeMap);
 

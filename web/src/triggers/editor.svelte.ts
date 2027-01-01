@@ -14,7 +14,7 @@ import {
   type TriggerUses,
   type TriggerView,
 } from "../bridge/index.ts";
-import { type MenuItem, type Place, type Shell, sendTyped } from "../controls/index.ts";
+import { type MenuItem, PerMap, type Place, type Shell, sendTyped } from "../controls/index.ts";
 import { type OpenParameter, openIn } from "../functions/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import { isScript, nameOf, type ScriptEditor } from "../scripts/index.ts";
@@ -55,12 +55,10 @@ export class TriggerEditor {
   #lastOpened: CardView | null = null;
 
   readonly #map = $derived.by(() => this.#shell.map?.id);
+  readonly #here = new PerMap(() => new Here());
 
   /** What the user has open and selected here. Another map starts anew. */
-  readonly here: Here = $derived.by(() => {
-    void this.#map;
-    return new Here();
-  });
+  readonly here: Here = $derived.by(() => this.#here.of(this.#map));
 
   /** The game's functions; null until they are there. */
   readonly catalog: CatalogView | null = $derived.by(() => this.#catalogs.get({}));

@@ -66,6 +66,13 @@ internal sealed partial class SettingTables(GameTables tables, Func<string, stri
             .Select(each => (each.Id, each.Label.Length > 0 ? each.Label : each.Id))));
         yield return (SettingLists.LoadingScreen, Numbered("LoadingScreens", 1));
         yield return (SettingLists.Sky, Numbered("SkyModels", 1));
+        yield return (SettingLists.AmbientSound, Numbered("AmbientSounds", 1));
+        yield return (SettingLists.CampaignImage, Listed(Entries("CampaignImages")
+            .Where(entry => entry.Parts.Length > 1).Select(entry => (entry.Parts[1], Plain(entry.Parts[0])))));
+
+        // World Editor counts on from one list to the other.
+        yield return (SettingLists.CampaignScreen, Listed(new[] { "CampaignScreens", "LoadingScreens" }.SelectMany(Entries)
+            .Select((entry, number) => (number.ToString(CultureInfo.InvariantCulture), Plain(entry.Parts.ElementAtOrDefault(1) ?? "")))));
         yield return ("musicFile", Listed(Entries("MusicFiles").Select(entry => entry.Parts[0]).Order(StringComparer.OrdinalIgnoreCase)
             .Select(path => (path, path[(path.LastIndexOf('\\') + 1)..]))));
         yield return ("defenseTable", Types("defenseType", ArmorOrder));

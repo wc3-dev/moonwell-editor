@@ -8,13 +8,18 @@ import {
   type ObjectView,
   part,
 } from "../bridge/index.ts";
-import { type Place, type Shell, sendTyped, t } from "../controls/index.ts";
+import { PerMap, type Place, type Shell, sendTyped, t } from "../controls/index.ts";
 import { FieldPanel, type FieldsHost, inMode } from "../fields/index.ts";
 import { kindLooks, type ObjectLists } from "../lists/index.ts";
 import { Folding } from "../values/index.ts";
 import { type Asked, nameField, ObjectActions } from "./actions.svelte.ts";
 
 const messages = part("objects");
+
+/** The object last picked of each kind in one map. */
+class Picks {
+  ids = $state.raw<Partial<Record<Kind, string>>>({});
+}
 
 /** The object editor: a kind's tree, the object picked in it with its fields, and what is done with whole objects. */
 export class ObjectEditor implements FieldsHost {
@@ -37,15 +42,14 @@ export class ObjectEditor implements FieldsHost {
   readonly #shell: Shell;
   readonly #objects: FromMap<Asked, ObjectView>;
   readonly #users: FromMap<Asked, ObjectUser[]>;
-  // The object last picked of each kind, and the number of the map they are in: another map starts with none.
-  #picked = $state.raw<{ map: number; ids: Partial<Record<Kind, string>> }>({ map: 0, ids: {} });
+  // Another map starts with none.
+  readonly #picks = new PerMap(() => new Picks());
   #last: ObjectView | null = null;
   /** What each object that showed is based on, by its kind and id. */
   readonly #bases = new Map<string, string | null>();
 
-  readonly #ids = $derived.by(() =>
-    this.#picked.map === this.#shell.map?.id ? this.#picked.ids : {},
-  );
+  readonly #picked: Picks = $derived.by(() => this.#picks.of(this.#shell.map?.id));
+  readonly #ids = $derived.by(() => this.#picked.ids);
 
   /** The id of the object picked; null for none. */
   readonly id: string | null = $derived.by(() => this.#ids[this.kind] ?? null);
@@ -139,7 +143,7 @@ export class ObjectEditor implements FieldsHost {
     sendTyped();
     this.kind = kind;
     const { [kind]: _, ...ids } = this.#ids;
-    this.#picked = { map: this.#shell.map?.id ?? 0, ids };
+    this.#picked.ids = ids;
   }
 
   #show(kind: Kind, id: string): void {
@@ -148,7 +152,7 @@ export class ObjectEditor implements FieldsHost {
     // Why there was none by this id can be from before one was made with it.
     if (this.#objects.problem({ kind, id })) this.#objects.forget({ kind, id });
     this.kind = kind;
-    this.#picked = { map: this.#shell.map?.id ?? 0, ids: { ...this.#ids, [kind]: id } };
+    this.#picked.ids = { ...this.#ids, [kind]: id };
   }
 
   /** An object as a place to go back to, where its fields are scrolled as they were. */

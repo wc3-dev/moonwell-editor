@@ -14,6 +14,7 @@ export { SharedCode } from "./sharedCode.ts";
 /** The map's own script and those of its triggers as a subject, each at full size. The trigger editor opens the others. */
 export function scripts(editor: ScriptEditor): PageSubject {
   return {
+    of: "map",
     page: {
       id: pageId,
       keys: ["Ctrl+5"],

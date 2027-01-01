@@ -25,7 +25,10 @@ export type {
   Body,
   Brush,
   BrushShape,
+  ButtonView,
   CameraMark,
+  CampaignMapView,
+  CampaignView,
   CardView,
   CatalogView,
   Chance,
@@ -36,6 +39,8 @@ export type {
   CliffPatch,
   CliffPiece,
   ClipView,
+  CompositeMapArgs,
+  CompositeOpenMapArgs,
   CornerArea,
   CurrentMap,
   DropSet,
@@ -67,7 +72,6 @@ export type {
   ImportsView,
   ImportUses,
   ItemTable,
-  JoinMapsArgs,
   Kind,
   LampView,
   LeftImport,
@@ -83,6 +87,7 @@ export type {
   MapForce,
   MapForceShare,
   MapInfo,
+  MapKind,
   MapLanguage,
   MapPick,
   MapPiece,
@@ -128,6 +133,7 @@ export type {
   SceneLight,
   SceneLights,
   SetBoundsArgs,
+  SetButtonArgs,
   SetCameraArgs,
   SetLightPointArgs,
   SetRegionArgs,
@@ -173,9 +179,9 @@ export type {
 } from "@wc3-dev/moonwell-editor-bridge";
 export {
   aiRules,
+  compositeMapRules,
   groundRules,
   importRules,
-  joinRules,
   lightRules,
   mapPlayerRules,
   newMapRules,
@@ -207,7 +213,15 @@ export { followFaults } from "./faults.ts";
 export { FromMap } from "./fromMap.svelte.ts";
 export { type Reading, readGameFile } from "./gameFiles.ts";
 export { keepSame } from "./keepSame.ts";
-export { changedFiles, filesChanged, mapRead, readings, readingsOf } from "./readings.svelte.ts";
+export {
+  changedFiles,
+  filesChanged,
+  mapClosed,
+  mapRead,
+  mapShown,
+  readings,
+  readingsOf,
+} from "./readings.svelte.ts";
 export type { Use } from "./sharedFiles.ts";
 export { inSystemDialog, noSystemDialog, systemDialogOpen } from "./systemDialog.svelte.ts";
 export { readThings, thingsOf } from "./thingTable.ts";

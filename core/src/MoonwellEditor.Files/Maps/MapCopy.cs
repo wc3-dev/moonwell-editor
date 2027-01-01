@@ -10,7 +10,11 @@ public sealed record MapPlace(string Path, bool Folder)
     /// <summary>The place by a name that the game and the editor know: an archive without a map's extension gets one.</summary>
     /// <param name="extension">The one it gets; for a copy of a map see <see cref="MapOptions.ExtensionOf"/>.</param>
     public MapPlace Named(string extension = ".w3x") =>
-        Folder || System.IO.Path.GetExtension(Path).ToLowerInvariant() is ".w3x" or ".w3m" ? this : this with { Path = Path + extension };
+        Folder || IsNamed(extension) ? this : this with { Path = Path + extension };
+
+    private bool IsNamed(string extension) => extension == CampaignStore.Extension
+        ? CampaignStore.IsAt(Path)
+        : System.IO.Path.GetExtension(Path).ToLowerInvariant() is ".w3x" or ".w3m";
 }
 
 /// <summary>Makes a map's file or folder out of another map.</summary>
@@ -88,7 +92,7 @@ public static class MapCopy
     {
         if (map.IsArchive)
         {
-            return Make(File.ReadAllBytes(map.Path), place, _ => changed);
+            return Make(File.ReadAllBytes(map.OnDisk), place, _ => map.InCopy(changed));
         }
 
         var path = FreePath(place);
@@ -127,7 +131,7 @@ public static class MapCopy
     /// <exception cref="MapArchiveException">The archive cannot be read, or not written with the changed files.</exception>
     public static string Archive(IMapStore map, IReadOnlyList<(string Name, byte[]? Bytes)> changed, string path)
     {
-        if (!Pictures.Any(name => IsIn(changed, name) || map.Has(name)))
+        if (!map.IsCampaign && !Pictures.Any(name => IsIn(changed, name) || map.Has(name)))
         {
             changed = [.. changed, (BlackPicture, BlackTarga())];
         }
@@ -198,8 +202,15 @@ public static class MapCopy
     private static IReadOnlyList<string> Pack(string folder, IReadOnlyList<(string Name, byte[]? Bytes)> changed, string path)
     {
         var files = FilesOf(folder, changed);
+        Create(files.Where(file => CanPack(file.Key)), path);
+        return [.. files.Keys.Where(name => !CanPack(name))];
+    }
+
+    /// <summary>Writes an archive with some files, over one that is there. What fails leaves nothing behind.</summary>
+    internal static void Create(IEnumerable<KeyValuePair<string, byte[]>> files, string path)
+    {
         var builder = new MpqArchiveBuilder();
-        foreach (var (name, bytes) in files.Where(file => CanPack(file.Key)))
+        foreach (var (name, bytes) in files)
         {
             builder.AddFile(MpqFile.New(new MemoryStream(bytes), name));
         }
@@ -219,7 +230,6 @@ public static class MapCopy
             }
 
             File.Move(making, path, overwrite: true);
-            return [.. files.Keys.Where(name => !CanPack(name))];
         }
         finally
         {

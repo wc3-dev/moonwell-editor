@@ -26,7 +26,8 @@ let problem = $state("");
 const editable = $derived(panel.editable && !aside);
 /** What there is to pick its file from; null for none. */
 const picks = $derived.by(() => {
-  if (field.meta === "musicFile") return "music";
+  // A sound of the campaign's screen is a file of its own, as the game's are picked in the row above.
+  if (field.meta === "musicFile" || field.meta === "soundFile") return "music";
   if (field.asset === "icon" || field.asset === "model") return field.asset;
   // World Editor has a list of pictures for those of the game's interface alone.
   return field.asset === "texture" && panel.kind === null ? field.asset : null;

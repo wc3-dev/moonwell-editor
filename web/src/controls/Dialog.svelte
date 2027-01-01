@@ -37,7 +37,7 @@ type Props = {
   note?: string;
   /** A large dialog (the tooltip editor). */
   large?: boolean;
-  /** One with a stage in it, which gets all the room that the window has (joining maps). What is in it is as tall as it is. */
+  /** One with a stage in it, which gets all the room that the window has (a composite map). What is in it is as tall as it is. */
   stage?: boolean;
   /** An icon before the title (the alpha notice's warning). */
   icon?: Component<{ size?: number; class?: string }>;

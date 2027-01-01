@@ -16,10 +16,17 @@ export type Piece = Readonly<Required<Omit<MapPiece, "path">>> & {
   readonly map: PieceMap;
 };
 
+/** The number of the open map as a piece, when others are added to that. It is the first of them: all others lie over it. */
+export const openId = 0;
+
+export const isOpen = ({ id }: Piece): boolean => id === openId;
+
 /** An edge or a corner of a piece: which side of it to the right (1) or left (-1), and up (1) or down (-1). 0 is neither. */
 export type Grip = { readonly x: -1 | 0 | 1; readonly y: -1 | 0 | 1 };
 
 type Move = { x: number; y: number };
+/** So many tiles before something and after it. */
+type Sides = [before: number, after: number];
 
 export const wideOf = ({ left, right }: CornerArea): number => right - left;
 export const highOf = ({ bottom, top }: CornerArea): number => top - bottom;
@@ -190,6 +197,7 @@ export function added(pieces: readonly Piece[], map: PieceMap, id: number): Piec
     turns: 0,
     mirrored: false,
     levels: 0,
+    imports: true,
   };
   return beside(pieces, piece);
 }
@@ -225,29 +233,57 @@ export function beside(pieces: readonly Piece[], piece: Piece): Piece {
 const { marginLeft, marginRight, marginBottom, marginTop } = newMapRules;
 const { leastSize, mostSize, sizeStep, leastPlayable } = toolRules;
 
-/** The most tiles that can be played on. */
-export const mostPlayable = {
-  width: mostSize - marginLeft - marginRight,
-  height: mostSize - marginBottom - marginTop,
-};
-
-/** The size of the map that some pieces make, and what is played on: the area around them. Null without a piece. */
+/**
+ * The size of the map that some pieces make, and what is played on: the area around them. Null without a piece. The open map keeps what
+ * it has around its playable area, and its size when that is enough (`PieceLayout`).
+ */
 export function sizeOf(pieces: readonly Piece[]) {
   const all = around(pieces);
   if (!all) return null;
+  const open = pieces.find(isOpen);
+  const stays = open && wholeOf(open);
   const playable = { width: wideOf(all), height: highOf(all) };
-  const fitted = (tiles: number) => Math.max(Math.ceil(tiles / sizeStep) * sizeStep, leastSize);
+  /** How many tiles there are along a side, and the most of them that can be played on. */
+  const fitted = (tiles: number, [before, after]: Sides, kept: Sides) => {
+    const [first, last] = [Math.max(before, kept[0]), Math.max(after, kept[1])];
+    const all = tiles + first + last;
+    const size =
+      first === kept[0] && last === kept[1]
+        ? all
+        : Math.max(Math.ceil(all / sizeStep) * sizeStep, leastSize);
+    return { size, most: mostSize - first - last };
+  };
+  const across = fitted(
+    playable.width,
+    [marginLeft, marginRight],
+    stays ? [all.left - stays.left, stays.right - all.right] : [0, 0],
+  );
+  const up = fitted(
+    playable.height,
+    [marginBottom, marginTop],
+    stays ? [all.bottom - stays.bottom, stays.top - all.top] : [0, 0],
+  );
   return {
-    width: fitted(playable.width + marginLeft + marginRight),
-    height: fitted(playable.height + marginBottom + marginTop),
+    width: across.size,
+    height: up.size,
     playable,
-    tooLarge: playable.width > mostPlayable.width || playable.height > mostPlayable.height,
+    most: { width: across.most, height: up.most },
+    tooLarge: across.size > mostSize || up.size > mostSize,
     tooSmall: Math.min(playable.width, playable.height) < leastPlayable,
   };
 }
 
 /** A piece as the core takes it. */
-export const sent = ({ map, part, left, bottom, turns, mirrored, levels }: Piece): MapPiece => ({
+export const sent = ({
+  map,
+  part,
+  left,
+  bottom,
+  turns,
+  mirrored,
+  levels,
+  imports,
+}: Piece): MapPiece => ({
   path: map.path,
   part,
   left,
@@ -255,4 +291,5 @@ export const sent = ({ map, part, left, bottom, turns, mirrored, levels }: Piece
   turns,
   mirrored,
   levels,
+  imports,
 });

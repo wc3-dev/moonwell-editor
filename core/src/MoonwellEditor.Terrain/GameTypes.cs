@@ -64,6 +64,9 @@ internal sealed class GameTypes(IGameFiles game)
         ? (CliffType)id.FromRawcode()
         : throw new RefusedException(TerrainError.NoType, Texts.Get("terrain.noTile", ("tile", id)));
 
+    /// <summary>Whether the game has a cliff type: some of its own maps list one that it has not, <c>CLno</c>.</summary>
+    public bool HasCliff(string id) => _cliffs.Value.ContainsKey(id);
+
     /// <summary>What a column says of a tile; empty for nothing.</summary>
     public string OfTile(string id, string column) => _tiles.Value.GetValueOrDefault(id)?.Columns.GetValueOrDefault(column) ?? "";
 

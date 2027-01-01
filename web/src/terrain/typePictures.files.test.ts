@@ -42,7 +42,7 @@ HTMLCanvasElement.prototype.toDataURL = () => "data:picture";
 
 it.each([
   ["an import", () => filesChanged(["Sign.mdl", "Skin.dds"])],
-  ["another map was opened", mapRead],
+  ["another map was opened", () => mapRead(1)],
 ])("a picture is of the files as they are after %s", async (_, change) => {
   sent.length = 0;
   const files = new Map([["Sign.mdl", model(100)]]);

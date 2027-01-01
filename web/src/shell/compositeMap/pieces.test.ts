@@ -7,6 +7,7 @@ import {
   cropped,
   mirrored,
   moved,
+  openId,
   type Piece,
   partOf,
   sizeOf,
@@ -107,12 +108,27 @@ describe("the maps that are added", () => {
     ]);
   });
 
+  it("leave the open map its size when it has room, and all that is around its playable area", () => {
+    const map = aMap("Mine.w3x", 100, 64, {
+      playable: { left: 20, bottom: 10, right: 80, top: 50 },
+    });
+    const open: Piece = { ...added([], map, openId), left: 5, bottom: 5 };
+    expect(sizeOf([open])).toMatchObject({ width: 100, height: 64 });
+    // The other takes what is there on the right, and the margins on the left and below stay.
+    const beside = { ...added([], aMap("Other.w3x", 64, 64), 1), left: 65, bottom: 5 };
+    expect(sizeOf([open, beside])).toMatchObject({
+      ...{ width: 160, height: 96, playable: { width: 112, height: 52 } },
+      most: { width: 480 - 20 - 6, height: 480 - 10 - 8 },
+    });
+  });
+
   it("make a map that has room for them and for the edge around", () => {
     expect(sizeOf([])).toBeNull();
     expect(sizeOf([piece()])).toEqual({
       width: 64,
       height: 32,
       playable: { width: 52, height: 20 },
+      most: { width: 468, height: 468 },
       tooLarge: false,
       tooSmall: false,
     });

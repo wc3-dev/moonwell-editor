@@ -47,6 +47,17 @@ public static class Cliffs
         new CliffBuilder(terrain, FoldersOf(terrain, models.Files), models).Build();
 
     /// <summary>
+    /// The ramp-flagged corners, by their numbers, at which a ramp does not fit what is beside it: its ground is a slope and a cliff's side
+    /// has steps, so there is a hole between the two unless a ramp's side is there, and not every one has a model.
+    /// </summary>
+    public static IReadOnlyList<int> LooseRamps(MapEnvironment terrain, CliffModels models)
+    {
+        var cliffs = new CliffBuilder(terrain, FoldersOf(terrain, models.Files), models);
+        cliffs.Build();
+        return cliffs.Loose();
+    }
+
+    /// <summary>
     /// Each cliff type's texture in a graphics mode, in the map's order: its <c>texDir</c> and <c>texFile</c>. But a map can still have
     /// <c>ReplaceableTextures\Cliff\Cliff0</c> or <c>Cliff1</c> of its own, and in HD and Definitive Edition <c>Cliff0_diffuse</c> before
     /// it: each type whose texture's name ends in that then has this one, also where the map has the type's own too (seen on 12 types

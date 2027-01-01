@@ -57,7 +57,7 @@ export class FromMap<Args extends object, Answer> {
   /** The answer for the map as it is now; null while that one is not there. */
   now(args: Args): Answer | null {
     const kept = this.#find(args);
-    const version = this.#versions.get(JSON.stringify(args));
+    const version = this.#versions.get(this.#key(args));
     return kept && version === this.#open()?.version ? kept.answer : null;
   }
 
@@ -65,13 +65,13 @@ export class FromMap<Args extends object, Answer> {
   isAfter(args: Args, message: number): boolean {
     const kept = this.#find(args);
     // All that changes when a later answer is the same as the one before.
-    this.#versions.get(JSON.stringify(args));
+    this.#versions.get(this.#key(args));
     return kept !== undefined && kept.after >= message;
   }
 
   /** Lets go of an answer: what it was about is gone, and something else will go by the same arguments. */
   forget(args: Args): void {
-    this.#forget(JSON.stringify(args));
+    this.#forget(this.#key(args));
   }
 
   /** Why the core refused; "" when it did not. */
@@ -82,7 +82,12 @@ export class FromMap<Args extends object, Answer> {
   /** Ends once `get` gives the answer for the map as it is now. */
   async caughtUp(args: Args): Promise<void> {
     this.#find(args);
-    await this.#asked.get(JSON.stringify(args))?.done;
+    await this.#asked.get(this.#key(args))?.done;
+  }
+
+  /** What an answer is kept by. Those of a map stay while the campaign that is open beside it shows. */
+  #key(args: Args): string {
+    return `${this.#shell.map?.id} ${JSON.stringify(args)}`;
   }
 
   /** The open map, and the version of what the answers come from; undefined while there is nothing to ask of. */
@@ -101,7 +106,7 @@ export class FromMap<Args extends object, Answer> {
     const open = this.#open();
     if (!open) return undefined;
     const { info, version } = open;
-    const key = JSON.stringify(args);
+    const key = this.#key(args);
     this.#looked.set(key, ++this.#looks);
     const kept = this.#kept.get(key);
     const ofThisMap = kept?.map === info;

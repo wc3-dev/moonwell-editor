@@ -26,7 +26,7 @@ public static class Samples
         ["edit-a-unit"] = await Conversation(root, "we-heavy", null, async page =>
         {
             await Start(page);
-            await page.Ask("map.ask", new { archive = false });
+            await page.Ask("map.ask", new { kind = "folder" });
             await page.Ask("map.open", new { path = MapPath, discard = false });
             await LookAtTheMap(page);
             await page.Ask("gameData.choices");
@@ -34,7 +34,7 @@ public static class Samples
             await page.Ask("objects.set", Life("lots"));
             await page.Ask("objects.set", Life("500"));
             await Look();
-            await page.Ask("map.ask", new { archive = false });
+            await page.Ask("map.ask", new { kind = "folder" });
             await page.Ask("map.open", new { path = MapPath, discard = false });
             await page.Ask("map.undo");
             await Look();
@@ -56,7 +56,7 @@ public static class Samples
         ["make-an-object"] = await Conversation(root, "we-heavy", null, async page =>
         {
             await Start(page);
-            await page.Ask("map.ask", new { archive = false });
+            await page.Ask("map.ask", new { kind = "folder" });
             await page.Ask("map.open", new { path = MapPath, discard = false });
             await LookAtTheMap(page);
             await page.Ask("gameData.choices");
