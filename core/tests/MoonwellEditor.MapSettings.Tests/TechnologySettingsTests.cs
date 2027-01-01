@@ -25,9 +25,9 @@ public sealed class TechnologySettingsTests : IDisposable
         Assert.Equal([0, 4], view.Unavailable[1].Players);
         Assert.Contains("SetPlayerTechMaxAllowed( Player(4), 'hfoo', 0 )", _map.Text("war3map.j"), StringComparison.Ordinal);
 
-        _map.Technology.Use(new UseTechnologyArgs(TechnologyKind.Abilities, false));
+        _map.Technology.Reset(TechnologyKind.Abilities);
         Assert.Equal(2, _map.Technology.View().Unavailable.Count);
-        _map.Technology.Use(new UseTechnologyArgs(TechnologyKind.Techtree, false));
+        _map.Technology.Reset(TechnologyKind.Techtree);
         Assert.Empty(_map.Technology.View().Unavailable);
         Assert.Empty(_map.Technology.View().Custom);
     }

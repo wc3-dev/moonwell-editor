@@ -189,6 +189,7 @@ export type Bridge = {
       players: { args: Record<string, never>; answer: PlayersView };
       removeForce: { args: RemoveForceArgs; answer: null };
       reset: { args: SheetArgs; answer: null };
+      resetTechnology: { args: ResetTechnologyArgs; answer: null };
       set: { args: SetSheetArgs; answer: null };
       setForce: { args: SetForceArgs; answer: null };
       setPlayers: { args: SetPlayersArgs; answer: null };
@@ -198,7 +199,6 @@ export type Bridge = {
       sheet: { args: SheetArgs; answer: SheetView };
       technology: { args: Record<string, never>; answer: TechnologyView };
       useForces: { args: UseForcesArgs; answer: null };
-      useTechnology: { args: UseTechnologyArgs; answer: null };
     };
     tells: Record<never, never>;
     events: Record<never, never>;
@@ -3175,6 +3175,12 @@ export type ResetHeightsArgs = {
   area?: CornerArea | null;
 };
 
+/** What `mapSettings.resetTechnology` takes. */
+export type ResetTechnologyArgs = {
+  /** What of the technology. */
+  kind: TechnologyKind;
+};
+
 /** Doodads and destructables to give another size. */
 export type ResizeArgs = {
   /** Their numbers; units and items among them are left as they are. */
@@ -4489,14 +4495,6 @@ export type UseForcesArgs = {
   custom?: boolean | null;
   /** Whether nobody can change the players before the game; null to leave it. */
   fixed?: boolean | null;
-};
-
-/** What `mapSettings.useTechnology` takes. */
-export type UseTechnologyArgs = {
-  /** What of the technology. */
-  kind: TechnologyKind;
-  /** Whether the map changes it. When not, all that it changed is as in the game again. */
-  custom: boolean;
 };
 
 /** Things on the map. */

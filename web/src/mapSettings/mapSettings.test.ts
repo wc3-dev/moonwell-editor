@@ -369,8 +369,6 @@ describe("the technology", () => {
     expect(reset().disabled).toBe(true);
     await shown("Upgrades");
     await fireEvent.click(reset());
-    await waitFor(() =>
-      expect(settings.asked("useTechnology")).toEqual([{ kind: "upgrades", custom: false }]),
-    );
+    await waitFor(() => expect(settings.asked("resetTechnology")).toEqual([{ kind: "upgrades" }]));
   });
 });

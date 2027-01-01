@@ -59,24 +59,17 @@ internal sealed class TechnologySettings(OpenMap map)
                 .Where(upgrade => upgrade.Levels > 1).ToDictionary(upgrade => upgrade.Id, upgrade => upgrade.Levels));
     }
 
-    /// <summary>Has the map change something of the technology, or nothing of it any more.</summary>
-    public void Use(UseTechnologyArgs args) => _part.EditInfo((_, info) =>
+    /// <summary>Has the map change nothing of a kind of technology any more.</summary>
+    public void Reset(TechnologyKind kind) => _part.EditInfo((_, info) =>
     {
-        var flag = Flags.Single(each => each.Kind == args.Kind).Flag;
-        if (args.Custom)
-        {
-            info.MapFlags |= flag;
-            return;
-        }
-
-        info.MapFlags &= ~flag;
-        switch (args.Kind)
+        info.MapFlags &= ~Flags.Single(each => each.Kind == kind).Flag;
+        switch (kind)
         {
             case TechnologyKind.Upgrades:
                 info.UpgradeData.Clear();
                 break;
             default:
-                info.TechData.RemoveAll(tech => IsAbility(tech.Id) == (args.Kind == TechnologyKind.Abilities));
+                info.TechData.RemoveAll(tech => IsAbility(tech.Id) == (kind == TechnologyKind.Abilities));
                 break;
         }
     });
