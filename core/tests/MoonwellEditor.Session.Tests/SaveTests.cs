@@ -8,7 +8,7 @@ public sealed class SaveTests
     private static readonly DateTime Old = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public void Save_writes_only_changed_files_after_a_backup_of_them()
+    public void Save_writes_only_changed_files_and_leaves_nothing_beside_the_map()
     {
         using var files = TextMap.Folder("a", "b", "c");
         foreach (var path in Directory.GetFiles(files.Folder))
@@ -32,7 +32,6 @@ public sealed class SaveTests
         Assert.Equal(Old, File.GetLastWriteTimeUtc(files.File("b")));
         Assert.Equal(Old, File.GetLastWriteTimeUtc(files.File("c")));
 
-        // Nothing is left beside the map.
         Assert.Equal([files.Folder], Directory.GetFileSystemEntries(files.Root));
     }
 

@@ -291,7 +291,7 @@ internal sealed record FileChange(string Name, FileRead Before, byte[]? Bytes);
 /// The files written, by name (<c>war3map.w3u</c>), in the order written, then those outside the map by their paths; empty when
 /// none changed.
 /// </param>
-/// <param name="Removed">The imported files taken from the map, by path.</param>
+/// <param name="Removed">The files taken from the map, by name or path.</param>
 /// <param name="Note">
 /// What the user should know about a save that worked, each thing on a line of its own; empty for nothing. The map's script
 /// being behind its files is told by every save until it is not.

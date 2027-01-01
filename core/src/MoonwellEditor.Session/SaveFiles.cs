@@ -76,8 +76,8 @@ public sealed class SaveFiles
     public void Put(string name, byte[] bytes) => Change(name, bytes);
 
     /// <summary>
-    /// Has the save take a file from the map: an imported one only, which the user took out or moved, or a light's model that an earlier
-    /// save brought and an undo took back.
+    /// Has the save take a file from the map. That is only an imported one that the user took out or moved, a light's model that an earlier
+    /// save brought and an undo took back, a text file with settings that has none left, or the script in the other language.
     /// </summary>
     public void Remove(string name) => Change(name, null);
 

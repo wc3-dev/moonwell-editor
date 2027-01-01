@@ -3219,7 +3219,7 @@ export type SaveAsArgs = {
 export type SaveReport = {
   /** The files written, by name (`war3map.w3u`), in the order written, then those outside the map by their paths; empty when none changed. */
   written: string[];
-  /** The imported files taken from the map, by path. */
+  /** The files taken from the map, by name or path. */
   removed: string[];
   /** What the user should know about a save that worked, each thing on a line of its own; empty for nothing. The map's script being behind its files is told by every save until it is not. */
   note: string;
