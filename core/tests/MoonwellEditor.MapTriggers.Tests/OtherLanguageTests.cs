@@ -66,6 +66,39 @@ public sealed class OtherLanguageTests(ITestOutputHelper output)
         Assert.Null(map.OnDisk("war3map.j"));
     }
 
+    // The game reads one there only from an archive.
+    [Fact]
+    public void A_folder_keeps_a_script_that_is_in_a_folder_of_its_own()
+    {
+        using var map = EditedMap.Small();
+        map.Map.Store.Write([(@"scripts\war3map.lua", "-- mine"u8.ToArray())]);
+
+        map.Info(Switch);
+        map.Save();
+
+        Assert.False(map.Lua);
+        Assert.Equal("-- mine"u8.ToArray(), map.OnDisk(@"scripts\war3map.lua"));
+    }
+
+    // The next save has to know whose triggers the script has.
+    [Fact]
+    public void Such_a_script_is_not_taken_for_the_one_that_stays()
+    {
+        using var map = EditedMap.Small();
+        map.Map.Store.Write([(@"scripts\war3map.j", "// mine"u8.ToArray())]);
+        map.Rewrite(script => script + "\nfunction Mine()\nend\n");
+        map.Info(Switch);
+        map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        map.Save();
+        map.Reopen();
+        Assert.DoesNotContain("gg_trg_", map.Script, StringComparison.Ordinal);
+
+        map.Info(Switch);
+        map.Save();
+
+        Assert.Contains("gg_trg_Untitled_Trigger_001", map.Script, StringComparison.Ordinal);
+    }
+
     [InstallFact]
     public void A_map_with_scripts_of_its_own_says_that_it_cannot()
     {

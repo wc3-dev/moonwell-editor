@@ -142,20 +142,11 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
     {
         try
         {
-            if (TriggersPart.InfoIn(read) is not { } info)
+            if (ScriptIn(read) is not var (info, name))
             {
                 return null;
             }
 
-            // It can be in another language than the info says.
-            var (language, found) = new[] { info.ScriptLanguage, Other(info.ScriptLanguage) }
-                .Select(each => (each, ScriptFile.Find(each, map.Store.IsArchive, read))).FirstOrDefault(each => each.Item2 != null);
-            if (found is not { } name)
-            {
-                return null;
-            }
-
-            info.ScriptLanguage = language;
             var reason = Texts.Get("script.notText", ("name", name));
             if (ScriptFile.TextOf(read(name)!) is not { } text || triggers.Code(Then(saved), info, out reason) is not { } code)
             {
@@ -229,7 +220,7 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
         var unread = NoteUnread(save, objects, change);
         PutMarks(save, change.Doodads);
         var bytes = change.Text is { } text ? PutScript(save, name, ScriptFile.BytesOf(text)) : PutScript(save, name, Blank(name)!);
-        foreach (var old in ScriptFile.Names.Where(old => ScriptFile.IsIn(old, Other(info.ScriptLanguage)) && save.Read(old) != null).ToList())
+        foreach (var old in ScriptFile.Names.Where(old => ScriptFile.IsIn(old, Other(info.ScriptLanguage)) && IsRead(old) && save.Read(old) != null).ToList())
         {
             save.Remove(old);
         }
@@ -261,14 +252,8 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
         var (behind, files) = (_behind!, PlacedScript.SourceFiles.ToDictionary(file => file, save.Before));
         var changed = files.Keys.Where(name => !FileBytes.Same(files[name], save.Read(name))).ToHashSet(StringComparer.Ordinal);
         var had = behind.Triggers;
-        if (had == null && triggers?.State.SameTriggers(saved!) == false && ScriptFile.Names.FirstOrDefault(name => save.Read(name) != null) is { } script)
+        if (had == null && triggers?.State.SameTriggers(saved!) == false && ScriptIn(save.Before) is var (info, script))
         {
-            var info = TriggersPart.InfoIn(save.Before);
-            if (info != null)
-            {
-                info.ScriptLanguage = ScriptFile.IsIn(script, ScriptLanguage.Lua) ? ScriptLanguage.Lua : ScriptLanguage.Jass;
-            }
-
             had = new TriggersBefore(
                 triggers.Kept(saved!, info) with { Script = ScriptFile.HashOf(save.Read(script)!) }, OwnCode.ToDictionary(name => name, save.Before));
         }
@@ -283,6 +268,29 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
     private TriggerState Then(TriggerState saved) => _behind?.Triggers is { Files: { Count: > 0 } files }
         ? TriggerDocument.Read(files.GetValueOrDefault, functions.Need()).State
         : saved;
+
+    // The map's script, by its name, with the map's info, which has the language of it here though it can say the other one. Null for none.
+    private (MapInfo Info, string Name)? ScriptIn(Func<string, byte[]?> read)
+    {
+        if (TriggersPart.InfoIn(read) is not { } info)
+        {
+            return null;
+        }
+
+        foreach (var language in new[] { info.ScriptLanguage, Other(info.ScriptLanguage) })
+        {
+            if (ScriptFile.Find(language, map.Store.IsArchive, read) is { } name)
+            {
+                info.ScriptLanguage = language;
+                return (info, name);
+            }
+        }
+
+        return null;
+    }
+
+    // Whether the game reads a script from there: from a folder map only the one at the top.
+    private bool IsRead(string script) => map.Store.IsArchive || !script.Contains('\\');
 
     private static ScriptLanguage Other(ScriptLanguage language) => language == ScriptLanguage.Lua ? ScriptLanguage.Jass : ScriptLanguage.Lua;
 
@@ -316,7 +324,7 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
         {
             // War3Net throws whatever a broken file makes it throw. A script that is damaged itself has nothing to be made from.
             save.Note(Texts.Get("script.failed", ("reason", exception.Message)));
-            return ScriptFile.Names.FirstOrDefault(file => (map.Store.IsArchive || !file.Contains('\\')) && save.Read(file) != null) is { } there
+            return ScriptFile.Names.FirstOrDefault(file => IsRead(file) && save.Read(file) != null) is { } there
                 ? new ScriptBefore(null, there, null)
                 : null;
         }
