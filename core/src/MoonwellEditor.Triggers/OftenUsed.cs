@@ -27,9 +27,6 @@ internal static class OftenUsed
             ],
         };
 
-    /// <summary>How many of the conditions compare two values, which nobody says: "wave greater 5".</summary>
-    public const int Comparisons = 6;
-
     /// <summary>Other words for what a function does, by its name.</summary>
     public static IReadOnlyDictionary<string, string> AlsoCalled { get; } = new Dictionary<string, string>
     {
