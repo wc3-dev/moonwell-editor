@@ -192,16 +192,64 @@ public sealed class FileSheetTests : IDisposable
             MapError.ChangedOnDisk, Assert.Throws<RefusedException>(() => _map.Set(SettingSheet.Constants, "MaxHeroLevel", "6")).Code);
     }
 
+    [Theory]
+    [InlineData("war3mapMisc.txt")]
+    [InlineData("war3mapSkin.txt")]
+    [InlineData("war3mapExtra.txt")]
+    public void Nor_is_it_once_a_picture_that_moved_took_its_path_along(string name)
+    {
+        _map.Put("war3mapMisc.txt", "[Misc]\nMaxHeroLevel=5\n");
+        _map.Put("war3mapSkin.txt", "[CustomSkin]\nIdlePeon=war3mapImported\\Peon.blp\n");
+        Move();
+
+        MapStore.Open(_map.Location).Write([(name, "[Misc]\nMaxHeroLevel=9\n"u8.ToArray())]);
+
+        Assert.Equal(MapError.ChangedOnDisk, Assert.Throws<RefusedException>(() => _map.Map.Save()).Code);
+        _map.Map.Undo();
+        Assert.Equal(MapError.ChangedOnDisk, Assert.Throws<RefusedException>(() => _map.Map.Save()).Code);
+        Assert.Equal("[Misc]\nMaxHeroLevel=9\n", _map.Text(name));
+    }
+
+    // The path is then that of no file any more, which the page tells whoever moved it.
+    [Fact]
+    public void A_path_stays_in_a_file_that_another_program_changed_before_the_picture_moved()
+    {
+        const string Theirs = "[CustomSkin]\nIdlePeon=war3mapImported\\Peon.blp\nDefeatMusic=Lost.mp3\n";
+        _map.Put("war3mapSkin.txt", "[CustomSkin]\nIdlePeon=war3mapImported\\Peon.blp\n");
+        Assert.Single(_map.Map.Part<MapSettingsPart>().FileUses());
+        MapStore.Open(_map.Location).Write([("war3mapSkin.txt", Theirs.Select(letter => (byte)letter).ToArray())]);
+
+        Move();
+
+        Assert.False(_map.Map.State().Dirty);
+        Assert.Equal(@"war3mapImported\Peon.blp", Assert.Single(_map.Map.Part<MapSettingsPart>().FileUses()).File);
+        _map.Save();
+        Assert.Equal(Theirs, _map.Text("war3mapSkin.txt"));
+    }
+
+    [Fact]
+    public void A_file_that_is_no_text_stays_as_another_program_has_it()
+    {
+        byte[] theirs = [.. "[Misc]\r\nMaxHeroLevel=9"u8, 0xFF];
+        _map.Put("war3mapMisc.txt", [.. "[Misc]\r\nMaxHeroLevel="u8, 0xFF, 0xFE]);
+        _map.Set(SettingSheet.Preferences, "SkyModel", "4");
+        MapStore.Open(_map.Location).Write([("war3mapMisc.txt", theirs)]);
+
+        _map.Save();
+
+        Assert.Equal(theirs, MapStore.Open(_map.Location).Read("war3mapMisc.txt"));
+        Assert.Equal("4", _map.Field(SettingSheet.Preferences, "SkyModel").Value);
+    }
+
     [Fact]
     public void A_picture_that_moves_takes_its_path_along()
     {
         _map.Set(SettingSheet.Interface, "IdlePeon", @"war3mapImported\Peon.blp");
 
-        var part = _map.Map.Part<MapSettingsPart>();
-        _map.Map.Do(part, edit => part.FollowFiles(edit, new FileChanges(new Dictionary<string, string> { [@"war3mapImported\Peon.blp"] = @"Icons\Worker.blp" }, [])));
+        Move();
 
         Assert.Equal(@"Icons\Worker.blp", _map.Field(SettingSheet.Interface, "IdlePeon").Value);
-        var use = Assert.Single(part.FileUses());
+        var use = Assert.Single(_map.Map.Part<MapSettingsPart>().FileUses());
         Assert.Equal((@"Icons\Worker.blp", "war3mapSkin.txt", "General - Icon - Idle Worker", true), (use.File, use.Name, use.Field, use.Follows));
     }
 
@@ -228,6 +276,14 @@ public sealed class FileSheetTests : IDisposable
         Assert.Equal(233, map.Sheets.View(SettingSheet.Constants).Fields.Count);
         Assert.Equal(876, map.Sheets.View(SettingSheet.Interface).Fields.Count);
         Assert.Equal(32, map.Sheets.View(SettingSheet.PostProcessing).Fields.Count);
+    }
+
+    // Has the files follow a picture that gets another path.
+    private void Move()
+    {
+        var part = _map.Map.Part<MapSettingsPart>();
+        var files = new FileChanges(new Dictionary<string, string> { [@"war3mapImported\Peon.blp"] = @"Icons\Worker.blp" }, []);
+        _map.Map.Do(part, edit => part.FollowFiles(edit, files));
     }
 
     private static string Another(FieldView field) => field switch

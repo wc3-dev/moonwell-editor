@@ -511,7 +511,9 @@ What the page sends bit by bit, as a brush's stroke or things placed in one drag
 - **The text files are written as World Editor writes them** (`SettingsText`): UTF-8 without a mark, a line feed after each line, sections and
   keys in the order of their small letters, so `_` comes before letters, and a blank line after each section. What nobody knows stays, but for
   comments, which World Editor drops too. A file with nothing in it is taken out.
-- **A file that is as it was stays to the last byte,** and one that is no text in UTF-8 is shown as unreadable and not edited.
+- **A file that is as it was stays to the last byte,** and one that is no text in UTF-8 is shown as unreadable and neither edited nor written.
+- **All four are held from the first edit of one on,** also when that is a path which follows a moved file. So a save is refused once another
+  program has changed any of them.
 - **Players are added, named and removed one by one,** and a player who is in no force goes into the first. A player who is new gets a
   start location where a town can be (`StartLocations`, Terrain). World Editor puts it anywhere.
 - **Technology is what a player does not have** (`Unavailable`), **upgrades also what they have from the start.** Several players with the same are one
@@ -621,10 +623,10 @@ Every part says which files it names (`IMapPart.FileUses`), and `FileUsers` has 
   `.ogg` and `.flac`. It follows only that one, and none while the map has the very file for a language or a graphics mode.
 - **A model with variations** is a file for each, with its number before the extension, and the object's field names none of them
   (`ModelVariations`). The field follows when all of them moved alike, and is told otherwise.
-- **What follows a moved file** is the object data, the lights, the loading screens, the sounds, and the values and variables of
-  triggers. All of it is one step to undo.
-- **What only is told:** the user's own code, in triggers and in the script; other models, whose textures are paths in them; and
-  `war3mapSkin.txt`, `war3mapMisc.txt` and `war3mapExtra.txt`, which no part edits. `FileUse.Follows` says so.
+- **What follows a moved file** is the object data, the lights, the loading screens, the sounds, the map's text files with settings, and the
+  values and variables of triggers. All of it is one step to undo.
+- **What only is told:** the user's own code, in triggers and in the script; other models, whose textures are paths in them; a value of the
+  text files with more than the one path in it; and whatever another program has changed on disk. `FileUse.Follows` says the first three.
 - **Several files can have one path** in the object data, such as one for each graphics mode. The data only follow once none has it
   any more (`ImportsPart.Move`).
 - **What the script names is told too, but for what others say of themselves:** the triggers, and the map's sounds and lights, as they
