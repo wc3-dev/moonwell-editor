@@ -54,7 +54,7 @@ const withSettings = (shell: Shell, ...commands: Command[]): Subject => ({
   settings: {
     id: "water",
     name: "Map Settings",
-    ready: () => shell.map !== null,
+    ready: () => shell.map !== null && !shell.opening,
     groups: [{ entries: [{ id: "depth", name: "Depth", icon: icons.water }] }],
     shown: "depth",
     show: vi.fn(),
@@ -746,6 +746,24 @@ describe("while another map opens", () => {
     expect(core.names).not.toContain("map.undo");
     await press("Delete");
     expect(remove.run).toHaveBeenCalledOnce();
+  });
+
+  it("the settings show the preferences alone, and then what showed before", async () => {
+    const { shell } = await showWindow({}, undefined, (shell) => [
+      aSubject("showTerrain", "Terrain Editor"),
+      withSettings(shell),
+    ]);
+    await shell.session.open("A");
+    shell.showSettings("water");
+    await screen.findByText("Deep water");
+    const opening = shell.session.open("B");
+    await isOpening(shell);
+    flushSync();
+    expect([tab("Map Settings").disabled, screen.queryByText("Deep water")]).toEqual([true, null]);
+    await opening;
+    flushSync();
+    expect(tab("Map Settings").disabled).toBe(false);
+    screen.getByText("Deep water");
   });
 
   it("what had the focus gets it back", async () => {

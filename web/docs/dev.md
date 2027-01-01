@@ -88,8 +88,8 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   the tool in hand, and those that go to one part of what another command shows, such as a section of the map's settings. What changes
   the whole map counts on every page (`Subject.everywhere`): what is done to it is in the Tools menu, and what it is, in its settings.
 - **While another map opens** (`Shell.opening`), the core does what it is asked with that one, though the old one shows still. So the
-  areas and the pages' dialogs take no key and no click then, and no command of a page can run (`EditorShell.canRun`). What was typed
-  goes before.
+  areas and the pages' dialogs take no key and no click then, no command of a page can run (`EditorShell.canRun`), and the window of the
+  settings shows the preferences alone (`SettingsTab.ready`). What was typed goes before.
 - **A dialog of the system's** takes a moment to come, and the core does nothing else to the map before it is closed. A message that
   opens one is sent in `inSystemDialog`, so that no second one waits behind it. The map that the program was started with waits for it to
   close (`noSystemDialog`).
