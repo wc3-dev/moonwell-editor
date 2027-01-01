@@ -1,7 +1,7 @@
 <script lang="ts">
 /**
  * The objects a value holds, or the one: a click on one opens it, its × takes it out, and + picks another from a search of the
- * kinds it may be.
+ * kinds it may be. The second click of a double click does nothing, as the next object has slid under the mouse by then.
  */
 import { untrack } from "svelte";
 import type { Kind } from "../bridge/index.ts";
@@ -97,7 +97,7 @@ function add(id: string): void {
           type="button"
           class="min-w-0 truncate rounded-l-ui px-1.5 hover:text-accent-text"
           title={t("field.openObject", { name })}
-          onclick={() => onopen(kind, id)}
+          onclick={({ detail }) => detail < 2 && onopen(kind, id)}
         >
           {name}
           {#if showIds}<span class="font-mono text-mono text-faint">{id}</span>{/if}
@@ -112,7 +112,7 @@ function add(id: string): void {
           type="button"
           class="px-0.5 text-faint hover:text-warning"
           aria-label={t("field.takeOut", { name })}
-          onclick={() => change(ids.toSpliced(at, 1))}
+          onclick={({ detail }) => detail < 2 && change(ids.toSpliced(at, 1))}
         >
           <icons.x size={12} />
         </button>
