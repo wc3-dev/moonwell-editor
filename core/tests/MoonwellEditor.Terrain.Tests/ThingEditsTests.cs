@@ -1197,6 +1197,28 @@ public sealed class ThingEditsTests
         int Open() => made.Terrain.State.Ground!.Cells!.Count(cell => cell == 0);
     }
 
+    [Fact]
+    public void A_thing_after_the_highest_creation_number_gets_the_lowest_that_the_map_did_not_have()
+    {
+        using var map = With(TestGame.Export);
+        var trees = Placed(map);
+        trees.Doodads.AddRange(new[] { 0, 2, int.MaxValue }.Select(number => new DoodadData
+        {
+            TypeId = "LTlt".FromRawcode(), SkinId = "LTlt".FromRawcode(), Scale = Vector3.One,
+            CreationNumber = number,
+        }));
+        map.Put(trees);
+        var first = map.Terrain.State.Things.All.Keys.First();
+
+        var placed = map.Terrain.Do(edit =>
+        {
+            ThingEdits.Remove(edit, new ThingsArgs([first]));
+            return ThingEdits.Place(edit, new PlaceArgs(ThingKind.Destructable, "LTlt", 0, [new PlaceSpot(0, 0), new PlaceSpot(128, 0)], true));
+        });
+
+        Assert.Equal([1, 3], placed.Select(number => ((DoodadData)map.Terrain.State.Need(number)).CreationNumber));
+    }
+
     // With a hero level of 0 it is an item.
     private static UnitData Unit(string type, int owner, int hero = 1) => new()
     {

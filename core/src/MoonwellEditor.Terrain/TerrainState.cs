@@ -25,6 +25,9 @@ internal sealed class TerrainState
     private readonly Func<string, string?> _readOnly;
     private readonly Func<IReadOnlyList<string>> _sounds;
     private readonly Lazy<IReadOnlySet<int>> _named;
+
+    // The creation numbers that the map's files had when they were read, and whether each is a doodad's.
+    private readonly Lazy<HashSet<(bool Doodad, int Number)>> _first;
     private readonly Dictionary<GraphicsMode, CliffModels> _cliffModels = [];
     private readonly Dictionary<GraphicsMode, (IReadOnlyList<CliffPiece> Pieces, CliffTiles Tiles)> _cliffs = [];
     private readonly Dictionary<GraphicsMode, TerrainTextures> _textures = [];
@@ -67,6 +70,11 @@ internal sealed class TerrainState
         _readOnly = readOnly;
         _sounds = sounds;
         _named = new Lazy<IReadOnlySet<int>>(named);
+        _first = new Lazy<HashSet<(bool, int)>>(() =>
+        [
+            .. (files.Doodads?.Doodads ?? []).Select(doodad => (true, doodad.CreationNumber)),
+            .. (files.Units?.Units ?? []).Select(unit => (false, unit.CreationNumber)),
+        ]);
         Types = new GameTypes(game);
         Info = files.Info;
         Things = new Numbered<WidgetData>((files.Doodads?.Doodads ?? []).Concat<WidgetData>(files.Units?.Units ?? []));
@@ -306,11 +314,17 @@ internal sealed class TerrainState
     public int NextCreation(bool doodad)
     {
         ref var last = ref doodad ? ref _lastDoodad : ref _lastUnit;
+        return last = NumberAfter(last, number => _named.Value.Contains(number) || _first.Value.Contains((doodad, number)));
+    }
+
+    /// <summary>The first number after another one that is not taken. After the highest there is come those from 0 on.</summary>
+    public static int NumberAfter(int last, Func<int, bool> isTaken)
+    {
         do
         {
-            last++;
+            last = last == int.MaxValue ? 0 : last + 1;
         }
-        while (_named.Value.Contains(last));
+        while (isTaken(last));
 
         return last;
     }
