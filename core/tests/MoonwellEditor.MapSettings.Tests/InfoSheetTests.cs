@@ -422,6 +422,8 @@ public sealed class InfoSheetTests : IDisposable
     [InlineData(MapInfoFormatVersion.v11)]
     public void A_beta_info_without_camera_margins_can_be_raised_and_saved(MapInfoFormatVersion version)
     {
+        var original = _map.Info.CameraBoundsComplements!;
+        var cameraLine = _map.Text("war3map.j")!.Split("\r\n").Single(line => line.Contains("SetCameraBounds", StringComparison.Ordinal));
         _map.PutInfo(info =>
         {
             info.FormatVersion = version;
@@ -433,7 +435,31 @@ public sealed class InfoSheetTests : IDisposable
 
         Assert.Equal(MapInfoFormatVersion.v39, _map.Info.FormatVersion);
         Assert.Equal("After", _map.Field(SettingSheet.Description, "name").Value);
-        Assert.Equal((0, 0, 0, 0), (_map.Info.CameraBoundsComplements!.Left, _map.Info.CameraBoundsComplements.Right, _map.Info.CameraBoundsComplements.Bottom, _map.Info.CameraBoundsComplements.Top));
+        Assert.Equal(
+            (original.Left, original.Right, original.Bottom, original.Top),
+            (_map.Info.CameraBoundsComplements!.Left, _map.Info.CameraBoundsComplements.Right, _map.Info.CameraBoundsComplements.Bottom, _map.Info.CameraBoundsComplements.Top));
+        Assert.Equal(
+            cameraLine,
+            _map.Text("war3map.j")!.Split("\r\n").Single(line => line.Contains("SetCameraBounds", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void A_beta_info_whose_camera_bounds_disagree_with_the_playable_size_falls_back_to_zero_margins()
+    {
+        _map.PutInfo(info =>
+        {
+            info.FormatVersion = MapInfoFormatVersion.v11;
+            info.CameraBoundsComplements = null;
+            info.PlayableMapAreaWidth += 2;
+        });
+
+        _map.Set(SettingSheet.Description, "name", "After");
+        _map.Save();
+
+        Assert.Equal(MapInfoFormatVersion.v39, _map.Info.FormatVersion);
+        Assert.Equal(
+            (0, 0, 0, 0),
+            (_map.Info.CameraBoundsComplements!.Left, _map.Info.CameraBoundsComplements.Right, _map.Info.CameraBoundsComplements.Bottom, _map.Info.CameraBoundsComplements.Top));
     }
 
     // Somebody wrote it behind World Editor's lines.

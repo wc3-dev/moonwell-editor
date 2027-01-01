@@ -1,6 +1,8 @@
 using System.Drawing;
 using MoonwellEditor.Files;
 using War3Net.Build.Common;
+using War3Net.Build.Environment;
+using War3Net.Build.Extensions;
 using War3Net.Build.Info;
 using MapInfo = War3Net.Build.Info.MapInfo;
 
@@ -16,6 +18,11 @@ internal static class InfoFormat
     public const MapInfoFormatVersion Latest = MapInfoFormatVersion.v39;
 
     private const int EditorVersion = 7003;
+
+    // The camera's target keeps so many tiles inside the playable area, as in MapSize.SetPlayable.
+    private const int CameraInX = 4;
+    private const int CameraInY = 2;
+    private const float TileSize = 128f;
 
     private static readonly Version GameVersion = new(3, 0, 1, 24371);
 
@@ -34,7 +41,7 @@ internal static class InfoFormat
 
         if (from < MapInfoFormatVersion.v23)
         {
-            info.CameraBoundsComplements ??= new RectangleMargins(0, 0, 0, 0);
+            info.CameraBoundsComplements ??= MarginsOf(info, store);
             info.LoadingScreenBackgroundNumber = from >= MapInfoFormatVersion.v18 ? info.CampaignBackgroundNumber : InfoSettings.NoScreen;
             info.LoadingScreenPath ??= "";
             info.PrologueScreenPath ??= "";
@@ -75,5 +82,51 @@ internal static class InfoFormat
         info.FormatVersion = Latest;
         info.EditorVersion = (EditorVersion)EditorVersion;
         info.GameVersion = GameVersion;
+    }
+
+    // An info before v15 has no margins; work them back out from CameraBounds and the terrain, the other way round from
+    // MapSize.SetPlayable, and take zeros only when they do not add up with the playable size.
+    private static RectangleMargins MarginsOf(MapInfo info, IMapStore store)
+    {
+        if (store.Read(MapEnvironment.FileName) is not { } bytes)
+        {
+            return new RectangleMargins(0, 0, 0, 0);
+        }
+
+        MapEnvironment terrain;
+        try
+        {
+            using var reader = new BinaryReader(new MemoryStream(bytes));
+            terrain = reader.ReadMapEnvironment();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return new RectangleMargins(0, 0, 0, 0);
+        }
+
+        var bounds = info.CameraBounds;
+        if (Margin(bounds.BottomLeft.X - terrain.Left, CameraInX) is { } left
+            && Margin(terrain.Right - bounds.TopRight.X, CameraInX) is { } right
+            && Margin(bounds.BottomLeft.Y - terrain.Bottom, CameraInY) is { } bottom
+            && Margin(terrain.Top - bounds.TopRight.Y, CameraInY) is { } top
+            && (int)terrain.Width - left - right == info.PlayableMapAreaWidth
+            && (int)terrain.Height - bottom - top == info.PlayableMapAreaHeight)
+        {
+            return new RectangleMargins(left, right, bottom, top);
+        }
+
+        return new RectangleMargins(0, 0, 0, 0);
+
+        static int? Margin(float span, int inset)
+        {
+            var tiles = (span / TileSize) - inset;
+            if (!float.IsFinite(tiles))
+            {
+                return null;
+            }
+
+            var whole = (int)MathF.Round(tiles);
+            return whole >= 0 && MathF.Abs(tiles - whole) < 0.001f ? whole : null;
+        }
     }
 }
