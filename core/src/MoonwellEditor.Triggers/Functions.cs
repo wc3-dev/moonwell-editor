@@ -64,6 +64,10 @@ internal static class Functions
     public static IEnumerable<string> AllCode(IEnumerable<TriggerFunction> functions) => functions
         .SelectMany(AllFunctions).Where(function => function.Name == CustomScript).Select(function => function.Parameters[0].Value);
 
+    /// <summary>Whether the code of a custom script action is a comment of JASS and nothing else.</summary>
+    public static bool IsComment(string code) => code.Trim().Length > 0
+        && ScriptText.Lines(code).All(line => line.Trim() is "" or ['/', '/', ..]);
+
     /// <summary>A parameter that holds nothing yet.</summary>
     public static TriggerFunctionParameter Nothing() => new() { Type = TriggerFunctionParameterType.Undefined, Value = "" };
 

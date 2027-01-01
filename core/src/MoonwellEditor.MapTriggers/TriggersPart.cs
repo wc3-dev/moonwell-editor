@@ -130,7 +130,8 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     public string? AgainstOtherLanguage() =>
         Document is { Problem: { } problem } ? problem
         : Document.State.HasOwnCode ? Texts.Get("trigger.ownScript")
-        : InfoIn(map.Now) is not { } info || Document.Code(InOther(info), out var reason) != null ? null
+        : Document.CodeFrom(Document.State) is { } reason ? reason
+        : InfoIn(map.Now) is not { } info || Document.Code(InOther(info), out reason) != null ? null
         : reason;
 
     /// <summary>Which triggers use things that are on the map, and in which it would be missed.</summary>
@@ -195,7 +196,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
         }
 
         var edited = triggers is { Problem: null } && (_script.KeepsOthers || !triggers.State.SameTriggers(_saved!));
-        var left = switches ? _script.Switch(save, triggers) : _script.Write(save, edited ? triggers : null, _saved);
+        var left = switches ? _script.Switch(save, triggers, _saved) : _script.Write(save, edited ? triggers : null, _saved);
         foreach (var (name, bytes) in triggers?.LayoutFor(save.Read, kept, left) ?? [])
         {
             // The map works without this file, so its list of imports can stay without it, also a damaged one.

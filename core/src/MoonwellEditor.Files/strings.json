@@ -533,6 +533,7 @@
   "trigger.notWhole": "\"{value}\" is neither a whole number nor an id in single quotes, such as 'hfoo'.",
   "trigger.notWritten": "\"{trigger}\": {reason}",
   "trigger.oldFormat": "These triggers are in an older format, so they are shown read only.",
+  "trigger.ownCode": "\"{trigger}\" has code of its own, which stays in the language that it is written in: {code}",
   "trigger.ownScript": "The map has scripts of its own in the triggers. World Editor changes a map's script language only without them.",
   "trigger.unpaired": "The map has {triggers} triggers but {texts} custom texts, so they are shown read only.",
   "trigger.unreadable": "The triggers could not be read: {reason}",

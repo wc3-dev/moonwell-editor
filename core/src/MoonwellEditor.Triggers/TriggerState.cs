@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using MoonwellEditor.Files;
 using MoonwellEditor.MapScript;
 using War3Net.Build.Script;
 
@@ -54,8 +55,22 @@ public sealed record TriggerState
     internal IEnumerable<TriggerItem> Live => Items.Where(item => item is not DeletedTriggerItem);
 
     /// <summary>Whether the user wrote any of the script: that of the map, or a trigger that is only text.</summary>
-    public bool HasOwnCode => HeaderCode.Length > 0
+    public bool HasOwnCode => ScriptText.Shown(HeaderCode).Length > 0
         || Live.OfType<TriggerDefinition>().Any(trigger => trigger.Type == TriggerItemType.Script || trigger.IsCustomTextTrigger);
+
+    /// <summary>
+    /// The user's own code that goes into the script, each with the name of what has it: nothing that is switched off, and no custom
+    /// script action that is a comment.
+    /// </summary>
+    internal IEnumerable<(string Name, string Code)> OwnCode =>
+        new[] { (Name: Texts.Get("trigger.mapScript"), Code: ScriptText.Shown(HeaderCode)) }
+            .Concat(
+                from trigger in Live.OfType<TriggerDefinition>().Where(TriggerScript.IsWritten)
+                from code in trigger.Type == TriggerItemType.Script || trigger.IsCustomTextTrigger
+                    ? [CodeOf(trigger.Id)]
+                    : Functions.OwnCode(trigger.Functions).Where(code => !Functions.IsComment(code))
+                select (trigger.Name, Code: code))
+            .Where(own => own.Code.Trim().Length > 0);
 
     /// <summary>The triggers that have a text of their own in the file: all but the comments.</summary>
     internal IEnumerable<TriggerDefinition> WithCode =>

@@ -35,6 +35,9 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
     // The language that a save has just given the script, until one has written everything.
     private ScriptLanguage? _switched;
 
+    // The triggers that the script had when the map got the other language, while it cannot have that.
+    private TriggerState? _then;
+
     /// <summary>
     /// Whether the script has kept other triggers than the map's. Each save tries again then, also the first one since the map was
     /// opened.
@@ -82,6 +85,7 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
     public KeptTriggers? Write(SaveFiles save, TriggerDocument? triggers, TriggerState? saved)
     {
         var behind = _behind!;
+        _then = null;
 
         // A save that failed may have written the script and not what it was made from. The next one starts from the script
         // before it, as if none had failed: so it takes back what was undone since, and leaves alone what nobody edited.
@@ -135,7 +139,7 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
     /// this map's files and its triggers. What somebody has written into the script by hand is not in it, as after a save of World Editor.
     /// </summary>
     /// <inheritdoc cref="Write"/>
-    public KeptTriggers? Switch(SaveFiles save, TriggerDocument? triggers)
+    public KeptTriggers? Switch(SaveFiles save, TriggerDocument? triggers, TriggerState? saved)
     {
         var info = TriggersPart.InfoIn(name => Whole(save, name))!;
         var name = ScriptFile.NameOf(info.ScriptLanguage);
@@ -143,10 +147,15 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
         byte[]? Blank(string file) => blank.GetValueOrDefault(file);
         var none = TriggerDocument.Read(Blank, functions.Need());
         var had = none.Kept(none.State, TriggersPart.InfoIn(Blank));
-        string? problem = null;
-        if (map.Store.WriteProblem(name) is { } closed || triggers?.Code(info, out problem, had) is not { } code)
+
+        // JASS would be in the Lua as it is: code that was switched off when the map got the other language, or that of a map whose info says
+        // another language than its script has.
+        _then ??= saved;
+        var problem = map.Store.WriteProblem(name) ?? (info.ScriptLanguage == ScriptLanguage.Lua ? triggers?.CodeFrom(_then!) : null);
+        var code = problem == null ? triggers?.Code(info, out problem, had) : null;
+        if (code == null)
         {
-            save.Note(Texts.Get("script.notSwitched", ("reason", map.Store.WriteProblem(name) ?? problem ?? "")));
+            save.Note(Texts.Get("script.notSwitched", ("reason", problem ?? "")));
             _left = _behind;
             return _behind!.Triggers?.Known;
         }

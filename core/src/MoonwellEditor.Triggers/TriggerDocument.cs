@@ -231,6 +231,19 @@ public sealed class TriggerDocument
                     : Own([_opened, State]) with { Whole = false, Functions = before.Functions }),
         };
 
+    /// <summary>
+    /// Why the triggers cannot go into a script in another language than they had at a time: they still have code of the user's from then,
+    /// which stays in the language that it is written in. Null when they have none that goes into the script.
+    /// </summary>
+    /// <param name="then">What they were then. Code that was switched off counts when it is on now.</param>
+    public string? CodeFrom(TriggerState then)
+    {
+        var had = Own([then]).Texts.ToHashSet(StringComparer.Ordinal);
+        return State.OwnCode.Where(own => had.Contains(own.Code))
+            .Select(own => Texts.Get("trigger.ownCode", ("trigger", own.Name), ("code", own.Code.Trim().Split('\n')[0].Trim())))
+            .FirstOrDefault();
+    }
+
     /// <summary>What is known of the triggers in a script that was made from these as they were at a time.</summary>
     /// <param name="state">What they were then.</param>
     /// <param name="info">The map's own info; null when it cannot be read.</param>

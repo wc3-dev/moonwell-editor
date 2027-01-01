@@ -163,7 +163,7 @@ internal sealed partial class TriggerScript
     // The functions in the map's language. The user's own lines are marked in them.
     private List<string> Written(List<string> jass) => _lua
         ? new JassToLua(_types) { Watched = _watched }.Lines(jass)
-        : [.. jass.Select(line => line.Replace(JassToLua.UserCode, "", StringComparison.Ordinal))];
+        : [.. jass.SelectMany(line => line.Replace(JassToLua.UserCode, "", StringComparison.Ordinal).Split('\n'))];
 
     // A function that starts triggers.
     private List<string> Starter(string name, IEnumerable<string> calls) =>

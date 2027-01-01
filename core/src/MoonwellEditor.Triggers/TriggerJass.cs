@@ -208,6 +208,9 @@ internal sealed partial class TriggerJass
                 return IfMultiple(function, path);
             case "CommentString":
                 return [.. ScriptText.Lines(parameters[0].Value).Select(line => "// " + line)];
+            case "CustomScriptCode" when Functions.IsComment(parameters[0].Value):
+                // One text, whose later lines get no indent either. In Lua, where // is no comment, it goes as the others do.
+                return [string.Join('\n', ScriptText.Lines(parameters[0].Value))];
             case "CustomScriptCode":
                 return [.. ScriptText.Lines(parameters[0].Value).Select((line, at) => (at == 0 ? JassToLua.UserCode : NextLine) + line)];
             case "ReturnAction":
