@@ -1,3 +1,5 @@
+using MoonwellEditor.Imports;
+
 namespace MoonwellEditor.MapSettings.Tests;
 
 /// <summary>The settings in the map's text files.</summary>
@@ -30,6 +32,25 @@ public sealed class FileSheetTests : IDisposable
         _map.Sheets.Set(sheet, [.. wanted.Select(each => new NewValue(each.Key, 0, null))]);
         _map.Save();
         Assert.All(SettingFiles.Names, name => Assert.Null(_map.Text(name)));
+    }
+
+    [Theory]
+    [MemberData(nameof(FileSheets))]
+    public void A_file_with_settings_is_no_imported_file(SettingSheet sheet)
+    {
+        var field = _map.Sheets.View(sheet).Fields[0];
+        _map.Set(sheet, field.Id, Another(field));
+        _map.Map.Save();
+        Assert.Empty(_map.Map.Part<ImportsPart>().ImportsWith(""));
+        _map.Save();
+        var imports = _map.Map.Part<ImportsPart>();
+        Assert.Empty(imports.ImportsWith(""));
+
+        _map.Map.Do(imports, edit => imports.Put(edit, "a.blp", [1]));
+        _map.Save();
+
+        Assert.Equal(["a.blp"], ImportList.Paths(MapStore.Open(_map.Location).Read(ImportList.FileName)));
+        Assert.True(_map.Field(sheet, field.Id).Changed);
     }
 
     [Fact]

@@ -617,6 +617,9 @@ folder; its save drops them from an archive, so an edit lists them, and so does 
   is found by a path with another picture's extension too, as the game finds it.
 - **A path is refused when the game or Windows could not have it** (`ImportPath`), and so is one of the map's own names. World Editor
   takes `war3map.w3i` without a word.
+- **A file with one of the map's own names is no import, listed or not** (`ImportPath.IsOwn`). Lists have some: Blizzard's campaign maps
+  have `conversation.json` there, and older maps a `war3mapMisc.txt` that was imported. A save leaves such a line as it is, but for that of
+  `war3mapPostProcessing.txt`, which only this editor put there.
 - A file for one graphics mode, for teenagers or for a language is in a folder of its own, such as `_HD.w3mod\`. `ImportPath` takes
   a path apart and puts it together again.
 - A browser does not say where a file that is dropped on the page is. So the page sends what is in it, piece by piece

@@ -203,6 +203,34 @@ public sealed class ImportsPartTests : IDisposable
             files[path] is var file ? (file.Name, file.Mode, file.Teen, file.Locale, file.Kind) : default;
     }
 
+    // This editor wrote such a list before 0.5 was finished. World Editor's can have the other one, when a user imported it once.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_post_processing_file_is_no_import_and_goes_from_the_list(bool archive)
+    {
+        const string PostProcessing = "war3mapPostProcessing.txt";
+        Open(archive);
+        MapStore.Open(_files.Map).Write(
+            [(ImportList.FileName, ListOf("war3mapMisc.txt", Shield, PostProcessing)), (Shield, [4]), (PostProcessing, [5]), ("war3mapMisc.txt", [6])]);
+        var (map, imports) = Open(MapStore.Open(_files.Map));
+        Assert.Contains(Shield, Paths(imports));
+        Assert.DoesNotContain(PostProcessing, Paths(imports));
+        Assert.Equal(ImportsError.NoFile, Refused(() => map.Do(imports, edit => imports.Remove(edit, [PostProcessing]))));
+        Assert.Empty(map.Save().Written);
+
+        // The archive has one more file, which was not in the list.
+        string[] others = archive ? [@"Moonwell\hello.txt"] : [];
+        Put(map, imports, Sword, [1]);
+        map.Save();
+
+        Assert.Equal(["war3mapMisc.txt", Shield, .. others, Sword], Listed());
+        map.Undo();
+        map.Save();
+        Assert.Equal(["war3mapMisc.txt", Shield, .. others], Listed());
+        Assert.Equal([5], OnDisk(PostProcessing));
+    }
+
     [Theory]
     [InlineData(@"\war3mapImported\BTNSword.blp")]
     [InlineData(@" war3mapImported/BTNSword.blp ")]
