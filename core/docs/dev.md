@@ -457,6 +457,10 @@ doodads right when the terrain is read, and the next save writes them, whatever 
 In a map from before World Editor 1.29 the neutral players have lower numbers. Only its file of units has those (`TerrainFiles`):
 the edits and the page know the ones of `PlayerRules`.
 
+What those numbers are, and whether what is placed has a skin and a camera local angles, goes by the map's info (`PlacedLayout`), and World
+Editor misreads a file that is laid out otherwise. So an info that gets a later format takes the files of the units, the doodads and the
+cameras along in the same edit, and back with its undo (`TerrainFiles.For`). When one of them cannot be written, the edit is refused.
+
 A file that cannot be read, or that this map cannot be written, is never edited: `TerrainError.TerrainFile`. It still shows, if it
 can be read. One that War3Net would not write back as it was counts as one that cannot be written (`TerrainFiles.Lossy`), such as one
 with a name that is not UTF-8: that would be lost with the edit of another. It is looked at when the file is first edited. None of

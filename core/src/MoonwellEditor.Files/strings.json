@@ -461,6 +461,7 @@
   "terrain.noType": "There is no type {id}.",
   "terrain.none": "The map has no terrain file (war3map.w3e), so its ground is not drawn.",
   "terrain.notExact": "{name} holds something that would not be written back exactly, such as a text that is not UTF-8, so it is read only.",
+  "terrain.notRaised": "This setting needs the map's files in a newer format. {reason}",
   "terrain.nothingCopied": "Nothing has been copied yet.",
   "terrain.pathingSize": "{name} is for a map of another size, so it is not used.",
   "terrain.pathingStays": "The map's pathing (war3map.wpm) stays as it is, whatever is edited, as it cannot be worked out without {files}.",
