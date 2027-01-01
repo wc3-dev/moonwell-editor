@@ -67,6 +67,67 @@ public sealed class TexturesTests
         Assert.Null(Textures.Decode(file));
     }
 
+    // A small file can be a JPEG of any size, and the size in the BLP's own header says nothing of that.
+    [Theory]
+    [InlineData(4096, 4096, true)]
+    [InlineData(8192, 2048, true)]
+    [InlineData(4096, 4104, false)]
+    [InlineData(65535, 264, false)]
+    public void A_jpeg_of_more_pixels_than_any_picture_of_the_game_gives_no_image(int width, int height, bool isShown)
+    {
+        var file = Damaged(Damaged(JpegBlp(0, 16, 64, 240, 0, width, height), 12, 8), 16, 8);
+        Assert.InRange(file.Length, 0, 1_000_000);
+
+        var size = Textures.Decode(file) is { } image ? (image.Width, image.Height) : default;
+
+        Assert.Equal(isShown ? (width, height) : default, size);
+        Assert.Equal(isShown, Textures.SizeOf(file) == (width, height));
+    }
+
+    [Fact]
+    public void No_kind_of_picture_is_decoded_that_is_too_large()
+    {
+        const int Side = 4096;
+        byte[] Dds(int height) => With(
+            [.. "DDS "u8, .. new byte[124 + (Side * height / 2)]],
+            (4, 124), (8, 0x1007), (12, height), (16, Side), (76, 32), (80, 4), (84, 0x31545844));
+
+        // The colours of the palette come after the header.
+        byte[] Palette(int height) => With(
+            [.. "BLP1"u8, .. new byte[1180 - 4 + (Side * height)]], (4, 1), (12, Side), (16, height), (28, 1180), (92, Side * height));
+
+        byte[] InRuns(int height) =>
+            [.. Tga(10, Side, height, 8, 0), .. Enumerable.Repeat<byte[]>([0xFF, 7], Side / 128 * height).SelectMany(run => run)];
+
+        foreach (var picture in new[] { Dds, Palette, InRuns })
+        {
+            Assert.Equal((Side, 16), Textures.Decode(picture(16)) is { } image ? (image.Width, image.Height) : default);
+            Assert.Equal((Side, Side), Textures.SizeOf(picture(Side)));
+            Assert.Null(Textures.Decode(picture(Side + 4)));
+        }
+
+        static byte[] With(byte[] file, params (int At, int Number)[] numbers)
+        {
+            foreach (var (at, number) in numbers)
+            {
+                BitConverter.GetBytes(number).CopyTo(file, at);
+            }
+
+            return file;
+        }
+    }
+
+    // Seen in 3.0.1: no other has as many pixels, and no other that is a JPEG.
+    [InstallTheory]
+    [InlineData(@"TerrainArt\LordaeronFall\Lordf_Dirt_Normal.dds", 4096, 2048)]
+    [InlineData(@"UI\GoblinRace\GoblinRaceLeaderboard.blp", 2083, 916)]
+    public void The_games_largest_pictures_are_shown(string path, int width, int height)
+    {
+        var image = Textures.Decode(TestGame.Files.File(path, GraphicsMode.De)!)!;
+
+        Assert.Equal((width, height), (image.Width, image.Height));
+    }
+
     // Each is a number of the header that says how much room something takes.
     [Theory]
     [InlineData(12, 0)] // the width
@@ -148,8 +209,8 @@ public sealed class TexturesTests
         return damaged;
     }
 
-    // A BLP of 8 by 8 pixels, all of one colour, as a JPEG with four channels.
-    private static byte[] JpegBlp(int alphaBits, byte blue, byte green, byte red, byte alpha)
+    // A BLP that is all of one colour, as a JPEG with four channels.
+    private static byte[] JpegBlp(int alphaBits, byte blue, byte green, byte red, byte alpha, int width = 8, int height = 8)
     {
         // For each channel, how far its mean is from 128, times 8: the length of that number in 4 bits, then the number, then a 0
         // for "nothing else".
@@ -159,13 +220,18 @@ public sealed class TexturesTests
             var length = 32 - int.LeadingZeroCount(Math.Abs(mean));
             return $"{length:b4}{(mean < 0 ? mean + (1 << length) - 1 : mean).ToString($"b{length}")}0";
         }));
-        var data = bits.PadRight((bits.Length + 7) / 8 * 8, '1').Chunk(8).Select(each => Convert.ToByte(new string(each), 2))
-            .SelectMany(each => each == 255 ? new byte[] { 255, 0 } : [each]);
+
+        // That was the first 8 by 8 pixels. All others are as those before them: five bits of 0 for each channel.
+        var others = ((((width + 7) / 8) * ((height + 7) / 8)) - 1) * 4 * 5;
+        var end = (bits.Length + 7) / 8 * 8;
+        var data = bits.PadRight(end, others == 0 ? '1' : '0').Chunk(8).Select(each => Convert.ToByte(new string(each), 2))
+            .SelectMany(each => each == 255 ? new byte[] { 255, 0 } : [each])
+            .Concat(new byte[Math.Max(bits.Length + others - end + 7, 0) / 8]);
         byte[] jpeg =
         [
             0xFF, 0xD8,
             0xFF, 0xDB, 0, 67, 0, .. Enumerable.Repeat((byte)1, 64), // divides by 1
-            0xFF, 0xC0, 0, 20, 8, 0, 8, 0, 8, 4, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 4, 0x11, 0,
+            0xFF, 0xC0, 0, 20, 8, (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width, 4, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 4, 0x11, 0,
             0xFF, 0xC4, 0, 31, 0, 0, 0, 0, 12, .. new byte[12], .. Enumerable.Range(0, 12).Select(each => (byte)each), // 12 codes of 4 bits
             0xFF, 0xC4, 0, 20, 0x10, 1, .. new byte[15], 0, // one code of 1 bit
             0xFF, 0xDA, 0, 14, 4, 1, 0, 2, 0, 3, 0, 4, 0, 0, 63, 0, .. data,
@@ -173,7 +239,7 @@ public sealed class TexturesTests
         ];
         var header = new byte[160];
         "BLP1"u8.CopyTo(header);
-        foreach (var (at, number) in new[] { (8, alphaBits), (12, 8), (16, 8), (28, 160), (92, jpeg.Length) })
+        foreach (var (at, number) in new[] { (8, alphaBits), (12, width), (16, height), (28, 160), (92, jpeg.Length) })
         {
             header = Damaged(header, at, number);
         }

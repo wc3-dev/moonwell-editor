@@ -12,6 +12,8 @@
     <!-- The icons the game stores as DDS, and those it still stores as BLP. -->
     <PackageReference Include="Pfim" Version="0.11.4" />
     <PackageReference Include="War3Net.Drawing.Blp" Version="6.0.2" />
+    <!-- The one War3Net reads a BLP's JPEG with, in its version: it says how large that is. -->
+    <PackageReference Include="JpegLibrary" Version="0.3.30" />
   </ItemGroup>
 
   <ItemGroup>

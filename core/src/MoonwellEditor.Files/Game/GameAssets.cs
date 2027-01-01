@@ -12,6 +12,9 @@ public sealed class GameAssets : IDisposable, IGameFiles
     // The kinds of picture that a map can have in the place of each other.
     private static readonly string[] Pictures = [".blp", ".dds", ".tga"];
 
+    // How many pixels a picture has at most that is not large (LargeAtOnce).
+    private const int NotLarge = 1024 * 1024;
+
     private readonly Func<IMapImports?> _map;
     private readonly TaskCompletionSource _first = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -36,6 +39,12 @@ public sealed class GameAssets : IDisposable, IGameFiles
         _map = map;
         Game = new GameAlone(this);
     }
+
+    /// <summary>
+    /// The places for large pictures that icons are made of: one of the largest takes 150 MB meanwhile, and the page asks for all that
+    /// show. Tests take them too.
+    /// </summary>
+    internal SemaphoreSlim LargeAtOnce { get; } = new(2);
 
     /// <inheritdoc/>
     public IGameFiles Game { get; }
@@ -192,7 +201,7 @@ public sealed class GameAssets : IDisposable, IGameFiles
     }
 
     /// <summary>An icon (any texture) as PNG, in a graphics mode; null when there is none or it cannot be decoded.</summary>
-    public byte[]? Icon(string path, GraphicsMode mode = GraphicsMode.De) =>
+    public Task<byte[]?> Icon(string path, GraphicsMode mode = GraphicsMode.De) =>
         IconOf(mode.Key() + "|" + path, () =>
         {
             // Of the game's, also a file only other modes have: the data gives the Priest an icon there, which a list shows in any mode.
@@ -201,9 +210,9 @@ public sealed class GameAssets : IDisposable, IGameFiles
         });
 
     /// <summary>The same of the map's file of exactly that path.</summary>
-    public byte[]? IconOfMap(string path) => IconOf("map|" + path, () => FromMap([path]));
+    public Task<byte[]?> IconOfMap(string path) => IconOf("map|" + path, () => FromMap([path]));
 
-    private byte[]? IconOf(string key, Func<(byte[]? Bytes, bool IsSure)> read)
+    private async Task<byte[]?> IconOf(string key, Func<(byte[]? Bytes, bool IsSure)> read)
     {
         var icons = _icons;
         if (icons.TryGet(key, out var known))
@@ -212,8 +221,7 @@ public sealed class GameAssets : IDisposable, IGameFiles
         }
 
         var (bytes, isSure) = read();
-        var image = bytes == null ? null : Textures.Decode(bytes);
-        var png = image == null ? null : Textures.Png(image);
+        var png = bytes == null ? null : await PngOf(bytes);
 
         // A miss before the install is open is asked again later, and so is what a file stood in for that another program held.
         if (isSure && (_opened != null || png != null))
@@ -222,6 +230,27 @@ public sealed class GameAssets : IDisposable, IGameFiles
         }
 
         return png;
+    }
+
+    private async Task<byte[]?> PngOf(byte[] bytes)
+    {
+        var isLarge = Textures.SizeOf(bytes) is var (width, height) && width * height > NotLarge;
+        if (isLarge)
+        {
+            await LargeAtOnce.WaitAsync();
+        }
+
+        try
+        {
+            return Textures.Decode(bytes) is { } image ? Textures.Png(image) : null;
+        }
+        finally
+        {
+            if (isLarge)
+            {
+                LargeAtOnce.Release();
+            }
+        }
     }
 
     /// <inheritdoc />

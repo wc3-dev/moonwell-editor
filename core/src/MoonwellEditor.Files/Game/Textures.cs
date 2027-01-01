@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using JpegLibrary;
 using Pfim;
 using War3Net.Drawing.Blp;
 
@@ -14,49 +15,100 @@ public sealed record Rgba(int Width, int Height, byte[] Pixels);
 /// </summary>
 public static class Textures
 {
+    /// <summary>
+    /// The most pixels of a picture that is decoded: twice as many as the largest of the game has (4096 by 2048, seen in 3.0.1). Those of
+    /// the maps that were looked at have no more than 2048 by 1024. A JPEG of many more can be a small file.
+    /// </summary>
+    internal const int MostPixels = 4096 * 4096;
+
     // The most pixels in one run of a TGA.
     private const int LongestRun = 128;
 
-    /// <summary>The texture's largest image; null when it is of no kind the editor reads, or damaged.</summary>
-    public static Rgba? Decode(byte[] bytes)
+    // How long a BLP's header is.
+    private const int BlpHeader = 160;
+
+    /// <summary>
+    /// The texture's largest image; null when it is of no kind the editor reads, damaged, or too large (<see cref="MostPixels"/>).
+    /// </summary>
+    public static Rgba? Decode(byte[] bytes) =>
+        SizeOf(bytes) == null ? null
+        : IsBlp(bytes) ? OfBlp(bytes)
+        : IsDds(bytes) ? OfDds(bytes)
+        : OfTga(bytes);
+
+    /// <summary>How large the image is that <see cref="Decode"/> gives, by the file's header; null when it does not even try.</summary>
+    internal static (int Width, int Height)? SizeOf(byte[] bytes)
     {
-        if (bytes.Length >= 4 && bytes[0] == 'B' && bytes[1] == 'L' && bytes[2] == 'P')
-        {
-            return OfBlp(bytes);
-        }
-
-        if (bytes.Length >= 128 && bytes[0] == 'D' && bytes[1] == 'D' && bytes[2] == 'S' && bytes[3] == ' ')
-        {
-            return OfDds(bytes);
-        }
-
         // A TGA has no mark: its third byte is its image type, 2 or 10 for colour, 3 or 11 for grey (the pathing maps).
-        return bytes.Length >= 18 && bytes[1] == 0 && bytes[2] is 2 or 3 or 10 or 11 ? OfTga(bytes) : null;
+        var (width, height) = IsBlp(bytes) ? SizeOfBlp(bytes)
+            : IsDds(bytes) ? SizeOfDds(bytes)
+            : bytes.Length >= 18 && bytes[1] == 0 && bytes[2] is 2 or 3 or 10 or 11 ? SizeOfTga(bytes)
+            : default;
+        return width > 0 && height > 0 && width <= MostPixels / height ? ((int)width, (int)height) : null;
     }
 
-    // Whether a file is long enough for the size its header has. A damaged one would take much memory and time. A JPEG apart, no
-    // picture has less than half a byte for each pixel.
-    private static bool CanHold(byte[] bytes, uint width, uint height) =>
-        width > 0 && height > 0 && width <= bytes.Length * 2L / height;
+    private static bool IsBlp(byte[] bytes) => bytes.Length >= BlpHeader && bytes[0] == 'B' && bytes[1] == 'L' && bytes[2] == 'P';
 
-    private static Rgba? OfBlp(byte[] bytes)
+    private static bool IsDds(byte[] bytes) =>
+        bytes.Length >= 128 && bytes[0] == 'D' && bytes[1] == 'D' && bytes[2] == 'S' && bytes[3] == ' ';
+
+    // The size that a file's header has, if the file is long enough for it. A damaged one would take much memory and time. A JPEG
+    // apart, no picture has less than half a byte for each pixel.
+    private static (long Width, long Height) Held(byte[] bytes, uint width, uint height) =>
+        height > 0 && width <= bytes.Length * 2L / height ? (width, height) : default;
+
+    private static bool IsJpeg(byte[] blp) => BitConverter.ToUInt32(blp, 4) == 0;
+
+    private static (long Width, long Height) SizeOfBlp(byte[] bytes)
     {
         // The header has where 16 images are and then how long each is, and for JPEGs how long the part is that they share. War3Net
         // makes room for as much as it says.
-        const int Header = 160;
-        if (bytes.Length < Header)
-        {
-            return null;
-        }
-
         uint At(int place) => BitConverter.ToUInt32(bytes, place);
         var lengths = bytes[3] == '2' ? 84 : 92;
-        var isJpeg = At(4) == 0;
-        if (At(lengths) > bytes.Length || (isJpeg ? At(lengths + 64) > bytes.Length : !CanHold(bytes, At(12), At(16))))
-        {
-            return null;
-        }
+        return At(lengths) > bytes.Length ? default
+            : !IsJpeg(bytes) ? Held(bytes, At(12), At(16))
+            : At(lengths + 64) > bytes.Length ? default
+            : SizeOfJpeg([.. Part(BlpHeader, At(lengths + 64)), .. Part(At(lengths - 64), At(lengths))]);
 
+        ReadOnlySpan<byte> Part(uint from, uint length) =>
+            from < bytes.Length ? bytes.AsSpan((int)from, (int)Math.Min(length, bytes.Length - from)) : [];
+    }
+
+    // A JPEG is as large as its own header says, whatever the BLP's does. Each has four channels.
+    private static (long Width, long Height) SizeOfJpeg(byte[] jpeg)
+    {
+        try
+        {
+            var decoder = new JpegDecoder();
+            decoder.SetInput(jpeg);
+            decoder.Identify();
+            return decoder.NumberOfComponents == 4 ? (decoder.Width, decoder.Height) : default;
+        }
+        catch (Exception)
+        {
+            // It throws whatever a damaged file makes it throw.
+            return default;
+        }
+    }
+
+    // Pfim makes room for all the smaller images that the header counts. Not even the largest picture has more than 32.
+    private static (long Width, long Height) SizeOfDds(byte[] bytes) =>
+        BitConverter.ToUInt32(bytes, 28) > 32 ? default : Held(bytes, BitConverter.ToUInt32(bytes, 16), BitConverter.ToUInt32(bytes, 12));
+
+    // No more memory is taken than the file can fill, whatever its header says.
+    private static (long Width, long Height) SizeOfTga(byte[] bytes)
+    {
+        var (width, height) = ((long)BitConverter.ToUInt16(bytes, 12), (long)BitConverter.ToUInt16(bytes, 14));
+        var (size, stored) = (bytes[16] / 8, PixelsOfTga(bytes).Length);
+        return bytes[16] is 8 or 24 or 32 && width * height <= (bytes[2] >= 10 ? stored / (1 + size) * (long)LongestRun : stored / size)
+            ? (width, height)
+            : default;
+    }
+
+    private static ReadOnlySpan<byte> PixelsOfTga(byte[] bytes) => bytes.AsSpan(Math.Min(18 + bytes[0], bytes.Length));
+
+    private static Rgba? OfBlp(byte[] bytes)
+    {
         try
         {
             using var stream = new MemoryStream(bytes);
@@ -69,9 +121,9 @@ public static class Textures
             // War3Net gives a JPEG as the file has it, whatever it is asked for: blue first. When the header says that there is no
             // alpha, a JPEG's fourth channel means nothing, as in World Editor's minimaps and many icons (seen in 267 pictures of
             // real maps, 2026-12-25).
-            if (isJpeg)
+            if (IsJpeg(bytes))
             {
-                var hasAlpha = At(8) != 0;
+                var hasAlpha = BitConverter.ToUInt32(bytes, 8) != 0;
                 for (var at = 0; at < pixels.Length; at += 4)
                 {
                     (pixels[at], pixels[at + 2]) = (pixels[at + 2], pixels[at]);
@@ -91,12 +143,6 @@ public static class Textures
     // Read with Pfim (mdlsvensson, 2026-10-28).
     private static Rgba? OfDds(byte[] bytes)
     {
-        // Pfim makes room for all the smaller images that the header counts. Not even the largest picture has more than 32.
-        if (!CanHold(bytes, BitConverter.ToUInt32(bytes, 16), BitConverter.ToUInt32(bytes, 12)) || BitConverter.ToUInt32(bytes, 28) > 32)
-        {
-            return null;
-        }
-
         try
         {
             using var image = Dds.Create(bytes, new PfimConfig());
@@ -127,24 +173,10 @@ public static class Textures
     // run goes on in the next row, as a file from before TGA 2.0 can have it. Nothing can catch what comes of that.
     private static Rgba? OfTga(byte[] bytes)
     {
-        const int Header = 18;
         var (width, height) = ((int)BitConverter.ToUInt16(bytes, 12), (int)BitConverter.ToUInt16(bytes, 14));
         var (size, inRuns) = (bytes[16] / 8, bytes[2] >= 10);
-        var data = bytes.AsSpan(Math.Min(Header + bytes[0], bytes.Length));
-        if (bytes[16] is not (8 or 24 or 32) || width == 0 || height == 0)
-        {
-            return null;
-        }
-
-        // No more memory is taken than the file can fill, whatever its header says.
-        var length = (long)width * height * size;
-        if (length > (inRuns ? data.Length / (1 + size) * (long)LongestRun * size : data.Length)
-            || (long)width * height * 4 > Array.MaxLength)
-        {
-            return null;
-        }
-
-        var pixels = inRuns ? Unpacked(data, size, (int)length) : data.ToArray();
+        var data = PixelsOfTga(bytes);
+        var pixels = inRuns ? Unpacked(data, size, width * height * size) : data.ToArray();
         return pixels == null ? null : Of(pixels, width * size, size, width, height, bottomFirst: (bytes[17] & 0x20) == 0);
     }
 

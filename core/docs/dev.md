@@ -317,6 +317,10 @@ A map may not have the mode asked for: its options list those it has. `MapModes`
 
 Textures and models come from `/assets/file`: the map's own file first, then the game's in the mode.
 
+No picture of more than 4096 by 4096 pixels is decoded, here (`Textures.MostPixels`) or in the page (`gl/pictureSize.ts`): a JPEG of any size
+can be a small file, and would take all the memory. That is twice the game's largest, by the picture's own header. Icons of large pictures
+are made two at once. A DDS that the graphics card takes as it is may be larger.
+
 How the game does it was read from its files and seen in the game (3.0.1), and the comments say which. `Cliffs`, `TileLayers`
 and `Ramps` say what covers a tile and which corners take whose texture, `DayLights` what light falls on it at an hour, `Water`
 how the water and its shore look. `TerrainGrid` has the heights, which the map's script needs too.
