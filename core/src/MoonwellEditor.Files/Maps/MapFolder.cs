@@ -50,23 +50,12 @@ public sealed partial class MapFolder : IMapStore
     public IReadOnlyDictionary<string, long> Sizes()
     {
         var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        Add(new DirectoryInfo(Path), "");
-        return sizes;
-
-        void Add(DirectoryInfo folder, string inside)
+        foreach (var (file, name) in MissingFiles.FilesIn(Path))
         {
-            foreach (var entry in folder.EnumerateFileSystemInfos().Where(entry => !entry.Name.StartsWith('.')))
-            {
-                if (entry is FileInfo file)
-                {
-                    sizes[inside + file.Name] = file.Length;
-                }
-                else
-                {
-                    Add((DirectoryInfo)entry, inside + entry.Name + '\\');
-                }
-            }
+            sizes[name] = file.Length;
         }
+
+        return sizes;
     }
 
     /// <inheritdoc />

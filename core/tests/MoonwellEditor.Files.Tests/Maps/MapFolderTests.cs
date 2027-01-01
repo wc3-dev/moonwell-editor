@@ -59,4 +59,67 @@ public sealed class MapFolderTests
             Directory.Delete(path, true);
         }
     }
+
+    [Fact]
+    public void Linked_folders_are_read_saved_and_copied_while_loops_stop()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var root = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Files.Tests", Guid.NewGuid().ToString("N"));
+        var mapPath = Path.Combine(root, "map");
+        var shared = Path.Combine(root, "shared");
+        var copyPath = Path.Combine(root, "copy");
+        var imported = Path.Combine(mapPath, "war3mapImported");
+        var junction = Path.Combine(imported, "shared");
+        var loop = Path.Combine(mapPath, "loop");
+        Directory.CreateDirectory(imported);
+        Directory.CreateDirectory(shared);
+        File.WriteAllText(Path.Combine(shared, "asset.txt"), "before");
+        try
+        {
+            CreateJunction(junction, shared);
+            CreateJunction(loop, mapPath);
+            var map = MapFolder.Open(mapPath);
+
+            // Linked shared folder is listed, read, saved, and copied, while the cyclic junction stops.
+            Assert.Equal([@"war3mapImported\shared\asset.txt"], map.Sizes().Keys);
+            Assert.Equal("before"u8.ToArray(), map.Read(@"war3mapImported\shared\asset.txt"));
+
+            map.Write([(@"war3mapImported\shared\asset.txt", "after"u8.ToArray())]);
+            Assert.Equal("after", File.ReadAllText(Path.Combine(shared, "asset.txt")));
+
+            MapCopy.Write(map, [], new MapPlace(copyPath, Folder: true));
+            Assert.Equal("after", File.ReadAllText(Path.Combine(copyPath, "war3mapImported", "shared", "asset.txt")));
+        }
+        finally
+        {
+            if (Directory.Exists(loop))
+            {
+                Directory.Delete(loop);
+            }
+
+            if (Directory.Exists(junction))
+            {
+                Directory.Delete(junction);
+            }
+
+            Directory.Delete(root, true);
+        }
+
+        static void CreateJunction(string link, string target)
+        {
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                Arguments = $"/c mklink /J \"{link}\" \"{target}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            })!;
+            process.WaitForExit();
+            Assert.Equal(0, process.ExitCode);
+        }
+    }
 }
