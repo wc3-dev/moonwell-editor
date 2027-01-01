@@ -522,7 +522,8 @@ What the page sends bit by bit, as a brush's stroke or things placed in one drag
 - **All four are held from the first edit of one on,** also when that is a path which follows a moved file. So a save is refused once another
   program has changed any of them.
 - **Players are added, named and removed one by one,** and a player who is in no force goes into the first. A player who is new gets a
-  start location where a town can be (`StartLocations`, Terrain). World Editor puts it anywhere.
+  start location where a town can be (`StartLocations`, Terrain), or where no other one is when there is no room for a town. World Editor
+  puts it anywhere.
 - **Technology is what a player does not have** (`Unavailable`), **upgrades also what they have from the start.** Several players with the same are one
   entry in the info, and so are several levels, as World Editor writes them.
 - **Weather that War3Net does not know is not offered** (`SettingChoices`), as it would write it and not read the map's info again. It knows all
