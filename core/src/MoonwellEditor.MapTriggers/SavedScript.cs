@@ -273,7 +273,9 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
         // Triggers that make what the script has were changed back.
         code = code != null && code.Hash() == had?.Known.Code ? null : code;
         var objects = ObjectsIn(save);
-        var objectsBefore = PlacedScript.ObjectFiles.Any(changed.Contains) ? ScriptObjects.Before(map, game, sounds, before) : objects;
+
+        // Their standard values go by the map's info, which says the data version.
+        var objectsBefore = PlacedScript.ObjectFiles.Append(MapInfo.FileName).Any(changed.Contains) ? ScriptObjects.Before(map, game, sounds, before) : objects;
         var change = PlacedScript.Write(
             text,
             objectsBefore.With(before) with { OlderCode = had?.Files.Count == 0 || OwnCode.Any(save.IsDamaged) },
