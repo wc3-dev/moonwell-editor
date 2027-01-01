@@ -62,7 +62,7 @@ export class Gizmo {
     const { chosen } = this.#kit;
     const mode = this.#tool();
     if (mode === "move" && chosen.marks.length > 0) return mode;
-    // A building alone has nothing to turn. With others it goes round their middle.
+    // An item or a start location alone has nothing to turn. With others it goes round their middle.
     const [only, ...more] = chosen.things;
     if (mode === "rotate" && only && more.length === 0 && staysUnturned(only)) return null;
     const has = mode === "scale" ? chosen.doodads.length > 0 : chosen.things.length > 0;

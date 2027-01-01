@@ -12,7 +12,7 @@ const messages = part("terrain");
 // The core takes what comes with one number for one drag, a page's that was loaded again too, so they start at the time.
 let trails = Date.now();
 
-/** Whether the things of a type all face one way, as buildings do. */
+/** Whether the things of a type all face one way, as some bridges do. */
 const isFixed = (type: PlaceType | null) => (type?.fixedFacing ?? -1) >= 0;
 
 /** A thing to place: where it goes, and how it looks there. */

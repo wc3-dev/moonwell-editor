@@ -611,9 +611,9 @@ describe("the gizmo", () => {
     expect(editor.gizmo.shape?.middle).toEqual([expect.closeTo(x), expect.closeTo(y)]);
   });
 
-  it("does not turn a building alone, which faces one way, but has it go round with others", async () => {
-    const building = footman({ limits: limitsOf({ turns: "never" }) });
-    const things = [building, footman({ number: 2, x: 200 })];
+  it("does not turn an item alone, which faces one way, but has it go round with others", async () => {
+    const item = footman({ kind: "item", limits: limitsOf({ turns: "never" }) });
+    const things = [item, footman({ number: 2, x: 200 })];
     const { editor } = await choose(things, [1], "rotate");
     expect(editor.gizmo.isThere).toBe(false);
     editor.chosen.choose([1, 2]);

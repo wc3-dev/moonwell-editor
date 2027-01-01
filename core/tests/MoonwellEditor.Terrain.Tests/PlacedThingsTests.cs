@@ -915,9 +915,9 @@ public sealed class PlacedThingsTests
         Assert.NotEqual(Drawn(made, 1).Animation, Drawn(made, 2).Animation);
     }
 
-    // World Editor turns no building, but for one that was placed uprooted.
+    // World Editor turns only one that was placed uprooted.
     [Fact]
-    public void A_building_goes_with_others_that_are_turned_but_keeps_its_facing()
+    public void A_building_turns_whether_it_is_uprooted_or_not()
     {
         using var made = SmallGame.Map();
         var (rooted, uprooted) = (Unit("Hpal", 1024), Unit("Hpal", 2048));
@@ -927,12 +927,17 @@ public sealed class PlacedThingsTests
         bool HasFacing(int number) =>
             made.Terrain.State.Placing.ValuesOf(made.Terrain.State.Need(number)).Contains(ThingValue.Facing);
 
+        var before = PlaceOf(made, 1);
+        made.Terrain.Do(edit => ThingEdits.Turn(edit, new TurnArgs([1], 30, Together: false)));
+        Assert.Equal(MathF.PI / 6f, Drawn(made, 1).Facing, 1e-4f);
+        Assert.Equal(before, PlaceOf(made, 1));
+
         made.Terrain.Do(edit => ThingEdits.Turn(edit, new TurnArgs([1, 2], 90, Together: true)));
 
-        Assert.Equal(0f, Drawn(made, 1).Facing);
+        Assert.Equal(MathF.PI * 2f / 3f, Drawn(made, 1).Facing, 1e-4f);
         Assert.Equal(MathF.PI / 2f, Drawn(made, 2).Facing, 1e-4f);
         Assert.NotEqual(1024f, PlaceOf(made, 1).X);
-        Assert.Equal((false, true), (HasFacing(1), HasFacing(2)));
+        Assert.Equal((true, true), (HasFacing(1), HasFacing(2)));
     }
 
     // Gives the doodad of the small export a pathing texture of some cells.

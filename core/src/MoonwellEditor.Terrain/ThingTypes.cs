@@ -204,7 +204,7 @@ internal sealed class ThingTypes(TypeLooks looks)
     /// <summary>The cells that a thing keeps to the grid by, along x and y as its texture lies; 0 for one that stands anywhere.</summary>
     public (int Across, int Up) LieOf(WidgetData thing)
     {
-        // A texture lies turned a quarter at 0 and 180 degrees, but for a building's, which never turns.
+        // A texture lies turned a quarter at 0 and 180 degrees, but for a building's, which never turns, whichever way that faces.
         var limits = KeepingOf(thing).Limits;
         return thing is DoodadData doodad && PictureLie.QuartersOf(Faced(doodad)) % 2 == 0
             ? (limits.CellsY, limits.CellsX)
@@ -249,12 +249,12 @@ internal sealed class ThingTypes(TypeLooks looks)
             return keeping;
         }
 
-        // The game makes an item without a facing, and of a start location only its place counts. World Editor does not turn a building
-        // (mdlsvensson, 2026-12-30).
+        // The game makes an item without a facing, and of a start location only its place counts. A building turns, though World Editor does
+        // not turn one (mdlsvensson, 2027-01-01).
         var kind = KindOf(thing);
         var footprint = FootprintOf(kind, thing.TypeId.ToRawcode());
         var facing = doodad == null ? null : looks.FixedFacingOf(doodad);
-        var turns = facing != null || kind is ThingKind.Item or ThingKind.StartLocation || IsRootedBuilding(thing) ? Turning.Never
+        var turns = facing != null || kind is ThingKind.Item or ThingKind.StartLocation ? Turning.Never
             : doodad != null && footprint is { Even: false } ? Turning.Quarters
             : Turning.Freely;
         var limits = new TypeLimits(

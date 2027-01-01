@@ -39,8 +39,8 @@ public sealed record PlaceType(
         float Field(string field, float fallback) => look?.Number(letter + field, fallback) ?? fallback;
         var least = Field("mis", 1f);
 
-        // An item, a start location and a building face as World Editor has them, whatever the user set for others. A facing of the type's
-        // own counts for nothing where its things turn all the same.
+        // An item and a start location face as World Editor has them, whatever the user set for others. A facing of the type's own counts
+        // for nothing where its things turn all the same.
         var facing = samples[0].Limits?.Turns != Turning.Never ? -1f
             : look == null ? new PlaceSpot(0, 0).Facing
             : Field("fxr", -1f);

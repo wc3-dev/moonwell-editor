@@ -371,9 +371,9 @@ water and on a slope. Three of them are this editor's own:
   quarter turns bring them back. The texture of a building and of what has a facing of its own lies as before then. So one that is not
   square counts as a square as wide as it is across for such a turn, or the box would be another one for the turn back.
 
-A type can keep a thing from facing the way it is turned, World Editor turns no building but an ancient that was placed uprooted
-(mdlsvensson, 2026-12-30), and the game makes items without a facing: what never turns (`Turning.Never`) keeps what its file has. A
-tree still leans as asked for: `Tilts.Point` finds the angles for the way that its top is to point.
+A type can keep a thing from facing the way it is turned, and the game makes items without a facing: what never turns
+(`Turning.Never`) keeps what its file has. A tree still leans as asked for: `Tilts.Point` finds the angles for the way that its top is
+to point. A building turns, though World Editor turns none but an ancient that was placed uprooted (mdlsvensson, 2027-01-01).
 
 A new thing gets a creation number that none had since the map was opened, and that no trigger and no script names
 (`TerrainState.NextCreation`): the name in the script is made of it, and would come to mean the new thing.
