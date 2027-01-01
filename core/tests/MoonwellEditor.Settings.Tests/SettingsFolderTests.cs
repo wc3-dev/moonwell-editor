@@ -169,6 +169,8 @@ public sealed class SettingsFolderTests : IDisposable
     [Theory]
     [InlineData("""{ "appearance.uiScale": 120 }""", 120)]
     [InlineData("""{ "appearance.uiScale": 80 }""", 80)]
+    [InlineData("{ // one\u2028two\n\"appearance.uiScale\": 120 }", 120)]
+    [InlineData("{ /* one\u2029two */ // three\u2029four\n\"a\u2028b\": \"\u2028\", \"appearance.uiScale\": 120 }", 120)]
     [InlineData("""{ "appearance.uiScale": 85 }""", 100)]
     [InlineData("""{ "appearance.uiScale": "120" }""", 100)]
     [InlineData("""{ "appearance.uiScale": 120.5 }""", 100)]

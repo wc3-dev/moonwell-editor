@@ -42,9 +42,11 @@ internal static partial class LenientJson
         }
     }
 
-    // JSON can have half a letter (of a pair of surrogates), at which the reader throws only once it is asked for the text.
+    // JSON can have half a letter (of a pair of surrogates), at which the reader throws only once it is asked for the text. And it takes
+    // the two line ends that only Unicode has for a mistake in a comment, which the page does not.
     private static string Readable(string json) =>
-        Escape().Replace(json, escape => escape.Groups["half"].Success ? @"\ufffd" : escape.Value);
+        Escape().Replace(json, escape => escape.Groups["half"].Success ? @"\ufffd" : escape.Value)
+            .Replace("\u2028", @"\u2028").Replace("\u2029", @"\u2029");
 
     // A whole pair, half of one, or any other escape: what stands behind a backslash that is a letter of the text itself is none.
     [GeneratedRegex(@"\\ud[89ab][0-9a-f]{2}\\ud[c-f][0-9a-f]{2}|(?<half>\\ud[89a-f][0-9a-f]{2})|\\.", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
