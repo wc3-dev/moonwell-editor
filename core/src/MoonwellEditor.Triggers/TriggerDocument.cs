@@ -231,6 +231,23 @@ public sealed class TriggerDocument
                     : Own([_opened, State]) with { Whole = false, Functions = before.Functions }),
         };
 
+    /// <summary>What the triggers as they were at a time put in the map's script.</summary>
+    /// <inheritdoc cref="Code(MapInfo, out string?, KeptTriggers?)"/>
+    public TriggerCode? Code(TriggerState state, MapInfo info, out string? problem)
+    {
+        try
+        {
+            problem = null;
+            return TriggerScript.Of(_catalog, state, info.ScriptLanguage);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // What a file can hold is not always what World Editor would have written, and is met only here.
+            problem = exception.Message;
+            return null;
+        }
+    }
+
     /// <summary>
     /// Why the triggers cannot go into a script in another language than they had at a time: they still have code of the user's from then,
     /// which stays in the language that it is written in. Null when they have none that goes into the script.
@@ -275,21 +292,6 @@ public sealed class TriggerDocument
                select text,
         ],
         states.SelectMany(state => state.Variables).Select(TriggerScript.NameOf).ToHashSet(StringComparer.Ordinal));
-
-    private TriggerCode? Code(TriggerState state, MapInfo info, out string? problem)
-    {
-        try
-        {
-            problem = null;
-            return TriggerScript.Of(_catalog, state, info.ScriptLanguage);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            // What a file can hold is not always what World Editor would have written, and is met only here.
-            problem = exception.Message;
-            return null;
-        }
-    }
 
     /// <summary>
     /// The trigger files the map has to have for what the triggers are now. None for a file the map can do without: one it does

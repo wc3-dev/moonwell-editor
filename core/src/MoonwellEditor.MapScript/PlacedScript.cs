@@ -85,6 +85,38 @@ public static class PlacedScript
         ScriptSave.Write(new ScriptJob(script, before, after, changed, triggers, marks, behind));
 
     /// <summary>
+    /// The code that only the script has, such as all triggers of a protected map, for a note: functions by their names, and lines of those
+    /// that World Editor makes. A script that is made anew from the map's files is without it. Null for none.
+    /// </summary>
+    /// <param name="script">The script.</param>
+    /// <param name="sources">What it was made from.</param>
+    /// <param name="triggers">The code of the triggers it was made with.</param>
+    /// <param name="behind">What its parts that earlier saves left behind were made from (<see cref="Write"/>).</param>
+    public static string? Alone(
+        string script, ScriptSources sources, TriggerCode triggers, IReadOnlyDictionary<string, ScriptSources>? behind = null)
+    {
+        var files = new PlacedFiles(sources);
+        var old = new Script(script, files.Lua, files.UserCode);
+        var told = FromScript.In(old, files, []);
+        files = new PlacedFiles(sources) { FromScript = told };
+        var set = old.SetThings();
+        var blank = ScriptFile.NameOf(files.Info.ScriptLanguage);
+        var alone = old.NotIn(
+        [
+            .. ScriptFile.TextOf(BlankMap.Files(files.Lua, [blank])[blank]!)!.ReplaceLineEndings("\n").Split('\n'),
+            .. PlacedPart.All.SelectMany(part => part.Write(
+                behind?.GetValueOrDefault(part.Title) is { } late ? new PlacedFiles(late) { FromScript = told } : files, part.NamesIn(old, set)).All),
+            .. triggers.Header, .. triggers.Natives, .. triggers.Scripts.SelectMany(item => item.Lines), .. triggers.Functions, .. triggers.InitGlobals,
+            .. triggers.Variables, .. triggers.TriggerVariables, .. triggers.Watched,
+        ]);
+
+        // All of an optimised script can be one line.
+        const int Longest = 60;
+        return alone.Count == 0 ? null : ScriptSave.Listed(
+            [.. alone.Select(code => code.ReplaceLineEndings(" ")).Select(code => code.Length > Longest ? code[..Longest] + "…" : code)]);
+    }
+
+    /// <summary>
     /// The parts that a save changes, by what a note calls them. One that cannot write the script leaves all of them behind.
     /// </summary>
     /// <param name="changed">The names of the files the save writes.</param>

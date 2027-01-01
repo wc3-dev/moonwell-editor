@@ -787,8 +787,11 @@ saved all the same. More kinds of code stay out:
 **A map whose info says the other language gets a script in that one** (`SavedScript.Switch`): that of a blank map, with all parts and the
 triggers written into it, and the script it had is taken out. World Editor does so only for a map without scripts of its own, and so does
 the setting: a map with a script in its triggers, or a protected one, says why it cannot (`TriggersPart`). So does a map with code in a
-custom script action that is on: it would be in the other script as it is, and the game cannot read that. A script that cannot be written
-is said in the save's note, as the game does not start such a map.
+custom script action that is on: it would be in the other script as it is, and the game cannot read that.
+
+What of a script is in none of the map's other files is what `PlacedScript.Alone` finds: each line of code that neither its parts, nor its
+triggers, nor a blank map's script have. The save looks for it too, as another program can have changed the info. A script that has such
+code, or cannot be written, stays as it is, and the save's note says so, as the game does not start such a map.
 
 A folder's save that fails can leave the script ahead of its files. `SavedScript` keeps the script and what it was made from as
 they were before that save, and the next one starts from those, as if none had failed.

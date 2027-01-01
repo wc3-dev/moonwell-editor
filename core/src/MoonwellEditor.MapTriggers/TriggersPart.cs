@@ -124,15 +124,15 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
         Join(edit, () => IsNamed(names, InTriggers), edits => edits.Forget(names));
 
     /// <summary>
-    /// Why the map cannot have its script in the other language: it has code of its own, or its triggers cannot be written again. Null when
-    /// it can. World Editor (3.0.1) goes by the former too.
+    /// Why the map cannot have its script in the other language: it has code of its own, be it in its script alone, or its triggers cannot be
+    /// written again. Null when it can. World Editor (3.0.1) goes by the former too.
     /// </summary>
     public string? AgainstOtherLanguage() =>
         Document is { Problem: { } problem } ? problem
         : Document.State.HasOwnCode ? Texts.Get("trigger.ownScript")
         : Document.CodeFrom(Document.State) is { } reason ? reason
-        : InfoIn(map.Now) is not { } info || Document.Code(InOther(info), out reason) != null ? null
-        : reason;
+        : InfoIn(map.Now) is { } info && Document.Code(InOther(info), out reason) == null ? reason
+        : _script.AgainstAnew(name => MissingFiles.OrNull(() => map.Store.Read(name)), Document, _saved!);
 
     /// <summary>Which triggers use things that are on the map, and in which it would be missed.</summary>
     /// <param name="names">The names in the script.</param>

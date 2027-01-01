@@ -1,5 +1,6 @@
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Triggers;
+using War3Net.Build.Environment;
 using War3Net.Build.Info;
 using Xunit.Abstractions;
 
@@ -33,6 +34,19 @@ public sealed class OtherLanguageTests(ITestOutputHelper output)
 
         Assert.Equal(lua, map.Lua);
         Assert.Equal(script, map.Script);
+    }
+
+    // Lua has those in a call at its end.
+    [InstallFact]
+    public void A_map_with_an_event_of_a_variable_can_go_back()
+    {
+        using var map = EditedMap.Of("Campaign/Classic/ROC/Orc08.w3m");
+
+        map.Info(Switch);
+        map.Save();
+
+        Assert.Contains("globals(function(_ENV)", map.Script, StringComparison.Ordinal);
+        Assert.Null(map.Triggers.AgainstOtherLanguage());
     }
 
     [InstallFact]
@@ -72,6 +86,70 @@ public sealed class OtherLanguageTests(ITestOutputHelper output)
 
         Assert.Equal("", map.Triggers.Document.HeaderCode);
         Assert.Null(map.Triggers.AgainstOtherLanguage());
+    }
+
+    // It has its triggers in the script alone.
+    [Fact]
+    public void A_protected_map_says_that_it_cannot()
+    {
+        using var map = EditedMap.Protected();
+
+        Assert.Equal(
+            "The map's script has code that is in none of its other files, as a protected map's has, and would lose it: Trig_Kill_Actions, InitTrig_Kill, "
+            + "InitTrig_Kill()",
+            map.Triggers.AgainstOtherLanguage());
+    }
+
+    // As when another program has changed the info.
+    [Fact]
+    public void A_protected_map_keeps_its_script()
+    {
+        using var map = EditedMap.Protected();
+        var script = map.Script;
+
+        map.Info(Switch);
+        var note = map.Save();
+        map.Reopen();
+        var again = map.Save();
+
+        Assert.StartsWith("The script could not be written in the other language, so the game cannot start the map: The map's script has code", note);
+        Assert.Equal(note, again);
+        Assert.Equal(script, map.Script);
+        Assert.Single(ScriptFile.Names, file => map.OnDisk(file) != null);
+    }
+
+    [Theory]
+    [InlineData("function Mine()\nend\n")]
+    [InlineData("print(\"bundle\")\n")]
+    [InlineData("local __main = main\nfunction main()\n  __main()\n  print(\"bundle\")\nend\n")]
+    public void A_map_with_code_in_its_script_alone_says_that_it_cannot(string code)
+    {
+        using var map = EditedMap.Small();
+        Assert.Null(map.Triggers.AgainstOtherLanguage());
+
+        map.Rewrite(script => script + "\n" + code);
+
+        Assert.StartsWith("The map's script has code that is in none of its other files", map.Triggers.AgainstOtherLanguage());
+    }
+
+    [InstallFact]
+    public void A_line_in_a_function_of_World_Editors_counts()
+    {
+        using var map = EditedMap.Of("Maps/FrozenThrone/(2)EchoIsles.w3x");
+        map.Rewrite(script => script.Replace("    call InitBlizzard(  )", "    call InitBlizzard(  )\r\n    call FogEnable( false )", StringComparison.Ordinal));
+
+        Assert.EndsWith(" would lose it: call FogEnable( false )", map.Triggers.AgainstOtherLanguage());
+    }
+
+    // As some tools take out the file with the placed units, which the game does not read.
+    [InstallFact]
+    public void A_map_with_its_units_in_the_script_alone_says_that_it_cannot()
+    {
+        using var map = EditedMap.Unpacked("Maps/FrozenThrone/(2)EchoIsles.w3x");
+        File.Delete(Path.Combine(map.Location, "war3mapUnits.doo"));
+        map.Reopen();
+
+        Assert.EndsWith("Unit000007_DropItems, Unit000008_DropItems, …", map.Triggers.AgainstOtherLanguage());
     }
 
     [InstallFact]
@@ -134,6 +212,38 @@ public sealed class OtherLanguageTests(ITestOutputHelper output)
         Assert.Equal("", map.Save());
         Assert.True(map.Lua);
         Assert.Contains("RemoveLocation(nil)", map.Script, StringComparison.Ordinal);
+    }
+
+    // What else the save changed is in neither script then.
+    [InstallTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_was_saved_while_the_script_stayed_is_in_it_later(bool back)
+    {
+        using var map = EditedMap.Of("Maps/FrozenThrone/(2)EchoIsles.w3x");
+        var (trigger, _) = AddAction(map, "call RemoveLocation(null)");
+        map.Triggers.Edit(edits => edits.SetOptions(trigger, new TriggerOptions(Enabled: false)));
+        map.Save();
+        map.Info(Switch);
+        map.Triggers.Edit(edits => edits.SetOptions(trigger, new TriggerOptions(Enabled: true)));
+        map.Regions(regions => regions.Add(new Region { Name = "New", Left = -256f, Bottom = -128f, Right = 256f, Top = 128f, AmbientSound = "" }));
+        map.Save();
+        Assert.DoesNotContain("gg_rct_New", map.Script, StringComparison.Ordinal);
+
+        if (back)
+        {
+            map.Info(Switch);
+        }
+        else
+        {
+            map.Triggers.Edit(edits => edits.Delete(trigger));
+        }
+
+        map.Save();
+
+        Assert.Equal(!back, map.Lua);
+        Assert.Contains("gg_rct_New", map.Script, StringComparison.Ordinal);
+        Assert.Equal(back, map.Script.Contains("call RemoveLocation(null)", StringComparison.Ordinal));
     }
 
     // What somebody writes for the new language is in it already.

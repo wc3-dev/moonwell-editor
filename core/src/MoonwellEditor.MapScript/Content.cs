@@ -70,6 +70,13 @@ internal sealed partial class Content
     public static string Plain(string line) => Space().Replace(
         line, found => found.Groups["end"].Success ? found.Value : string.Concat(found.Value.Where(each => !char.IsWhiteSpace(each))));
 
+    /// <summary>Whether a line says the same as one of some others, however both are spaced.</summary>
+    public static Predicate<string> Among(IEnumerable<string> lines)
+    {
+        var others = lines.Select(Plain).Distinct().ToLookup(line => Angle().Replace(line, "#"), StringComparer.Ordinal);
+        return line => Plain(line) is var plain && others[Angle().Replace(plain, "#")].Any(other => plain == other || SameButForAngles(plain, other));
+    }
+
     private static string? Difference(string piece, IReadOnlyList<string> one, IReadOnlyList<string> other)
     {
         var left = Normal(one);
