@@ -29,7 +29,8 @@ const calls: Record<string, unknown> = {
   isContextLost: () => false,
   getExtension: () => null,
   getProgramParameter: () => true,
-  bufferData: (_: number, data: unknown) => data instanceof Float32Array && sent.push(...data),
+  bufferSubData: (_: number, _at: number, bytes: Uint8Array) =>
+    sent.push(...new Float32Array(bytes.buffer)),
   readPixels: (...given: unknown[]) => (given.at(-1) as Uint8Array).set([255]),
 };
 const gl = new Proxy(

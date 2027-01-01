@@ -1,6 +1,6 @@
 /**
- * The copies of the batches on the card. What a copy is (its place, tint, team and number) only an edit changes: a batch has
- * that in a texture of its own (`CopySheet`), of which an edit writes the rows it changes. Which copies a view sees changes
+ * The copies of the batches on the card. What a copy is (its place, tint, team and number) only an edit changes: a layer of models
+ * has that for all of its batches in one texture (`CopySheet`), of which an edit writes the rows it changes. Which copies a view sees changes
  * with every move of the camera: their numbers lie in a list, one batch's after another's, that goes to the card in one write,
  * and only what of it has changed. A shader reads there which copy it draws, and by that what the copy is (`copyGlsl`).
  *
@@ -9,9 +9,10 @@
  */
 import { type Batch, instanceFloats } from "./batches.ts";
 import { floatRows, floatTexture } from "./program.ts";
+import { runsOf } from "./runs.ts";
 import { bindTexture, type UniformsIn } from "./uniforms.ts";
 
-/** How many copies a row of a batch's texture has, and texels of four numbers a copy. */
+/** How many copies a row of a sheet has, and texels of four numbers a copy. */
 const copiesAcross = 256;
 const copyTexels = 5;
 
@@ -19,7 +20,7 @@ const copyTexels = 5;
 const listAcross = 1024;
 const listRows = 64;
 
-/** The texture units a batch's copies and the list are bound to, in every program that draws copies. */
+/** The texture units the sheet and the list are bound to, in every program that draws copies. */
 export const copyUnits = { copies: 14, list: 15 };
 
 /** The uniforms `copyGlsl` reads. */
@@ -27,20 +28,20 @@ export const copyUniforms = ["copies", "list", "listed"] as const;
 
 /**
  * `void takeCopy()`: finds which copy is drawn, after which `copyMatrix`, `copyTint`, `copyTeam` and `copyNumber` are its own
- * (see batches.ts); for a vertex shader, below all of its attributes: Chromium's graphics process crashes, or reads others, for
+ * (see batches.ts); for a vertex shader that has `listed`, an `ivec2`: where its batch's copies begin in the list, and in the sheet. It
+ * goes below all of the shader's attributes: Chromium's graphics process crashes, or reads others, for
  * one declared after `gl_InstanceID` is used (seen in 126 and 138, and in 148).
  */
 export const copyGlsl = `
 uniform highp sampler2D copies;
 uniform highp usampler2D list;
-uniform int listed; // where its batch's copies begin there
 mat4 copyMatrix;
 vec3 copyTint;
 vec3 copyTeam;
 float copyNumber;
 void takeCopy() {
-  int place = listed + gl_InstanceID;
-  int copy = int(texelFetch(list, ivec2(place % ${listAcross}, place / ${listAcross}), 0).r);
+  int place = listed.x + gl_InstanceID;
+  int copy = listed.y + int(texelFetch(list, ivec2(place % ${listAcross}, place / ${listAcross}), 0).r);
   ivec2 at = ivec2(copy % ${copiesAcross} * ${copyTexels}, copy / ${copiesAcross});
   copyMatrix = transpose(mat4(texelFetch(copies, at, 0), texelFetch(copies, at + ivec2(1, 0), 0),
     texelFetch(copies, at + ivec2(2, 0), 0), vec4(0.0, 0.0, 0.0, 1.0)));
@@ -54,16 +55,13 @@ type Copies = Pick<Batch, "instances" | "count">;
 
 const rowOf = (copy: number) => Math.floor(copy / copiesAcross);
 
-/** The size of the texture that has so many copies. */
-export const sheetSize = (count: number): { width: number; height: number } => ({
-  width: Math.max(Math.min(count, copiesAcross), 1) * copyTexels,
-  height: Math.max(Math.ceil(count / copiesAcross), 1),
-});
+/** How many numbers a copy has in the texture, and a row of it. */
+const copyFloats = copyTexels * 4;
+const rowFloats = copiesAcross * copyFloats;
 
-/** Writes a copy as the texture has it: the rows of its matrix, its tint and number, and its team. */
-function putCopy({ instances }: Copies, copy: number, texels: Float32Array, width: number): void {
+/** Writes a copy as the texture has it, from `to` on: the rows of its matrix, its tint and number, and its team. */
+function putCopy({ instances }: Copies, copy: number, texels: Float32Array, to: number): void {
   const from = copy * instanceFloats;
-  const to = (rowOf(copy) * width + (copy % copiesAcross) * copyTexels) * 4;
   for (let part = 0; part < 12; part++) {
     texels[to + part] = instances[from + (part % 4) * 4 + (part >> 2)] ?? 0;
   }
@@ -74,14 +72,7 @@ function putCopy({ instances }: Copies, copy: number, texels: Float32Array, widt
   texels[to + 15] = instances[from + 22] ?? 0;
 }
 
-function texelsOf(copies: Copies): Float32Array {
-  const { width, height } = sheetSize(copies.count);
-  const texels = new Float32Array(width * height * 4);
-  for (let copy = 0; copy < copies.count; copy++) putCopy(copies, copy, texels, width);
-  return texels;
-}
-
-/** Which copies are other ones than before, in order. They are told by their bits, by which not a number is itself. */
+/** Which copies are other ones than before, or new, in order. They are told by their bits, by which not a number is itself. */
 function othersThan(before: Copies, now: Copies): number[] {
   const bitsOf = ({ instances }: Copies) =>
     new Uint32Array(instances.buffer, instances.byteOffset, instances.length);
@@ -96,46 +87,96 @@ function othersThan(before: Copies, now: Copies): number[] {
   return others;
 }
 
-/** What a batch's copies are, on the card. */
+/** A batch's place in a sheet: its first copy there, for how many there is room, and what they are. */
+export type CopyPlace = { readonly first: number; readonly size: number; readonly copies: Copies };
+
+/** What the copies of a layer's batches are, on the card: all in one texture, so that no batch need bind its own. */
 export class CopySheet {
-  texture: WebGLTexture;
+  /** Null until there is a copy to draw and `send` has run. */
+  texture: WebGLTexture | null = null;
   readonly #gl: WebGL2RenderingContext;
-  #copies: Copies;
-  /** What the texture has. */
-  #texels: Float32Array;
+  /** What the texture has, but for the rows that `send` is to write. */
+  #texels = new Float32Array(0);
+  readonly #written = new Set<number>();
+  /** For how many copies room is taken, and the rooms given back, by for how many each has room. */
+  #taken = 0;
+  readonly #free = new Map<number, number[]>();
 
-  constructor(gl: WebGL2RenderingContext, copies: Copies) {
+  constructor(gl: WebGL2RenderingContext) {
     this.#gl = gl;
-    this.#copies = copies;
-    this.#texels = texelsOf(copies);
-    this.texture = this.#made();
   }
 
-  #made(): WebGLTexture {
-    const { width, height } = sheetSize(this.#copies.count);
-    return floatTexture(this.#gl, width, height, this.#texels, 4);
+  /** Makes room for batches with so many copies, before they come one by one. */
+  reserve(counts: readonly number[]): void {
+    this.#grow(counts.reduce((all, count) => all + sizeOf(count), 0));
   }
 
-  /** Takes other copies in place of those it has, and writes the rows from the first to the last that is another one. */
-  take(copies: Copies): void {
-    const others = othersThan(this.#copies, copies);
-    const { width, height } = sheetSize(copies.count);
-    this.#copies = copies;
-    if (this.#texels.length !== width * height * 4) {
-      this.dispose();
-      this.#texels = texelsOf(copies);
-      this.texture = this.#made();
-      return;
+  /** Takes a batch's copies in. */
+  give(copies: Copies): CopyPlace {
+    const size = sizeOf(copies.count);
+    const first = this.#free.get(size)?.pop() ?? this.#room(size);
+    const place = { first, size, copies };
+    for (let copy = 0; copy < copies.count; copy++) this.#put(place, copy);
+    return place;
+  }
+
+  /** Takes other copies of a batch in place of those it had, and gives where they are now. */
+  take(before: CopyPlace, copies: Copies): CopyPlace {
+    if (copies.count > before.size) {
+      this.giveBack(before);
+      return this.give(copies);
     }
-    const [first, last] = [others[0], others.at(-1)];
-    if (first === undefined || last === undefined) return;
-    for (const copy of others) putCopy(copies, copy, this.#texels, width);
-    const rows = { from: rowOf(first), to: rowOf(last) };
-    floatRows(this.#gl, this.texture, width, rows, this.#texels, 4);
+    const place = { ...before, copies };
+    for (const copy of othersThan(before.copies, copies)) this.#put(place, copy);
+    return place;
+  }
+
+  /** Takes a place back, for another batch. */
+  giveBack({ first, size }: CopyPlace): void {
+    this.#free.set(size, [...(this.#free.get(size) ?? []), first]);
+  }
+
+  #room(size: number): number {
+    const first = this.#taken;
+    this.#taken += size;
+    this.#grow(this.#taken);
+    return first;
+  }
+
+  #put({ first, copies }: CopyPlace, copy: number): void {
+    putCopy(copies, copy, this.#texels, (first + copy) * copyFloats);
+    this.#written.add(rowOf(first + copy));
+  }
+
+  // Makes room for so many copies, and for some more where it had some already, so that not every edit makes the texture anew.
+  #grow(copies: number): void {
+    const before = this.#texels;
+    if (copies * copyFloats <= before.length) return;
+    const rows = Math.ceil((copies / copiesAcross) * (before.length > 0 ? 1.5 : 1));
+    this.#texels = new Float32Array(rows * rowFloats);
+    this.#texels.set(before);
+    this.#gl.deleteTexture(this.texture);
+    this.texture = null;
+  }
+
+  /** Writes to the card what is new: whole rows of it. */
+  send(): void {
+    if (this.#written.size === 0) return;
+    const [across, texels] = [copiesAcross * copyTexels, this.#texels];
+    if (!this.texture) {
+      const rows = texels.length / rowFloats;
+      this.texture = floatTexture(this.#gl, across, rows, texels, 4);
+    } else {
+      for (const rows of runsOf(this.#written)) {
+        floatRows(this.#gl, this.texture, across, rows, texels, 4);
+      }
+    }
+    this.#written.clear();
   }
 
   dispose(): void {
     this.#gl.deleteTexture(this.texture);
+    this.texture = null;
   }
 }
 
@@ -254,14 +295,24 @@ export class CopyList {
   }
 }
 
-/** Has the program in use draw the copies in a batch's room, for `copies` what its texture says they are. */
+/** Has the program in use draw copies of a layer's batches, for `sheet` what its texture says they are. */
+export function setSheet(
+  gl: WebGL2RenderingContext,
+  uniforms: UniformsIn<typeof copyUniforms>,
+  sheet: WebGLTexture | null,
+): void {
+  gl.uniform1i(uniforms.copies, copyUnits.copies);
+  gl.uniform1i(uniforms.list, copyUnits.list);
+  bindTexture(gl, copyUnits.copies, sheet);
+}
+
+/** Has the program in use draw the copies in a batch's room, the first of which is at `first` in the sheet. */
 export function setCopies(
   gl: WebGL2RenderingContext,
   uniforms: UniformsIn<typeof copyUniforms>,
-  copies: WebGLTexture,
-  { page, first }: Room,
+  first: number,
+  room: Room,
 ): void {
-  gl.uniform1i(uniforms.listed, first);
-  bindTexture(gl, copyUnits.copies, copies);
-  bindTexture(gl, copyUnits.list, page.texture);
+  gl.uniform2i(uniforms.listed, room.first, first);
+  bindTexture(gl, copyUnits.list, room.page.texture);
 }

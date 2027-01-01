@@ -86,6 +86,11 @@ export class ShadowMap {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
+  /** How far around a point what says whether it is in shadow lies, a few of the map's texels, where it reaches so far (see `litGlsl`). */
+  blur(reach: number): number {
+    return 16 + (4 * 2 * reach) / this.size;
+  }
+
   /** Starts drawing the sun's view: depth only, pushed back a little so a surface does not shadow itself. */
   begin(): void {
     const { gl } = this;

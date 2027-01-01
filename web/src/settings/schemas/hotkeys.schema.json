@@ -833,6 +833,14 @@
       "default": [],
       "description": "Show or hide the bars of the game's cinematics over the map"
     },
+    "fpsCounter": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show or hide how many frames a second the map is drawn"
+    },
     "contentsPanel": {
       "type": "array",
       "items": {

@@ -296,8 +296,11 @@ UTF-8, which the package does not know either, so they are made right after it.
 
 What a model shows is worked out in `mapView/model/`, from its file alone and without WebGL: which animation it plays, where its
 bones are in each frame, how its layers look and what its emitters give off (`mapModel`). `gl/models.ts` draws the copies of it,
-with `modelStore.ts` for what is on the card, `dressed.ts` for the textures of its layers, `modelPass.ts` for the geosets,
-`castPass.ts` for their shadows and `particles.ts` for the particles. Nothing is kept of a particle between frames: the clock says
+with `modelStore.ts` for what is on the card (all models' vertices in `vertices.ts`, their animations' frames in `frames.ts`),
+`dressed.ts` for the textures of its layers, `modelPass.ts` for the geosets,
+`castPass.ts` for their shadows and `particles.ts` for the particles. Where models cover one another many times over, as the trees of a
+forest do, how far away they are is drawn ahead of them, so that the card lights only what shows (`ahead.ts`). For that it has to put
+each corner at the very same place in two shaders, which nothing promises: it is tried once, and not done on a card that does not. Nothing is kept of a particle between frames: the clock says
 where each one is. A shader never gets the clock itself, but how far into its round something is: the numbers there have so few digits
 that all would go in steps once the page is open for days.
 
@@ -342,17 +345,17 @@ What is solid is drawn before what blends. Among what blends the order counts, a
 
 A texture unit belongs to one thing, so a pass does not undo another's:
 
-| Units  | What is read there                                                             |
-| ------ | ------------------------------------------------------------------------------ |
-| 0 to 6 | The layer's own. Each binds the first; what loads between frames is made there |
-| 7      | The sun's shadow map                                                           |
-| 8      | The pathing                                                                    |
-| 9      | The cliffs' joined normals                                                     |
-| 10     | The dark outside the playable area, and Classic's baked shadows                |
-| 11, 12 | The sky's two cube maps                                                        |
-| 13     | The table of how much a surface mirrors                                        |
-| 14, 15 | A model's copies, and the list of those a view sees                            |
-| 16, 17 | The regions of each cell, and the list of them                                 |
+| Units  | What is read there                                                     |
+| ------ | ---------------------------------------------------------------------- |
+| 0 to 6 | The layer's own, 3 the models' frames. What loads is made in the first |
+| 7      | The sun's shadow map                                                   |
+| 8      | The pathing                                                            |
+| 9      | The cliffs' joined normals                                             |
+| 10     | The dark outside the playable area, and Classic's baked shadows        |
+| 11, 12 | The sky's two cube maps                                                |
+| 13     | The table of how much a surface mirrors                                |
+| 14, 15 | The copies of a layer's models, and the list of those a view sees      |
+| 16, 17 | The regions of each cell, and the list of them                         |
 
 A shader may read sixteen textures at least, but from any of the units, of which WebGL2 has at least thirty-two.
 WebGL refuses to draw into a texture that a program in use could read, so passes read the target's copies.
@@ -360,11 +363,21 @@ WebGL refuses to draw into a texture that a program in use could read, so passes
 A whole map in Definitive Edition is ten million triangles a frame. What makes that slow is seldom the graphics card, but what
 it is told:
 
+- **Bind nothing that a draw can read for itself.** To go on to another vertex array costs some 7 microseconds a draw, to another
+  texture 3 to 5, and the draw itself half of one (measured 2027-01-01). So all models' vertices lie in one
+  vertex array (`gl/vertices.ts`), all their animations' frames in one texture (`gl/frames.ts`), and all copies of a layer's batches in
+  one (`CopySheet`): a draw is told by numbers where its own are. Only what a layer shows is a texture of its own.
+- **Draw at once what differs in nothing else.** The shadows need no textures but for what has holes, so most of them go in a few
+  calls (`gl/multiDraw.ts`), with what each draw goes by in a buffer (`recordedGlsl`). Where the browser cannot do that, they are drawn
+  one by one.
+- **Draw no shadow that nobody sees.** What the sun sees is more than what the camera does: only what can throw a shadow on something in
+  view is drawn for it (`castingPlanes` in `gl/culling.ts`).
 - **Write to it rarely, and much at once.** Each write costs the browser some 40 microseconds, however little it writes, and has
   it look again at every draw that reads the buffer. What a model's copies are is written once. Which of them a view sees goes
   in one write (`gl/copies.ts`), and only once the view has moved (`gl/sight.ts`).
 - **Set few uniforms a draw.** What a layer is goes in one (`gl/posed.ts`).
 - **Draw nothing twice.** Only the shadows need another view, and their shaders work out nothing but how far away things are.
+- **Make nothing in what runs for every copy.** A camera that moves has all copies of the map looked through, twice (`seen`).
 - **`flat` between the shaders** is as fast as the rest only because of `takeFirstCorner` (`gl/host.ts`).
 
 ### How a map shows soon

@@ -19,13 +19,12 @@
 import { mat3, type mat4 } from "gl-matrix";
 import type { CornerArea } from "../../bridge/index.ts";
 import { bodyMiddle, groundReach, type Point } from "../model/bounds.ts";
-import { blends } from "../model/layers.ts";
 import type { ModelLink } from "../model/model.ts";
+import { type Cover, coverOf, finestAhead, type ViewScale } from "./ahead.ts";
 import { type Batch, classicBatch, linkedBatch } from "./batches.ts";
-import type { Casting } from "./castPass.ts";
 import { cliffNormals, hardEdged } from "./cliffNormals.ts";
-import { CopySheet, type Room } from "./copies.ts";
-import { radiiOf } from "./culling.ts";
+import { type CopyPlace, CopySheet, type Room } from "./copies.ts";
+import { ballsOf, planesOf } from "./culling.ts";
 import {
   type Blending,
   blendingOf,
@@ -38,7 +37,7 @@ import {
 import type { Land } from "./land.ts";
 import type { Lighting } from "./lighting.ts";
 import type { ModelKit } from "./modelKit.ts";
-import { type Drawn, type DrawnLayer, type ModelFrame, textureAt } from "./modelPass.ts";
+import { type Drawn, type DrawnLayer, hasShape, type ModelFrame } from "./modelPass.ts";
 import type { StoredModel } from "./modelStore.ts";
 import type { DrawnEmitter } from "./particles.ts";
 import type { Standing } from "./posed.ts";
@@ -69,9 +68,12 @@ type Loaded = {
   moves: boolean;
   /** How far the model and its particles reach from its place. */
   reach: Reach;
-  /** What its copies are, and how far each of them reaches. */
-  sheet: CopySheet;
-  radii: Float32Array;
+  /** Those of the solid ones whose depth can be drawn ahead of them, and what a copy covers by them, which says whether to (ahead.ts). */
+  shaped: Drawn[];
+  cover: Cover;
+  /** Where its copies are in the layer's sheet, and a ball around each of them (culling.ts). */
+  copies: CopyPlace;
+  balls: Float32Array;
   /** What blends in the order it is drawn, and the number of the camera's view it was put in that order for. */
   turns: { order: readonly Blending[]; view: number };
 };
@@ -101,9 +103,9 @@ const borrowed = 0.12;
 
 // The copies of a batch that are seen, and how they are drawn: at full strength to be picked, so that what is faint can be.
 const standingOf = ({ loaded, room }: Seen, picking = false): Standing => {
-  const { batch, stored, sheet } = loaded;
+  const { batch, stored, copies } = loaded;
   const strength = batch.classic && !picking ? borrowed : 1;
-  return { stored, copies: sheet.texture, room, cliff: batch.cliff, strength };
+  return { stored, first: copies.first, room, cliff: batch.cliff, strength };
 };
 
 // What a pass draws of a batch for a part, what blends in its order.
@@ -111,12 +113,6 @@ function partsOf({ solid, picked, turns }: Loaded, part: Part): readonly (Drawn 
   if (part === "blended") return turns.order.map(({ drawn }) => drawn);
   if (part === "numbers") return picked;
   return solid;
-}
-
-// How a solid geoset casts its shadow: by its first layer; null for none, where that leaves no depth.
-function castingOf({ layers: [first] }: Drawn): Casting | null {
-  if (!first || first.layer.noDepth) return null;
-  return first.layer.blend === blends.key ? "cut" : "whole";
 }
 
 // The layers a pass draws of a geoset for a part.
@@ -138,6 +134,7 @@ class Hand {
   constructor(
     private readonly kit: ModelKit,
     private readonly frame: ModelFrame,
+    private readonly finest: number,
   ) {}
 
   drawGeoset(seen: Seen, drawn: Drawn, part: Part): void {
@@ -147,7 +144,8 @@ class Hand {
     begun.geosets = true;
     if (this.turnTo(seen, false)) geosets.use(standingOf(seen, frame.picking));
     const whole = part === "numbers" || (part !== "blended" && drawn.geoset.solid);
-    geosets.draw(drawn, layersOf(drawn, part), whole);
+    const ahead = seen.loaded.cover.grain <= this.finest ? "drawn" : null;
+    geosets.draw(drawn, layersOf(drawn, part), whole, ahead);
   }
 
   drawParticles(seen: Seen, drawn: DrawnEmitter): void {
@@ -176,6 +174,8 @@ export class ModelLayer {
   /** The batches it draws by their keys, in the order what blends of them goes over one another. */
   private given = new Map<string, Given>();
   private loaded: Loaded[] = [];
+  /** What their copies are. */
+  private readonly sheet: CopySheet;
   /** What the camera sees of them, and in HD and Definitive Edition, where they cast shadows, the sun. */
   private readonly eye: Sight;
   private readonly sun: Sight | null;
@@ -201,6 +201,7 @@ export class ModelLayer {
     private readonly changed: () => void,
     private readonly failed: () => void,
   ) {
+    this.sheet = new CopySheet(gl);
     this.eye = new Sight(gl);
     this.sun = kit.pbr ? new Sight(gl) : null;
   }
@@ -255,6 +256,7 @@ export class ModelLayer {
       if (this.given.has(key)) continue;
       for (const loaded of given.loaded) this.drop(loaded);
     }
+    this.sheet.reserve(batches.map(({ count }) => count));
     this.list();
   }
 
@@ -264,7 +266,7 @@ export class ModelLayer {
     for (const loaded of this.loaded) {
       const { batch, reach } = loaded;
       if (!batch.cliff) continue;
-      loaded.radii = this.radiiOf(batch, reach);
+      loaded.balls = this.ballsOf(batch, reach);
       this.eye.again(batch);
       this.sun?.again(batch);
     }
@@ -276,7 +278,7 @@ export class ModelLayer {
       const now = loaded.from(batch);
       this.forget(loaded.batch);
       this.unlit = around(this.unlit, changedCorners(loaded.batch.pieces, now.pieces));
-      loaded.sheet.take(now);
+      loaded.copies = this.sheet.take(loaded.copies, now);
       Object.assign(loaded, this.standing(loaded, now));
     }
   }
@@ -285,20 +287,20 @@ export class ModelLayer {
   private standing(
     { reach, blending }: Pick<Loaded, "reach" | "blending">,
     batch: Batch,
-  ): Pick<Loaded, "batch" | "radii" | "turns"> {
+  ): Pick<Loaded, "batch" | "balls" | "turns"> {
     this.eye.give(batch);
     this.sun?.give(batch);
     return {
       batch,
-      radii: this.radiiOf(batch, reach),
+      balls: this.ballsOf(batch, reach),
       turns: { order: blending, view: -1 },
     };
   }
 
-  // How far a batch's copies reach. A cliff stands on the ground's relief, which its copy's place leaves out.
-  private radiiOf({ instances, count, cliff }: Batch, reach: Reach): Float32Array {
+  // The balls around a batch's copies. A cliff stands on the ground's relief, which its copy's place leaves out.
+  private ballsOf({ instances, count, cliff }: Batch, reach: Reach): Float32Array {
     const { model, particles } = reach;
-    return radiiOf(instances, count, model + (cliff ? this.land.reach : 0), particles);
+    return ballsOf(instances, count, model + (cliff ? this.land.reach : 0), particles);
   }
 
   private forget(batch: Batch): void {
@@ -306,10 +308,10 @@ export class ModelLayer {
     this.sun?.drop(batch);
   }
 
-  private drop({ batch, sheet, geosets }: Loaded): void {
+  private drop({ batch, copies, geosets }: Loaded): void {
     this.forget(batch);
     this.unlit = around(this.unlit, cornersOf(batch.pieces));
-    sheet.dispose();
+    this.sheet.giveBack(copies);
     for (const { joined } of geosets) joined?.dispose();
   }
 
@@ -365,6 +367,7 @@ export class ModelLayer {
   /**
    * Draws the copies of the batches `shown`: the parts asked for, one after the other.
    * @param faces Is told what comes next: something solid, whose ways of facing count, or not.
+   * @param finest What `shape` gave in this frame, if it has drawn the same batches from here.
    */
   draw(
     viewProjection: mat4,
@@ -372,6 +375,7 @@ export class ModelLayer {
     parts: readonly Part[],
     shown: (batch: Batch) => boolean = () => true,
     faces: (on: boolean) => void = () => {},
+    finest = 0,
   ): void {
     const { gl, kit } = this;
     if (this.unlit && this.whole) {
@@ -380,10 +384,10 @@ export class ModelLayer {
     }
     const picking = parts.includes("numbers");
     const frame = { ...this.frame(viewProjection), light, picking, faces };
-    const seen = this.see(this.eye, viewProjection, shown);
+    const seen = this.see(this.eye, planesOf(viewProjection), shown);
     // What is picked needs no order, and may be given no eye.
     if (!picking) for (const each of seen) this.order(each, light.eye);
-    const hand = new Hand(kit, frame);
+    const hand = new Hand(kit, frame, finest);
     for (const part of parts) {
       for (const each of seen) {
         for (const drawn of partsOf(each.loaded, part)) {
@@ -398,41 +402,85 @@ export class ModelLayer {
     gl.bindVertexArray(null);
   }
 
-  /** Draws how far what is solid of the batches `shown` is from the sun, whose view this is; nothing in Classic. */
-  cast(viewProjection: mat4, shown: (batch: Batch) => boolean = () => true): void {
-    const { gl, time, sun } = this;
+  /**
+   * Draws how far what is solid of the batches `shown` is from the sun, whose view this is; nothing in Classic.
+   * @param sides The planes that bound what casts a shadow that shows.
+   */
+  cast(viewProjection: mat4, sides: Float32Array, shown: (batch: Batch) => boolean): void {
+    const { gl, sun } = this;
     if (!sun) return;
     const pass = this.kit.cast;
-    const seen = this.see(sun, viewProjection, shown);
-    for (const casting of ["whole", "cut"] as const) {
-      pass.begin(casting, this.frame(viewProjection));
-      for (const each of seen) {
-        const { solid, stored } = each.loaded;
-        const casts = solid.filter((drawn) => castingOf(drawn) === casting);
-        if (casts.length > 0) pass.use(standingOf(each));
-        for (const drawn of casts) {
-          const [first] = drawn.layers;
-          if (first) pass.draw(drawn, first.layer, textureAt(first, stored, time));
-        }
-      }
+    const seen = this.see(sun, sides, shown);
+    pass.begin(this.frame(viewProjection));
+    for (const each of seen) {
+      const standing = standingOf(each);
+      for (const drawn of each.loaded.solid) pass.add(standing, drawn);
     }
+    pass.draw();
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(null);
   }
 
-  // How the copies stand in a frame.
+  /**
+   * Draws how far the nearest of what is solid of the batches `shown` is, and nothing else of it, where that saves the card work in `draw`
+   * (ahead.ts) and nothing has been drawn yet. Gives how fine the finest of those models are, for `draw`; none is as fine as 0.
+   */
+  shape(
+    viewProjection: mat4,
+    light: Lighting,
+    shown: (batch: Batch) => boolean,
+    scale: ViewScale,
+  ): number {
+    const { gl, kit } = this;
+    const { shape, trial, geosets } = kit;
+    const { result } = trial;
+    if (result === "other" || result === "open") return 0;
+    const seen = this.see(this.eye, planesOf(viewProjection), shown);
+    const finest = finestAhead(seen, scale);
+    if (finest === 0) return 0;
+    const frame = this.frame(viewProjection);
+    const ahead = seen.filter(({ loaded }) => loaded.cover.grain <= finest);
+    gl.colorMask(false, false, false, false);
+    shape.begin(frame);
+    for (const each of ahead) {
+      const standing = standingOf(each);
+      for (const drawn of each.loaded.shaped) shape.add(standing, drawn);
+    }
+    shape.draw();
+    if (result === "untried") {
+      trial.by(() => {
+        geosets.begin({ ...frame, light, picking: false, faces: () => {} });
+        for (const each of ahead) {
+          geosets.use(standingOf(each));
+          for (const drawn of each.loaded.shaped)
+            geosets.draw(drawn, drawn.layers.slice(0, 1), true, "tried");
+        }
+      });
+      gl.depthMask(true);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+    }
+    gl.colorMask(true, true, true, true);
+    gl.disable(gl.CULL_FACE);
+    gl.bindVertexArray(null);
+    return result === "same" ? finest : 0;
+  }
+
+  // How the copies stand in a frame, with all that is new of them on the card.
   private frame(viewProjection: mat4) {
-    const { camera, time, land } = this;
+    const { camera, time, land, kit, sheet } = this;
     const { terrain, textures } = land;
-    return { viewProjection, camera, time, terrain, relief: textures.relief };
+    const frames = kit.store.send();
+    sheet.send();
+    const { relief } = textures;
+    return { viewProjection, camera, time, terrain, relief, frames, sheet: sheet.texture };
   }
 
   // The batches `shown` of which this view sees a copy, with those copies on the card.
-  private see(sight: Sight, viewProjection: mat4, shown: (batch: Batch) => boolean): Seen[] {
-    sight.turn(viewProjection);
+  private see(sight: Sight, sides: Float32Array, shown: (batch: Batch) => boolean): Seen[] {
+    sight.turn(sides);
     const found = this.loaded.flatMap((loaded): Seen[] => {
       if (!shown(loaded.batch)) return [];
-      const room = sight.see(loaded.batch, loaded.radii);
+      const room = sight.see(loaded.batch, loaded.balls);
       return room && room.count > 0 ? [{ loaded, room }] : [];
     });
     sight.send();
@@ -450,6 +498,7 @@ export class ModelLayer {
   dispose(): void {
     this.stopped = true;
     for (const loaded of this.loaded) this.drop(loaded);
+    this.sheet.dispose();
     this.eye.clear();
     this.sun?.clear();
   }
@@ -491,6 +540,8 @@ export class ModelLayer {
     const blending = blendingOf(drawn);
     const picked = pickedOf(drawn);
     const reach = reachOf(stored.model);
+    const solid = drawn.geosets.filter(({ geoset }) => geoset.solid);
+    const shaped = solid.filter(hasShape);
     this.unlit = around(this.unlit, cornersOf(batch.pieces));
     given.loaded.push({
       from,
@@ -498,12 +549,14 @@ export class ModelLayer {
       link,
       stored,
       ...drawn,
-      solid: drawn.geosets.filter(({ geoset }) => geoset.solid),
+      solid,
       blending,
       picked,
       moves: isMoving(stored.model, drawn),
       reach,
-      sheet: new CopySheet(this.gl, batch),
+      shaped,
+      cover: coverOf(shaped, reach.model),
+      copies: this.sheet.give(batch),
       ...this.standing({ reach, blending }, batch),
     });
     // What blends goes over the rest in the same order whichever came first.

@@ -10,6 +10,7 @@ import {
   numpadView,
   orbited,
   panned,
+  pixelsPerUnit,
   ray,
   turned,
   unitsPerPixel,
@@ -35,6 +36,17 @@ describe("ray", () => {
     const middle = ray(view, 800, 600, 400, 300).direction;
     const top = ray(view, 800, 600, 400, 0).direction;
     expect(top[1] ?? 0).toBeGreaterThan(middle[1] ?? 0);
+  });
+});
+
+describe("pixelsPerUnit", () => {
+  it("is how far apart two points a unit apart show where the camera looks", () => {
+    const matrix = viewProjection(down, 800, 600);
+    const across = (x: number) => {
+      const [clip = 0, , , w = 1] = vec4.transformMat4(vec4.create(), [x, 200, 0, 1], matrix);
+      return (clip / w) * 400;
+    };
+    expect(across(101) - across(100)).toBeCloseTo(pixelsPerUnit(down, 600), 3);
   });
 });
 

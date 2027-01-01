@@ -7,7 +7,7 @@ import { type MapGeoset, type MapLayer, pageAt } from "../model/model.ts";
 import { blendAs, covers } from "./blending.ts";
 import { type Lighting, setLighting } from "./lighting.ts";
 import { modelFragment, modelUniforms, modelVertex } from "./modelShader.ts";
-import type { GeosetBuffers, StoredModel } from "./modelStore.ts";
+import type { StoredModel } from "./modelStore.ts";
 import {
   is,
   modelUnits,
@@ -19,6 +19,7 @@ import {
 import { program, shaders } from "./program.ts";
 import type { SeamlessNormals } from "./seams.ts";
 import { bindTexture, type UniformsIn, uniformsOf } from "./uniforms.ts";
+import type { GeosetPlace } from "./vertices.ts";
 import { lineIndices } from "./wire.ts";
 
 /** A layer on the card: its textures, null for a map it does not have. */
@@ -35,7 +36,8 @@ export type DrawnLayer = {
 };
 
 /** A geoset of a batch on the card: its vertices, and its layers. */
-export type Drawn = GeosetBuffers & {
+export type Drawn = {
+  place: GeosetPlace;
   geoset: MapGeoset;
   layers: DrawnLayer[];
   /** Its layer that says where it is, for picking: of those that show anything one that covers or mixes with what is behind it, if it has any. */
@@ -55,6 +57,15 @@ export type ModelFrame = PosedFrame & {
   /** Is told before each layer whether it is one whose ways of facing count beside its colours (target.ts). */
   faces: (on: boolean) => void;
 };
+
+/**
+ * Whether how far a solid geoset is can be drawn ahead of it, by its first layer alone: not where that leaves no depth or minds none, or
+ * has the team's colour in place of the texture that would say where its holes are.
+ */
+export function hasShape({ layers: [first] }: Drawn): boolean {
+  if (!first || first.layer.noDepth || first.layer.overAll) return false;
+  return first.layer.blend !== blends.key || (first.bits & (is.team | is.glow)) === 0;
+}
 
 /** The texture a layer shows, `time` seconds after the clock began. */
 export function textureAt(each: DrawnLayer, stored: StoredModel, time: number): WebGLTexture {
@@ -88,8 +99,8 @@ const sources = shaders(modelVertex, modelFragment);
 export class ModelPass {
   private readonly program: WebGLProgram;
   private readonly uniforms: UniformsIn<typeof modelUniforms>;
-  /** The edges of each geoset's triangles, by its triangles' buffer, made when wireframe is first drawn. */
-  private readonly wires = new Map<WebGLBuffer, { buffer: WebGLBuffer; count: number }>();
+  /** The edges of each geoset's triangles, by its place, made when wireframe is first drawn. */
+  private readonly wires = new Map<GeosetPlace, { buffer: WebGLBuffer; count: number }>();
   private frame: ModelFrame | null = null;
   private standing: Standing | null = null;
 
@@ -118,16 +129,24 @@ export class ModelPass {
     setPosedModel(this.gl, this.uniforms, standing, this.frame?.time ?? 0);
   }
 
-  /** Draws these layers of a geoset, the first of them whole if `solid`. */
-  draw(drawn: Drawn, layers: readonly (DrawnLayer | undefined)[], solid: boolean): void {
+  /**
+   * Draws these layers of a geoset, the first of them whole if `solid`.
+   * @param ahead Whether how far it is has been drawn already, if it `hasShape`; "tried" has only what is nearer than that drawn.
+   */
+  draw(
+    drawn: Drawn,
+    layers: readonly (DrawnLayer | undefined)[],
+    solid: boolean,
+    ahead: "drawn" | "tried" | null = null,
+  ): void {
     const { gl, uniforms, frame, standing } = this;
     if (!frame || !standing) return;
     const { stored, cliff, room } = standing;
-    const { geoset, joined } = drawn;
-    gl.bindVertexArray(drawn.vao);
+    const { geoset, place, joined } = drawn;
+    gl.bindVertexArray(place.page.vao);
     if (joined) {
       this.bind(modelUnits.normals, joined.texture);
-      gl.uniform1i(uniforms.vertices, geoset.positions.length / 3);
+      gl.uniform2i(uniforms.vertices, geoset.positions.length / 3, place.first);
     }
     const own = (geoset.solid ? 0 : is.faded) | (joined ? is.joined : 0);
     layers.forEach((each, index) => {
@@ -142,16 +161,20 @@ export class ModelPass {
       else gl.enable(gl.CULL_FACE);
       if (first) blendAs(gl, blends.none);
       else blendAs(gl, covers(layer.blend) ? blends.blend : layer.blend);
+      // What is nearest is known then: only that is lit, and as this leaves no depth, the card knows so before it lights anything.
+      const settled = first && ahead !== null && hasShape(drawn);
+      if (settled) gl.depthFunc(ahead === "drawn" ? gl.EQUAL : gl.LESS);
       if (layer.overAll) gl.depthFunc(gl.ALWAYS);
       // Of what blends only a solid material that is see-through hides what comes after it (seen in 3.0.1 on wings and ghosts). To be
       // picked each does: all are drawn at once then, in any order.
-      gl.depthMask(frame.picking || ((solid || covers(layer.blend)) && !layer.noDepth));
+      const hides = (solid || covers(layer.blend)) && !layer.noDepth && !settled;
+      gl.depthMask(frame.picking || hides);
       if (frame.light.wireframe) this.drawWire(drawn, room.count);
       else {
         const { length } = geoset.indices;
-        gl.drawElementsInstanced(gl.TRIANGLES, length, gl.UNSIGNED_SHORT, 0, room.count);
+        gl.drawElementsInstanced(gl.TRIANGLES, length, gl.UNSIGNED_INT, place.start, room.count);
       }
-      if (layer.overAll) gl.depthFunc(gl.LEQUAL);
+      if (layer.overAll || settled) gl.depthFunc(gl.LEQUAL);
     });
   }
 
@@ -172,20 +195,20 @@ export class ModelPass {
     this.bind(modelUnits.emissive, emissive);
   }
 
-  // A geoset's triangles as lines; its vertex array, which is bound, gets its triangles back.
-  private drawWire({ triangles, geoset }: Drawn, copies: number): void {
+  // A geoset's triangles as lines; its page's vertex array, which is bound, gets its triangles back.
+  private drawWire({ place, geoset }: Drawn, copies: number): void {
     const { gl } = this;
-    let wire = this.wires.get(triangles);
+    let wire = this.wires.get(place);
     if (!wire) {
-      const lines = lineIndices(geoset.indices);
+      const lines = Uint32Array.from(lineIndices(geoset.indices), (corner) => place.first + corner);
       wire = { buffer: gl.createBuffer(), count: lines.length };
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wire.buffer);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, lines, gl.STATIC_DRAW);
-      this.wires.set(triangles, wire);
+      this.wires.set(place, wire);
     }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wire.buffer);
-    gl.drawElementsInstanced(gl.LINES, wire.count, gl.UNSIGNED_SHORT, 0, copies);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, triangles);
+    gl.drawElementsInstanced(gl.LINES, wire.count, gl.UNSIGNED_INT, 0, copies);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, place.page.triangles);
   }
 
   dispose(): void {

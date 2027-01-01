@@ -3,6 +3,7 @@ import type { Arrangement } from "../bridge/index.ts";
 import { type Command, type Shell, t } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import type { Layers } from "../mapView/index.ts";
+import { settings } from "../settings/index.ts";
 import { kindsSwitched, type Switch, switched } from "./layers.ts";
 import { objectOf } from "./menu.ts";
 import type { TableKind } from "./tables.svelte.ts";
@@ -361,6 +362,16 @@ function sightCommands({
       once: true,
       run: () => {
         sight.letterbox = !sight.letterbox;
+      },
+    },
+    {
+      id: "fpsCounter",
+      menu: "view.7",
+      name: t("command.fpsCounter"),
+      keys: [],
+      once: true,
+      run: () => {
+        settings.fpsCounter = !settings.fpsCounter;
       },
     },
   ];

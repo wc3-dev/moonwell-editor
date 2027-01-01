@@ -57,7 +57,7 @@ describe("Land.patch", () => {
     const whole = new Land(anyGl().gl, terrain, false);
     for (const sheet of ["heights", "relief", "slopes", "surface"] as const)
       expect(made(land)[sheet].values).toEqual(made(whole)[sheet].values);
-    expect(land.reach).toBe(whole.reach);
+    expect([land.reach, land.lowest]).toEqual([whole.reach, whole.lowest]);
     // The shadow in the patch's first tile is another one.
     expect(land.dark).not.toBe(dark);
   });

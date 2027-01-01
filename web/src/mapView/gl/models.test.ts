@@ -4,10 +4,12 @@ import type { PlacedThing } from "../../bridge/index.ts";
 import type { ParsedModel } from "../model/mdx.ts";
 import { type MapModel, mapModel } from "../model/model.ts";
 import { footman } from "../testing.ts";
+import type { DepthTrial } from "./ahead.ts";
 import { type Batch, thingBatches } from "./batches.ts";
 import type { Land } from "./land.ts";
 import type { Lighting } from "./lighting.ts";
 import type { ModelKit } from "./modelKit.ts";
+import type { ModelFrame, ModelPass } from "./modelPass.ts";
 import type { StoredModel } from "./modelStore.ts";
 import { ModelLayer, type Part } from "./models.ts";
 import type { Standing } from "./posed.ts";
@@ -16,35 +18,60 @@ import { anyGl, type FakeFloats } from "./testing.ts";
 vi.mock("./program.ts", async () => (await import("./testing.ts")).floatTextures);
 
 /** A model of one triangle that reaches 100 over the ground, or of nothing. */
-const triangle = (path: string) => {
+const triangle = (path: string, layers: object[] = []) => {
   const positions = Float32Array.from([0, 0, 0, 100, 0, 0, 0, 0, 50]);
   const geosets = path.startsWith("Nothing")
     ? []
-    : [{ solid: true, layers: [], positions, normals: positions, indices: [0, 1, 2] }];
+    : [{ solid: true, layers, positions, normals: positions, indices: [0, 1, 2] }];
   const animation = { frames: 1, poses: new Float32Array(), boneTexels: 0 };
   const model = { geosets, links: [], emitters: [], effects: false, animation };
-  return { model: model as unknown as MapModel, buffers: [{}], emitters: [] };
+  return { model: model as unknown as MapModel, geosets: [{}], emitters: [] };
 };
 
 /** A layer of models whose files arrive when the test says so, and what it draws of which of them. */
-function layer() {
-  const { gl, deleted } = anyGl();
+function layer(look?: object) {
+  const { gl: any, deleted } = anyGl();
+  const clear = vi.fn();
+  const gl = new Proxy(any, {
+    get: (target, name) => (name === "clear" ? clear : Reflect.get(target, name)),
+  });
   const arrivals = new Map<string, () => void>();
   const asked: string[] = [];
   const drawn: Standing[] = [];
+  /** What was drawn ahead of them, and how each geoset was drawn after. */
+  const ahead: unknown[] = [];
+  const ways: Parameters<ModelPass["draw"]>[3][] = [];
+  let sheet: FakeFloats | null = null;
   const kit = {
     pbr: false,
     store: {
       model: (path: string) => {
         asked.push(path);
         return new Promise((arrive) => {
-          arrivals.set(path, () => arrive(triangle(path) as unknown as StoredModel));
+          arrivals.set(path, () =>
+            arrive(triangle(path, look && [look]) as unknown as StoredModel),
+          );
         });
       },
+      send: () => null,
+      texture: async () => ({}),
       // Whatever has no layers shows as much as the test needs.
       isClear: () => false,
     },
-    geosets: { begin: () => {}, use: (standing: Standing) => drawn.push(standing), draw: () => {} },
+    geosets: {
+      begin: (frame: ModelFrame) => {
+        sheet = frame.sheet as unknown as FakeFloats;
+      },
+      use: (standing: Standing) => drawn.push(standing),
+      draw: (...[, , , way]: Parameters<ModelPass["draw"]>) => void ways.push(way),
+    },
+    shape: { begin: () => {}, add: (...each: unknown[]) => void ahead.push(each), draw: () => {} },
+    trial: {
+      result: "same" as DepthTrial["result"],
+      by: (draw: () => void) => draw(),
+    },
+    ways,
+    ahead,
   };
   const land = { terrain: { left: 0, bottom: 0 }, textures: {}, reach: 0 } as unknown as Land;
   const failed = vi.fn();
@@ -52,6 +79,7 @@ function layer() {
   const everything = mat4.ortho(mat4.create(), -5000, 5000, -5000, 5000, -5000, 5000);
   return {
     layer: made,
+    ...{ clear, kit, everything },
     asked,
     deleted,
     failed,
@@ -59,16 +87,19 @@ function layer() {
       arrivals.get(path)?.();
       await new Promise((resolve) => setTimeout(resolve));
     },
-    /** Where along x the copies drawn stand, by the textures they are read from. */
-    draw: () => {
+    /** Where along x the copies drawn stand, by the texture they are read from. */
+    draw: (finest = 0) => {
       drawn.length = 0;
-      made.draw(everything, { eye: [0, 0, 0] } as unknown as Lighting, ["solid"]);
-      return drawn.map(({ copies, room }) => {
-        const { texels } = copies as unknown as FakeFloats;
-        return [...room.kept.subarray(0, room.count)].map((copy) => texels[copy * 20 + 3]);
-      });
+      const light = { eye: [0, 0, 0] } as unknown as Lighting;
+      made.draw(everything, light, ["solid"], undefined, undefined, finest);
+      return drawn.map(({ first, room }) =>
+        [...room.kept.subarray(0, room.count)].map(
+          (copy) => sheet?.texels[(first + copy) * 20 + 3],
+        ),
+      );
     },
-    copies: () => drawn.map(({ copies }) => copies),
+    /** Where the copies of each that is drawn begin in that texture. */
+    places: () => drawn.map(({ first }) => first),
   };
 }
 
@@ -80,18 +111,17 @@ describe("ModelLayer.replace", () => {
   const batchesOf = (things: PlacedThing[], old: Batch[] = []) => thingBatches(things, old);
 
   it("draws a batch's copies at once where it draws others of its key, and leaves the rest alone", async () => {
-    const { layer: models, arrive, draw, asked, copies, deleted } = layer();
+    const { layer: models, arrive, draw, asked, places } = layer();
     models.replace(batchesOf([...trees, ...rocks]));
     void models.load([0, 0]);
     await arrive("Tree.mdl");
     await arrive("Rock.mdl");
     expect(draw()).toEqual([[10, 20], [30]]);
-    const [treeCopies, rockCopies] = copies();
+    const [, rocksAt] = places();
 
     models.replace(batchesOf([...trees, at("Tree.mdl", 4, 40), ...rocks], models.batches));
     expect(draw()).toEqual([[10, 20, 40], [30]]);
-    expect(copies()[1]).toBe(rockCopies);
-    expect(deleted).toEqual([treeCopies]);
+    expect(places()[1]).toBe(rocksAt);
     expect(asked).toEqual(["Tree.mdl", "Rock.mdl"]);
   });
 
@@ -170,21 +200,25 @@ async function shown(models: Record<string, object>, things: PlacedThing[]) {
     [];
   const pass = () => {
     let standing: Standing | undefined;
+    let sheet: FakeFloats | undefined;
     return {
-      begin: () => {},
+      begin: (frame: ModelFrame) => {
+        sheet = frame.sheet as unknown as FakeFloats;
+      },
       use: (now: Standing) => {
         standing = now;
       },
       draw: (what: object, layers: unknown) => {
         if (!standing) throw new Error("Nothing is made ready.");
-        const { texels } = standing.copies as unknown as FakeFloats;
-        const { kept, count } = standing.room;
+        const { first, room } = standing;
         drawn.push({
           what,
           layers: Array.isArray(layers)
             ? layers.map((each) => each?.layer.texture.name)
             : ["particles"],
-          at: [...kept.slice(0, count)].map((copy) => texels[copy * 20 + 3] ?? Number.NaN),
+          at: [...room.kept.slice(0, room.count)].map(
+            (copy) => sheet?.texels[(first + copy) * 20 + 3] ?? Number.NaN,
+          ),
         });
       },
     };
@@ -196,11 +230,12 @@ async function shown(models: Record<string, object>, things: PlacedThing[]) {
       const model = models[path] as OnCard["model"] | undefined;
       const known = stored.get(path);
       if (!model || known) return known ?? null;
-      const [buffers, emitters] = [model.geosets.map(() => ({})), model.emitters.map(() => ({}))];
-      const made = { model, buffers, emitters };
+      const [geosets, emitters] = [model.geosets.map(() => ({})), model.emitters.map(() => ({}))];
+      const made = { model, geosets, emitters };
       stored.set(path, made);
       return made;
     },
+    send: () => null,
     texture: async ([path = ""]: string[]) => ({ path }),
     isClear: ({ path }: { path?: string }) => path?.startsWith("Clear") ?? false,
   };
@@ -336,5 +371,66 @@ describe("a model that brings another along", () => {
     const { layer: made, key } = await shown(models, [footman({ model: "Gate.mdl" })]);
     expect(made.middleOf(key)?.[1]).toBeCloseTo(0);
     expect(made.groundReachOf(key)).toBeCloseTo(Math.hypot(100, 300));
+  });
+});
+
+describe("ModelLayer.shape", () => {
+  const trees = Array.from({ length: 4 }, (_, k) => at("Tree.mdl", k + 1, k * 10));
+  /** A view in which each tree covers so much that they are crowded, or little. */
+  const views = { crowded: { unit: 1, pixels: 100 }, free: { unit: 1, pixels: 1e6 } };
+  const whole = {
+    noDepth: false,
+    overAll: false,
+    twoSided: true,
+    blend: 0,
+    texture: { name: "Bark" },
+    hd: null,
+    pages: null,
+  };
+
+  async function forest(result: DepthTrial["result"]) {
+    const { layer: models, arrive, draw, kit, clear, everything } = layer(whole);
+    kit.trial.result = result;
+    models.replace(thingBatches(trees));
+    void models.load([0, 0]);
+    await arrive("Tree.mdl");
+    const shape = (view: keyof typeof views) =>
+      models.shape(everything, { eye: [0, 0, 0] } as unknown as Lighting, () => true, views[view]);
+    const ways = (finest: number) => {
+      kit.ways.length = 0;
+      draw(finest);
+      return kit.ways;
+    };
+    return { shape, ways, clear, ahead: kit.ahead };
+  }
+
+  it("draws how far a crowd is ahead of it, which `draw` then goes by", async () => {
+    const { shape, ways, ahead, clear } = await forest("same");
+    const finest = shape("crowded");
+    expect(finest).toBe(1);
+    expect(ahead).toHaveLength(1);
+    expect(clear).not.toHaveBeenCalled();
+    expect(ways(finest)).toEqual(["drawn"]);
+    expect(ways(0)).toEqual([null]);
+  });
+
+  it("does not where little covers another", async () => {
+    const { shape, ahead } = await forest("same");
+    expect(shape("free")).toBe(0);
+    expect(ahead).toEqual([]);
+  });
+
+  it("tries first whether the card can go by it, and leaves nothing of that", async () => {
+    const { shape, ways, ahead, clear } = await forest("untried");
+    expect(shape("crowded")).toBe(0);
+    expect(ahead).toHaveLength(1);
+    expect(clear).toHaveBeenCalledOnce();
+    expect(ways(0)).toEqual([null]);
+  });
+
+  it.each(["open", "other"] as const)("draws nothing ahead while that is %s", async (result) => {
+    const { shape, ahead } = await forest(result);
+    expect(shape("crowded")).toBe(0);
+    expect(ahead).toEqual([]);
   });
 });

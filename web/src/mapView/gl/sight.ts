@@ -2,16 +2,14 @@
  * What one kind of view, the camera's or the sun's, sees of the batches: which of each one's copies, in a list on the card
  * (copies.ts). A batch is looked through again only once the view has moved, so a view that keeps still costs nothing.
  */
-import { mat4 } from "gl-matrix";
 import type { Batch } from "./batches.ts";
 import { CopyList, type Room } from "./copies.ts";
-import { planesOf, seen } from "./culling.ts";
+import { seen } from "./culling.ts";
 
 export class Sight {
   private readonly list: CopyList;
   private readonly rooms = new Map<Batch, { room: Room; seenAt: number }>();
-  private readonly matrix = mat4.create();
-  private sides = planesOf(this.matrix);
+  private sides: Float32Array = new Float32Array(0);
   private kept = new Uint32Array(0);
   /** The number of the view it has: another once it has moved. */
   view = 0;
@@ -38,22 +36,22 @@ export class Sight {
     if (own) own.seenAt = -1;
   }
 
-  /** Looks with this view-projection matrix from now on. */
-  turn(viewProjection: mat4): void {
-    if (this.view > 0 && mat4.exactEquals(this.matrix, viewProjection)) return;
-    mat4.copy(this.matrix, viewProjection);
-    this.sides = planesOf(viewProjection);
+  /** Sees what is between these planes from now on (culling.ts). */
+  turn(sides: Float32Array): void {
+    const before = this.sides;
+    if (sides.length === before.length && sides.every((part, at) => part === before[at])) return;
+    this.sides = sides;
     this.view++;
   }
 
-  /** The room of a batch with the copies seen, for `radii` how far each one reaches. `send` puts them on the card. */
-  see(batch: Batch, radii: Float32Array): Room | null {
+  /** The room of a batch with the copies seen, by their balls (culling.ts). `send` puts them on the card. */
+  see(batch: Batch, balls: Float32Array): Room | null {
     const own = this.rooms.get(batch);
     if (!own) return null;
     if (own.seenAt === this.view) return own.room;
     own.seenAt = this.view;
     if (this.kept.length < batch.count) this.kept = new Uint32Array(batch.count);
-    const count = seen(batch.instances, radii, this.sides, this.kept);
+    const count = seen(balls, this.sides, this.kept);
     this.list.fill(own.room, this.kept, count);
     return own.room;
   }

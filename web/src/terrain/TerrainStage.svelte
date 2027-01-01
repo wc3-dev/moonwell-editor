@@ -7,6 +7,7 @@
  */
 import { dialogOpen, type OpenMenu, PopMenu, type Shell, t } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
+import { settings } from "../settings/index.ts";
 import Dialogs from "./dialogs/Dialogs.svelte";
 import Gizmo from "./Gizmo.svelte";
 import { isHandle, isRing } from "./gizmo.ts";
@@ -87,6 +88,21 @@ function onkeydown(event: KeyboardEvent): void {
 }
 
 const room = $state({ width: 0, height: 0 });
+
+/** How many frames a second the map is drawn, while the user wants to see it. */
+let rate = $state<number | null>(null);
+
+$effect(() => {
+  if (!settings.fpsCounter) return;
+  const { view } = editor;
+  view.heard = (now) => {
+    rate = now;
+  };
+  return () => {
+    view.heard = null;
+    rate = null;
+  };
+});
 </script>
 
 <svelte:window {onkeydown} />
@@ -131,6 +147,13 @@ const room = $state({ width: 0, height: 0 });
       <p class="m-0 rounded-ui bg-panel/90 px-2 py-1 {warn ? 'text-warning' : 'text-muted'}">{text}</p>
     {/each}
   </div>
+  {#if rate !== null}
+    <p
+      class="pointer-events-none absolute right-3 top-3 m-0 rounded-ui bg-panel/90 px-2 py-1 font-mono text-mono text-normal"
+    >
+      {t("terrain.fps", { rate })}
+    </p>
+  {/if}
   {#if editor.minimap}<Minimap {editor} {room} />{/if}
   {#if named}
     <p

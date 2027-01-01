@@ -23,6 +23,7 @@ import {
   viewProjection,
 } from "./camera.ts";
 import { fitToScreen, watchSize } from "./canvasSize.ts";
+import { FrameRate } from "./frameRate.ts";
 import { GlHost } from "./gl/host.ts";
 import { readPathing } from "./gl/overlay.ts";
 import { startPrograms } from "./gl/program.ts";
@@ -154,6 +155,8 @@ export class MapView {
   #drawn = Number.NEGATIVE_INFINITY;
   #urgent = false;
   #attached = false;
+  /** Counts the frames while somebody wants to know. */
+  #rate: FrameRate | null = null;
   /** Every file that it has asked for, also those that are not there. */
   readonly #asked = new Set<string>();
 
@@ -175,6 +178,7 @@ export class MapView {
     holder.append(this.canvas);
     const unwatch = watchSize(this.canvas, (size) => this.#fit(size));
     this.#attached = true;
+    this.#rate?.restart();
     this.#fit();
     this.#redraw();
     return () => {
@@ -788,6 +792,12 @@ export class MapView {
     this.#renderer?.update(part);
   }
 
+  /** Hears twice a second how many frames a second are drawn, and has the view draw all the time; null for no more of it. */
+  set heard(tell: ((rate: number) => void) | null) {
+    this.#rate = tell && new FrameRate(tell);
+    this.#redraw();
+  }
+
   #fit(size?: ResizeObserverSize): void {
     if (!fitToScreen(this.canvas, size)) return;
     this.#host.moved();
@@ -807,7 +817,7 @@ export class MapView {
       }
       this.#draw(now);
       // Animations and water keep it drawing, a frame at a time.
-      if (this.#renderer?.moving) this.#redraw();
+      if (this.#renderer?.moving || this.#rate) this.#redraw();
     });
   };
 
@@ -815,6 +825,7 @@ export class MapView {
     this.#drawn = now;
     this.#urgent = false;
     this.#renderer?.draw(this.#camera, this.canvas.width, this.canvas.height, now);
+    this.#rate?.drew(now);
   }
 }
 

@@ -84,16 +84,25 @@ describe("CopySheet", () => {
     });
     return { instances, count: numbers.length };
   };
+  /** A sheet with the copies of each of these, as it is on the card. */
+  const sheetOf = (...batches: ReturnType<typeof line>[]) => {
+    const { gl, deleted } = anyGl();
+    const sheet = new CopySheet(gl);
+    const places = batches.map((each) => sheet.give(each));
+    sheet.send();
+    return { sheet, deleted, places };
+  };
   const upTo = (count: number) => Array.from({ length: count }, (_, copy) => copy + 1);
   const textureOf = ({ texture }: CopySheet) => texture as unknown as FakeFloats;
-  const copyAt = (sheet: CopySheet, x: number, row: number) => {
-    const { width, texels } = textureOf(sheet);
-    const at = (row * width + x * 5) * 4;
+  /** The numbers of a copy by its place among all of the sheet's. */
+  const copyAt = (sheet: CopySheet, copy: number) => {
+    const { texels } = textureOf(sheet);
+    const at = copy * 5 * 4;
     return [...texels.subarray(at, at + 20)].map((part) => Math.round(part * 10) / 10);
   };
 
   it("has the rows of a copy's matrix, its tint and number, and its team", () => {
-    expect(copyAt(new CopySheet(anyGl().gl, line(1, 2)), 1, 0)).toEqual([
+    expect(copyAt(sheetOf(line(1, 2)).sheet, 1)).toEqual([
       ...[1, 0, 0, 2],
       ...[0, 1, 0, 20],
       ...[0, 0, 1, 30],
@@ -102,27 +111,61 @@ describe("CopySheet", () => {
     ]);
   });
 
-  it("goes on in the next row", () => {
-    const sheet = new CopySheet(anyGl().gl, line(...upTo(300)));
-    expect(textureOf(sheet)).toMatchObject({ width: 256 * 5, height: 2 });
-    expect(copyAt(sheet, 0, 1)[15]).toBe(257);
+  it("has the copies of every batch in one texture, each where its place says", () => {
+    const { sheet, places } = sheetOf(line(...upTo(300)), line(7), line(8, 9));
+    expect(textureOf(sheet)).toMatchObject({ width: 256 * 5 });
+    expect(copyAt(sheet, 256)[15]).toBe(257);
+    expect(places.map(({ first }) => copyAt(sheet, first)[3])).toEqual([1, 7, 8]);
   });
 
   it("writes only the rows with copies that an edit has changed", () => {
-    const { gl, deleted } = anyGl();
     const numbers = [0, ...upTo(999)];
-    const sheet = new CopySheet(gl, line(...numbers));
+    const { sheet, deleted, places } = sheetOf(line(...numbers), line(5));
     const { texture } = sheet;
-    sheet.take(line(...numbers));
+    const [before] = places;
+    if (!before) throw new Error("no place");
+    let place = sheet.take(before, line(...numbers));
+    sheet.send();
     expect(textureOf(sheet).written).toEqual([]);
-    sheet.take(line(...numbers.with(300, 7).with(600, 8)));
-    expect(textureOf(sheet).written).toEqual([{ from: 1, to: 2 }]);
-    expect(copyAt(sheet, 600 - 512, 2)[3]).toBe(8);
-    // It has room for some more in its last row.
-    sheet.take(line(...upTo(1001)));
-    expect([sheet.texture, deleted]).toEqual([texture, []]);
-    sheet.take(line(...upTo(1025)));
+    place = sheet.take(place, line(...numbers.with(10, 6).with(300, 7).with(600, 8)));
+    sheet.send();
+    expect(textureOf(sheet).written).toEqual([{ from: 0, to: 2 }]);
+    expect(copyAt(sheet, 600)[3]).toBe(8);
+    // There is room for some more.
+    place = sheet.take(place, line(...upTo(1001)));
+    sheet.send();
+    expect([sheet.texture, place.first, deleted]).toEqual([texture, before.first, []]);
+  });
+
+  it("gives a batch that has outgrown its room another one, and that to the next", () => {
+    const { sheet, places } = sheetOf(line(1, 2), line(3));
+    const [pair, one] = places;
+    if (!pair || !one) throw new Error("no places");
+    const more = sheet.take(pair, line(1, 2, 4));
+    sheet.send();
+    expect([0, 1, 2].map((copy) => copyAt(sheet, more.first + copy)[3])).toEqual([1, 2, 4]);
+    expect(copyAt(sheet, one.first)[3]).toBe(3);
+    expect(sheet.give(line(5, 6)).first).toBe(pair.first);
+  });
+
+  it("makes its texture anew where there is no room left, with all that it had", () => {
+    const { sheet, deleted } = sheetOf(line(...upTo(256)));
+    const { texture } = sheet;
+    const next = sheet.give(line(7));
+    sheet.send();
     expect(deleted).toEqual([texture]);
-    expect(copyAt(sheet, 0, 4)[15]).toBe(1025);
+    expect([copyAt(sheet, 255)[3], copyAt(sheet, next.first)[3]]).toEqual([256, 7]);
+  });
+
+  it("makes it once for batches that it was told of", () => {
+    const { gl, deleted } = anyGl();
+    const sheet = new CopySheet(gl);
+    const batches = [line(...upTo(200)), line(...upTo(100)), line(1)];
+    sheet.reserve(batches.map(({ count }) => count));
+    for (const batch of batches) {
+      sheet.give(batch);
+      sheet.send();
+    }
+    expect(deleted).toEqual([]);
   });
 });

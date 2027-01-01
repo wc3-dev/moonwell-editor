@@ -72,6 +72,8 @@ const table = {
   ),
   /** Whether the round brush is World Editor's, and not a true circle (mdlsvensson, 2026-12-27). */
   worldEditorCircle: setting<boolean>("terrain.worldEditorCircle", false, flag),
+  /** Whether the map says how many frames a second it is drawn. */
+  fpsCounter: setting<boolean>("terrain.fpsCounter", false, flag),
   /** Whose colour a model shows in where no player owns it, by the colour's id (mdlsvensson, 2026-10-29). */
   teamColor: setting<string>("objects.teamColor", "red", oneOf(playerColors.map(({ id }) => id))),
   /** Whether the objects World Editor does not show are listed. */

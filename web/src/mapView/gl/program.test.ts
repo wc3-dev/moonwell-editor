@@ -21,6 +21,7 @@ function context(linear = false, broken = false) {
     getProgramParameter: vi.fn(() => !broken),
     getShaderInfoLog: ({ type }: { type: number }) => (type === 2 ? "No such name." : ""),
     getProgramInfoLog: () => "It does not link.",
+    getExtension: () => null,
   };
   return { gl: gl as unknown as WebGL2RenderingContext, sources, calls: gl, count: () => made };
 }
@@ -38,14 +39,15 @@ const two = shaders(
 const passes = import.meta.glob(["./*.ts", "!./*.test.ts"], { eager: true });
 
 describe("the shader programs", () => {
-  it("declare every attribute before they use gl_InstanceID", () => {
+  it("declare every attribute before they use the number of a copy or a draw", () => {
     expect(Object.keys(passes)).toContain("./castPass.ts");
     const { gl, sources } = context();
     startPrograms(gl, false);
-    const numbered = sources.filter((source) => source.includes("gl_InstanceID"));
+    const numbers = /\bgl_InstanceID\b|(?<!int )\bdrawn \*/;
+    const numbered = sources.filter((source) => numbers.test(source));
     expect(numbered.length).toBeGreaterThanOrEqual(4);
     for (const source of numbered) {
-      const after = source.slice(source.indexOf("gl_InstanceID"));
+      const after = source.slice(source.search(numbers));
       expect(after.match(/^layout\(location = \d+\) in .*$/gm)).toBeNull();
     }
   });

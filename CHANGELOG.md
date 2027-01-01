@@ -13,6 +13,7 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
   - doodads and destructibles come along, with the maps' own types, models and textures. Two maps can have different ones by the same id or name,
   - gates, walls and bridges of a map that is turned or mirrored become those that lie the new way, such as "Gate (Vertical)" for "Gate (Horizontal)",
   - the maps that are joined stay as they are. Their units, regions, triggers and settings are not joined.
+- **FPS counter**, in the View menu, shows over the map how many frames a second it is drawn.
 - **Map Settings**, in the File menu (Ctrl+.), with everything that World Editor's Scenario menu sets. They are a tab of the Settings window,
   beside Preferences, with a menu at its left:
   - the map's name, suggested players, description and author,
@@ -32,6 +33,8 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 
 ### Changed
 
+- Maps are drawn faster in Reforged and Definitive Edition, and look the same: large ones about twice as fast once much of them shows, and
+  ones with thick forests up to half again as fast.
 - Preferences is a tab of the Settings window. It has a menu at its left in place of tabs, and stays the same size whichever part shows.
 - The Map menu is the Tools menu, with Find and Replace, Cliff Levels and Heights, and Update Minimap. The item tables and random groups are
   in the contents of the Terrain Editor, where they were too.
