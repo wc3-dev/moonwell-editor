@@ -416,6 +416,37 @@ public sealed class InfoSheetTests : IDisposable
         Assert.Equal(MapInfoFormatVersion.v25, _map.Info.FormatVersion);
     }
 
+    // Somebody wrote it behind World Editor's lines.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_weathers_variable_stays_while_a_line_in_main_uses_it(bool lua)
+    {
+        using var map = new SettingsMap(lua: lua);
+        var (file, own, local, next) = lua
+            ? ("war3map.lua", "MyWeather(we)", "local we\r\n", "SetAmbientDaySound(")
+            : ("war3map.j", "    call MyWeather( we )", "    local weathereffect we\r\n", "    call SetAmbientDaySound(");
+        map.Set(SettingSheet.Options, "weather", "SNbs");
+        map.Save();
+        map.Put(file, map.Text(file)!.Replace(next, own + "\r\n" + next, StringComparison.Ordinal));
+
+        map.Set(SettingSheet.Options, "weather", null);
+        Assert.Equal("", map.Save());
+        Assert.Contains(local, map.Text(file), StringComparison.Ordinal);
+        Assert.DoesNotContain("AddWeatherEffect", map.Text(file), StringComparison.Ordinal);
+
+        // The rest goes on being written, and the weather comes back.
+        map.Set(SettingSheet.Options, "weather", "RAhr");
+        Assert.Equal("", map.Save());
+        Assert.Contains("RAhr", map.Text(file), StringComparison.Ordinal);
+        Assert.Equal(2, map.Text(file)!.Split(local).Length);
+
+        map.Put(file, map.Text(file)!.Replace(own + "\r\n", "", StringComparison.Ordinal));
+        map.Set(SettingSheet.Options, "weather", null);
+        Assert.Equal("", map.Save());
+        Assert.DoesNotContain(local, map.Text(file), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_weather_and_the_fog_are_in_the_script()
     {
