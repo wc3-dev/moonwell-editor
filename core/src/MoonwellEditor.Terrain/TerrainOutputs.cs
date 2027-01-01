@@ -236,7 +236,7 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
     {
         try
         {
-            using var reader = new BinaryReader(new MemoryStream(file));
+            using var reader = new FileReader(new MemoryStream(file));
             var placed = reader.ReadMapDoodads();
             placed.Doodads.ForEach(each => ScriptMade.Set(each, made: true));
             return Bytes(writer => writer.Write(placed));
