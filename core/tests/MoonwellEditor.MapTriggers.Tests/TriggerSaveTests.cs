@@ -64,6 +64,19 @@ public sealed class TriggerSaveTests
         Assert.Contains(new MapThing("camerasetup", "gg_cam_Intro_Camera_01", "Intro Camera 01"), map.Triggers.Names.Things);
     }
 
+    // As when the game was updated beside the editor, which then does not find its files where they were. A save asks for the triggers to
+    // tell whether the map is a melee map.
+    [Fact]
+    public void A_map_is_saved_when_the_games_list_of_functions_cannot_be_read()
+    {
+        using var map = EditedMap.Small(functions: _ => throw new InvalidDataException("a file is not BLTE-encoded"));
+        map.Cameras(cameras => cameras.Add(new Camera { Name = "Intro" }));
+
+        Assert.Equal("", map.Save());
+
+        Assert.Contains("gg_cam_Intro", map.Script);
+    }
+
     [InstallFact]
     public void An_edit_is_unsaved_until_it_is_undone()
     {
