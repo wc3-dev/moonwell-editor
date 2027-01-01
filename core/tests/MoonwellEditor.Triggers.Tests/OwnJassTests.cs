@@ -41,6 +41,16 @@ public sealed class OwnJassTests
         Assert.True(code.Starts);
     }
 
+    // World Editor takes none, but a map of another tool can have one.
+    [Fact]
+    public void The_name_of_a_trigger_with_a_line_break_is_one_line()
+    {
+        AddText("");
+        _document.State.Items.OfType<TriggerDefinition>().Single().Name = "One\r\nTwo";
+
+        Assert.Contains("// Trigger: One Two", Code().Functions);
+    }
+
     [Fact]
     public void Another_text_can_have_the_function_that_starts_a_trigger()
     {

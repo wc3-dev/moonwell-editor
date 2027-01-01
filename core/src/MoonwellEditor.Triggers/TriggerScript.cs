@@ -148,14 +148,15 @@ internal sealed partial class TriggerScript
 
     private static List<string> Comment(TriggerDefinition trigger)
     {
+        var title = "// Trigger: " + ScriptCode.OneLine(trigger.Name);
         if (string.IsNullOrEmpty(trigger.Description))
         {
-            return [Rule, "// Trigger: " + trigger.Name, Rule];
+            return [Rule, title, Rule];
         }
 
         // World Editor leaves its empty lines out, but for one that it starts with.
         var lines = ScriptText.Lines(trigger.Description).Where((line, at) => at == 0 || line.Length > 0);
-        return [Rule, "// Trigger: " + trigger.Name, "//", .. lines.Select(line => "// " + line), Rule];
+        return [Rule, title, "//", .. lines.Select(line => "// " + line), Rule];
     }
 
     private string ScriptTypeOf(VariableDefinition variable) => _catalog.Type(variable.Type)?.Script ?? variable.Type;

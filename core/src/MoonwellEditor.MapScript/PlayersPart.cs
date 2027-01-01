@@ -191,7 +191,7 @@ internal sealed class PlayersPart : PlacedPart
                 continue;
             }
 
-            writer.WriteComment($"Force: {force.Name}");
+            writer.WriteComment($"Force: {ScriptCode.OneLine(force.Name)}");
             foreach (var player in players)
             {
                 writer.WriteCall("SetPlayerTeam", Player(player), JassLiteral.Int(team));

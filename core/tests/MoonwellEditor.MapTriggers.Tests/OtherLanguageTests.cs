@@ -1,7 +1,9 @@
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Triggers;
+using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Info;
+using War3Net.Common.Extensions;
 using Xunit.Abstractions;
 
 namespace MoonwellEditor.MapTriggers.Tests;
@@ -47,6 +49,26 @@ public sealed class OtherLanguageTests(ITestOutputHelper output)
 
         Assert.Contains("globals(function(_ENV)", map.Script, StringComparison.Ordinal);
         Assert.Null(map.Triggers.AgainstOtherLanguage());
+    }
+
+    // World Editor takes none, but a map of another tool can have one.
+    [Fact]
+    public void A_name_with_a_line_break_is_no_code()
+    {
+        using var map = EditedMap.Small();
+        map.Info(info =>
+        {
+            Switch(info);
+            info.Forces[0].Name = "One\r\nTwo";
+            info.RandomUnitTables!.Add(new RandomUnitTable
+            {
+                Name = "Three\nFour", Types = { WidgetType.Unit }, UnitSets = { new RandomUnitSet { Chance = 100, UnitIds = ["hfoo".FromRawcode()] } },
+            });
+        });
+        map.Save();
+
+        Assert.Contains("// Force: One Two\n", map.Script, StringComparison.Ordinal);
+        Assert.Contains("// Group 0 - Three Four\n", map.Script, StringComparison.Ordinal);
     }
 
     [InstallFact]

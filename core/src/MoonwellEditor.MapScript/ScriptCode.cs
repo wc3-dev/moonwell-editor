@@ -20,6 +20,9 @@ public static partial class ScriptCode
     public static HashSet<string> CallsIn(IEnumerable<string> lines) =>
         Call().Matches(Of(lines, lua: false)).Select(match => match.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
 
+    /// <summary>A name for a comment: the rest of one with a line break, which another program can give it, would be code.</summary>
+    public static string OneLine(string name) => name.ReplaceLineEndings(" ");
+
     /// <summary>
     /// JASS that War3Net's parser gets through when the game does: it does not know the operator <c>%</c>, and gets one of the same rank.
     /// </summary>
