@@ -187,6 +187,17 @@ describe("a file that another program saved just before", () => {
     await expect.poll(() => file.values).toEqual({ a: 1, mine: true, b: 2, c: 3 });
   });
 
+  test("is not given a change that was taken back before the answer", async () => {
+    const disk = new Disk('{"a": 1}');
+    disk.text = '{"a": 1, "mine": true}';
+    file.change({ b: 2 });
+    file.take(disk.text);
+    file.change({ b: undefined });
+    await new Promise((done) => setTimeout(done, 20));
+    expect(disk.values).toEqual({ a: 1, mine: true });
+    expect(file.values).toEqual({ a: 1, mine: true });
+  });
+
   test("that has a mistake in it is left alone, as with every change until that is gone", async () => {
     const disk = new Disk('{"a": 1}');
     disk.text = '{"a": 1, "mine": ';
