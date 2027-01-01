@@ -568,6 +568,21 @@ public sealed class ThingEditsTests
         Assert.Equal(mark == null ? [] : [mark.Value], Minimap.MarksOf(made.Terrain.State).Select(each => each.IconType));
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(int.MinValue)]
+    [InlineData(99)]
+    public void A_start_location_of_a_player_that_there_is_not_has_a_white_mark_on_the_minimap(int owner)
+    {
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        made.Put(Grids.Flat(33, 33));
+        made.Put(Unit(ThingRules.StartLocation, owner));
+
+        Assert.Empty(made.Terrain.Drawn(GraphicsMode.Sd).Scene.Problems);
+        var mark = Assert.Single(Minimap.MarksOf(made.Terrain.State));
+        Assert.Equal((PreviewIconType.PlayerStartLocation, 0xFFFFFF), (mark.IconType, mark.Color.ToArgb() & 0xFFFFFF));
+    }
+
     // Where World Editor has them in (2)ConcealedHill, in OrcX02_02, above the playable area, and in (8)ChimneyIsles_S2_v1.3.
     [Theory]
     [InlineData(-2560, 5056, 76, 20, -5120, -6528, 5120, 6016)]
