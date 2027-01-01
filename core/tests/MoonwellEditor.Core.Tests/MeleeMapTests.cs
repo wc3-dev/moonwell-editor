@@ -120,6 +120,30 @@ public sealed class MeleeMapTests : IDisposable
         await Stays("terrain.remove", new { numbers = new[] { _startsNumber } });
     }
 
+    // Units go over a bridge, but no town is built on one: not on its walls, nor on the way between them. The slanted one has empty corners.
+    [InstallFact]
+    public async Task A_bridge_leaves_no_room_for_a_town()
+    {
+        await Open();
+        const string NoRoom = "a start location with no room for a town";
+
+        await Gone(NoRoom, "terrain.place", Placed("destructable", "YT16", 27, 32, 0));
+        await Gone(NoRoom, "terrain.place", Placed("destructable", "YT16", 27, 480, 0));
+        await Stays("terrain.place", Placed("destructable", "YT16", 27, 544, 0));
+        await Gone(NoRoom, "terrain.place", Placed("destructable", "YT16", 27, 32, 704));
+        await Stays("terrain.place", Placed("destructable", "YT16", 27, 32, 768));
+        await Gone(NoRoom, "terrain.place", Placed("destructable", "YT17", 27, 576, 576));
+        await Stays("terrain.place", Placed("destructable", "YT17", 27, -512, 512));
+        await Gone(NoRoom, "terrain.place", Placed("destructable", "DTrf", 27, 320, 0));
+        await Stays("terrain.place", Placed("destructable", "DTrf", 27, 384, 0));
+
+        // What is left of a broken one lies wider.
+        var numbers = await _page.Ask("terrain.place", Placed("destructable", "YT17", 27, 0, 768));
+        Assert.Equal("", await Save());
+        Assert.True(Marked);
+        await Gone(NoRoom, "terrain.setProperties", new { numbers, values = new { life = 0 } });
+    }
+
     // Under Frozen Throne the game has other tables for a melee map.
     [InstallFact]
     public async Task A_map_that_is_saved_at_its_own_place_has_the_options_of_after_the_save()

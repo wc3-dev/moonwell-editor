@@ -7,8 +7,8 @@ namespace MoonwellEditor.Terrain;
 
 /// <summary>
 /// Whether a town's hall can stand at a start location, without which World Editor takes the map for no melee map: all of the 16 by 16
-/// cells round it can be built on, no destructable takes any of them up, and no gold mine is near. Other units do not matter, nor do
-/// buildings, not even right on it (3.0.1, asked with one thing at a time, 2026-12-29).
+/// cells round it can be built on, no destructable takes any of them up, not even a bridge, and no gold mine is near. Other units do not
+/// matter, nor do buildings, not even right on it (3.0.1, asked with one thing at a time, 2026-12-29; bridges 2026-12-31).
 /// </summary>
 internal static class TownRoom
 {
@@ -32,7 +32,7 @@ internal static class TownRoom
     public static IEnumerable<Vector2> Among(TerrainState state, IReadOnlyCollection<Vector2> places)
     {
         List<Vector2> mines = [.. state.Things.All.Values.Where(thing => thing is UnitData && thing.TypeId == GoldMine).Select(ThingEdits.PlaceOf)];
-        var things = new Crowding(state, places);
+        var things = new Crowding(state, places, bridges: true);
         return places.Where(place => IsBuildable(state.NeedGround(), place)
             && !things.AnyDestructableIn(place, Hall)
             && mines.TrueForAll(mine => Vector2.Distance(mine, place) >= FromMine));

@@ -53,6 +53,7 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - A map opens and saves at once whose strings file or script has texts without an end, or thousands of empty lines. It took minutes.
 - A map with huge pictures no longer takes all the memory: pictures of more than 4096 by 4096 pixels are not shown.
 - A file in a map that unpacks to more than 256 MB is named as damaged and left as it is, so that it cannot use up the computer's memory.
+- A map with a start location on a bridge, or too near one for a town, no longer counts as a melee map after a save, as in World Editor.
 - Units and items placed in a map with Frozen Throne data that stopped being a melee map are in the game.
 - A map can be saved when a file of the game cannot be read, as after an update of the game beside the editor.
 - A save is no longer told as failed when another program, such as a virus scanner, opens the map right after it.
