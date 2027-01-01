@@ -50,6 +50,8 @@ internal static class OftenUsed
         ["AddHeroXPSwapped"] = "give exp level",
         ["EnableTrigger"] = "enable",
         ["DisableTrigger"] = "disable",
+        ["ShowUnitShow"] = "show",
+        ["IssueImmediateOrder"] = "stop",
         ["TriggerRegisterAnyUnitEventBJ"] = "dies killed attacked casts any",
     };
 
@@ -60,6 +62,7 @@ internal static class OftenUsed
         ["DisableTrigger"] = "disable trigger",
         ["DisplayTextToForce"] = "show text",
         ["StartTimerBJ"] = "create timer",
+        ["SetTimeOfDay"] = "set game time",
         ["CustomVictoryBJ"] = "end game",
         ["CustomDefeatBJ"] = "end game",
     };
