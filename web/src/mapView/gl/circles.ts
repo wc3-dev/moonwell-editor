@@ -67,14 +67,19 @@ export function circleCorners(
   terrain: Terrain,
   water: boolean,
 ): Float32Array {
-  const { left, bottom } = terrain;
+  const { left, bottom, columns, rows } = terrain;
   const numbers: number[] = [];
   for (const { x, y, across } of circles) {
     const [west, south] = [x - across / 2, y - across / 2];
     const [firstColumn, firstRow] = [(west - left) / tileSize, (south - bottom) / tileSize];
     const tiles = across / tileSize;
-    for (let row = Math.floor(firstRow); row < firstRow + tiles; row++) {
-      for (let column = Math.floor(firstColumn); column < firstColumn + tiles; column++) {
+    // No further than a tile past the map's edges, however large a type says that its circle is.
+    const [lastColumn, lastRow] = [
+      Math.min(firstColumn + tiles, columns),
+      Math.min(firstRow + tiles, rows),
+    ];
+    for (let row = Math.max(Math.floor(firstRow), -1); row < lastRow; row++) {
+      for (let column = Math.max(Math.floor(firstColumn), -1); column < lastColumn; column++) {
         for (const [right, above] of tileTriangles) {
           const [cornerX, cornerY] = [
             left + (column + right) * tileSize,
