@@ -22,7 +22,6 @@ import NewMap from "./NewMap.svelte";
 import Palette from "./Palette.svelte";
 import Questions from "./Questions.svelte";
 import StatusBar from "./StatusBar.svelte";
-import SubjectView from "./SubjectView.svelte";
 import type { EditorShell } from "./shell.svelte.ts";
 import TopBar from "./TopBar.svelte";
 import Workspace from "./Workspace.svelte";
@@ -166,9 +165,4 @@ function onmouseup(event: MouseEvent): void {
 {:else if shell.dialog === "newMap"}
   <NewMap {shell} />
 {/if}
-<div class="contents" inert={shell.session.opening}>
-  {#each shell.subjects as { dialogs }, at (at)}
-    {#if dialogs}<SubjectView view={dialogs} />{/if}
-  {/each}
-</div>
 <Questions session={shell.session} />

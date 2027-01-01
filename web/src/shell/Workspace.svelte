@@ -2,9 +2,9 @@
 /**
  * The areas between the top bar and the status bar: contents, the stage with its toolbar, the shelf under it, and the
  * inspector. A page says what it has for each. The console has the shelf's place while it is open, and stays on the page while
- * it is not, as shells run in it.
+ * it is not, as shells run in it. The dialogs that can open over any page are here too.
  */
-import type { AreaName } from "../controls/index.ts";
+import { type AreaName, holdDialogs } from "../controls/index.ts";
 import Edge from "./Edge.svelte";
 import Folds from "./Folds.svelte";
 import StartPage from "./StartPage.svelte";
@@ -17,7 +17,9 @@ const { areas, console, page } = $derived(shell);
 const shows = (area: AreaName) => page?.[area] !== undefined && !areas.isFolded(area);
 const consoleShows = $derived(console?.open === true);
 
-// While another map opens the areas take no key and no click (`Session.opening`). What has the focus loses it to that, and gets it back.
+// While another map opens the areas and the pages' dialogs take no key and no click (`Session.opening`). What has the focus loses it
+// to that, and gets it back.
+holdDialogs(() => shell.session.opening);
 $effect(() => {
   if (!shell.session.opening) return;
   const before = document.activeElement;
@@ -91,3 +93,6 @@ const rows = $derived(
     </div>
   {/if}
 </main>
+{#each shell.subjects as { dialogs }, at (at)}
+  {#if dialogs}<SubjectView view={dialogs} />{/if}
+{/each}
