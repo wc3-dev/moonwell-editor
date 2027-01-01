@@ -30,7 +30,8 @@ dotnet run --project app/src/MoonwellEditor.App -c Release -- "C:\Maps\Arena.w3x
 Until 0.3.1 the three folders were repositories of their own. The editor before it was rewritten, up to 0.2.2, is in the
 [history](https://github.com/wc3-dev/moonwell-editor/tree/v0.2.2) too.
 
-`git log` of a folder ends where it was moved here. For a file, `git log --follow` and `git blame` go on past that.
+The commits up to 2027-01-01 were put together by the time they were made, with the messages of all. The single ones up to 0.4.2
+are still there at the tags of the releases.
 
 ## Licence
 
