@@ -50,6 +50,18 @@ public sealed class OwnJassTests
         Assert.Contains("    call InitTrig_Untitled_Trigger_001(  )", Code().Functions);
     }
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("//\n")]
+    public void Many_lines_without_code_are_read_in_a_time_that_grows_with_them(string line)
+    {
+        AddText(string.Concat(Enumerable.Repeat(line, 30_000)));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.DoesNotContain("    call InitTrig_Untitled_Trigger_001(  )", Code().Functions);
+        Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(5));
+    }
+
     // World Editor writes the map's own script as a format, and the custom scripts as they are (seen in 3.0.1).
     [Theory]
     [InlineData(ScriptLanguage.Jass)]

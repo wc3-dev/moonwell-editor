@@ -125,10 +125,10 @@ internal sealed partial class TriggerScript
         .ToHashSet(StringComparer.Ordinal);
 
     // Without a space or a tab after it, //! starts a comment as any other.
-    [GeneratedRegex(@"^\s*(?:library|library_once|scope|struct|module|interface|globals)\b|^\s*//![ \t]", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^[^\S\n]*(?:(?:library|library_once|scope|struct|module|interface|globals)\b|//![ \t])", RegexOptions.Multiline)]
     private static partial Regex VJass();
 
-    [GeneratedRegex(@"^\s*(?:constant\s+)?function\s+(InitTrig_\w+)", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^[^\S\n]*(?:constant\s+)?function\s+(InitTrig_\w+)", RegexOptions.Multiline)]
     private static partial Regex StartsTrigger();
 
     // Where War3Net's parser stopped.

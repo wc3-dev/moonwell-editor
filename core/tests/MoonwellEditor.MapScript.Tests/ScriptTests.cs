@@ -228,6 +228,36 @@ public sealed class ScriptTests
         Assert.Contains("function main()\n    InitBlizzard()\n    InitGlobals()\n    InitCustomTriggers()\nend\n", written);
     }
 
+    [Theory]
+    [InlineData("\"", "\\\"", false)]
+    [InlineData("\"", "\\\"", true)]
+    [InlineData("'", "\\'", true)]
+    public void A_string_that_never_ends_is_looked_through_in_a_time_that_grows_with_the_script(string start, string rest, bool lua)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var code = ScriptCode.Of([start + string.Concat(Enumerable.Repeat(rest, 40_000))], lua);
+
+        Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(2));
+        Assert.Equal("", code.Trim());
+    }
+
+    [Theory]
+    [InlineData("  call Say( \"a  \\\"b\" , 1 )", "callSay(\"a  \\\"b\",1)")]
+    [InlineData("  call Say( \"a  \\\"b , 1 )", "callSay(\"a\\\"b,1)")]
+    public void A_line_is_compared_without_the_spaces_outside_the_strings_that_end_in_it(string line, string plain) =>
+        Assert.Equal(plain, Content.Plain(line));
+
+    [Fact]
+    public void A_line_with_a_string_that_never_ends_is_compared_in_a_time_that_grows_with_it()
+    {
+        var line = "\"" + string.Concat(Enumerable.Repeat("\\\"", 40_000));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.Equal(line, Content.Plain(line));
+        Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(2));
+    }
+
     private static readonly TriggerCode First = new(
         ["    integer udg_Count= 0"],
         ["    trigger gg_trg_First = null"],

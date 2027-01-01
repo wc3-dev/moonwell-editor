@@ -29,19 +29,21 @@ public static partial class ScriptCode
     [GeneratedRegex(@"(?<![\w.])(?!(?:if|elseif|exitwhen|return|and|or|not|set)\b)([A-Za-z]\w*)\s*\(|\bfunction\s+(?<1>\w+)(?!\w|\s+takes\b)")]
     private static partial Regex Call();
 
-    [GeneratedRegex("""%|//[^\n]*|"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\n]*'""", RegexOptions.Singleline)]
+    [GeneratedRegex("""%|//[^\n]*|"[^"\\]*(?:\\.[^"\\]*)*"?|'[^'\n]*'""", RegexOptions.Singleline)]
     private static partial Regex ModuloOrText();
 
     [GeneratedRegex(@"\bfunction\s+([\w.:]+)")]
     private static partial Regex Function();
 
-    // A string can have a line's end in it. What has a string's quote in it, but is none, is an object's id: 'A"00'.
-    [GeneratedRegex("""//[^\n]*|"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\n]*'""", RegexOptions.Singleline)]
+    // A string can have a line's end in it. What has a string's quote in it, but is none, is an object's id: 'A"00'. One that never ends
+    // goes to the end, or each quote in it would be looked at as the start of another.
+    [GeneratedRegex("""//[^\n]*|"[^"\\]*(?:\\.[^"\\]*)*"?|'[^'\n]*'""", RegexOptions.Singleline)]
     private static partial Regex JassText();
 
-    // Comments and strings in brackets go on over several lines: --[[ ]], [==[ ]==].
+    // Comments and strings in brackets go on over several lines: --[[ ]], [==[ ]==]. A string in quotes that never ends goes to the end of its
+    // line, for the same reason as in JASS.
     [GeneratedRegex(
-        """--\[(=*)\[.*?\]\1\]|--[^\n]*|\[(=*)\[.*?\]\2\]|"[^"\\\n]*(?:\\.[^"\\\n]*)*"|'[^'\\\n]*(?:\\.[^'\\\n]*)*'""",
+        """--\[(=*)\[.*?\]\1\]|--[^\n]*|\[(=*)\[.*?\]\2\]|"[^"\\\n]*(?:\\.[^"\\\n]*)*"?|'[^'\\\n]*(?:\\.[^'\\\n]*)*'?""",
         RegexOptions.Singleline)]
     private static partial Regex LuaText();
 }
