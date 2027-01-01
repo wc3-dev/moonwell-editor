@@ -66,16 +66,7 @@ public static class MissingFiles
                 }
                 else if (entry is DirectoryInfo sub)
                 {
-                    string real;
-                    try
-                    {
-                        real = RealPath(sub);
-                    }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                    {
-                        continue;
-                    }
-
+                    var real = RealPath(sub);
                     if (!above.Add(real))
                     {
                         continue;

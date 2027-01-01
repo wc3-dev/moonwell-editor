@@ -68,7 +68,7 @@ internal sealed class OpenArchive : IDisposable
 
             if (entry.FileSize > limit)
             {
-                throw new InvalidDataException($"File is larger than {limit} bytes.");
+                throw new InvalidDataException(Texts.Get("archive.tooLarge", ("most", limit / (1024 * 1024))));
             }
 
             using var stream = OpenFile(archive, stored, entry);

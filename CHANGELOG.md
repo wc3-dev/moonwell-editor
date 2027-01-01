@@ -34,6 +34,7 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 
 - Things pasted together with their ground stand where the new ground allows it, and the preview shows so: a farm pasted with grass onto bricks is no longer left out, and a unit no longer lands on a cliff or in deep water that was there already.
 - A save of a map folder leaves a file alone whose name is that of another with `.writing` behind it, such as `foo.blp.writing`.
+- A map folder with a link back to a folder that it is in, such as a junction to the map itself, can be saved as another map, and a folder with one can be imported. That failed, or went on without an end.
 - Triggers go into a Lua script right where its `config` function comes before them: with a trigger that waits for a variable, the save broke the script.
 - What you type in the box of an icon or a model after going there with Tab takes the place of its path, and is no longer added after it.
 - "Chance to Miss" of Curse shows the value that the map has, and can be changed, reset and undone.
@@ -44,6 +45,7 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - A map with triggers or code nested very deeply no longer closes the editor.
 - A map opens and saves at once whose strings file or script has texts without an end, or thousands of empty lines. It took minutes.
 - A map with huge pictures no longer takes all the memory: pictures of more than 4096 by 4096 pixels are not shown.
+- A file in a map that unpacks to more than 256 MB is named as damaged and left as it is, so that it cannot use up the computer's memory.
 - Units and items placed in a map with Frozen Throne data that stopped being a melee map are in the game.
 - A map can be saved when a file of the game cannot be read, as after an update of the game beside the editor.
 - A save is no longer told as failed when another program, such as a virus scanner, opens the map right after it.
