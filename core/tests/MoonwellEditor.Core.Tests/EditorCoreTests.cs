@@ -649,6 +649,40 @@ public sealed class EditorCoreTests
         int Made() => Encoding.UTF8.GetString(MapStore.Open(files.Map).Read("war3map.j")!).Split(tree + " = ").Length - 1;
     }
 
+    // The info has both, and two parts of the map count what is changed in it.
+    [InstallFact]
+    public async Task A_setting_and_a_start_location_that_are_as_they_were_leave_nothing_unsaved()
+    {
+        using var files = TempMap.Of(null);
+        using var page = new Page(Page.OfInstall);
+        await page.Core.Start();
+        var path = Path.Combine(files.Root, "made.w3x");
+        await page.Ask("newMap.make", new { width = 32, height = 32, tileset = "L", tile = "Lgrs", cliffLevel = 2, path });
+        await page.Ask("map.open", new { path });
+        var things = await page.Ask("terrain.things", new { mode = "sd" });
+        var (number, x, y) = (things.GetProperty("number")[0].GetInt32(), things.GetProperty("x")[0].GetSingle(), things.GetProperty("y")[0].GetSingle());
+
+        await Move(256, 256);
+        Assert.Equal(["terrain"], await Changed());
+        await Set("0");
+        Assert.Equal(["terrain", "mapSettings"], await Changed());
+        await Set("1");
+        await Move(x, y);
+
+        Assert.Empty(await Changed());
+        Assert.False((await State()).GetProperty("dirty").GetBoolean());
+        Assert.Empty((await page.Ask("map.save")).GetProperty("written").EnumerateArray());
+
+        Task Move(float toX, float toY) => page.Ask("terrain.move", new { things = new[] { new { number, x = toX, y = toY } } });
+
+        Task Set(string value) => page.Ask("mapSettings.set", new { sheet = "water", values = new[] { new { field = "cliffWaves", level = 0, value } } });
+
+        async Task<JsonElement> State() => (await page.Ask("map.current")).GetProperty("state");
+
+        async Task<IEnumerable<string>> Changed() => (await State()).GetProperty("parts").EnumerateObject()
+            .Where(part => part.Value.GetProperty("changes").GetInt32() > 0).Select(part => part.Name);
+    }
+
     [Fact]
     public async Task Without_the_games_functions_the_triggers_say_so()
     {

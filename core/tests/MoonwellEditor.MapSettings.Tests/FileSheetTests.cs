@@ -204,6 +204,25 @@ public sealed class FileSheetTests : IDisposable
     }
 
     [Fact]
+    public void A_file_that_is_no_text_names_the_maps_files_all_the_same()
+    {
+        _map.Put("war3mapSkin.txt", [.. "[CustomSkin]\r\nIdlePeon=war3mapImported\\Peon.blp\r\n[FrameDef]\r\nGOLD=M"u8, 0xFC, .. "nze\r\n"u8]);
+
+        var use = Assert.Single(_map.Map.Part<MapSettingsPart>().FileUses());
+        Assert.Equal((FileUser.File, @"war3mapImported\Peon.blp", "war3mapSkin.txt", false), (use.User, use.File, use.Name, use.Follows));
+    }
+
+    [Fact]
+    public void A_text_that_the_strings_cannot_hold_stands_in_the_file_as_one_line()
+    {
+        _map.Set(SettingSheet.Interface, "FrameDef.GOLD", "One\n}\nTwo");
+        _map.Save();
+
+        Assert.Equal("[FrameDef]\nGOLD=One } Two\n\n", _map.Text("war3mapSkin.txt"));
+        Assert.Equal("One } Two", _map.Field(SettingSheet.Interface, "FrameDef.GOLD").Value);
+    }
+
+    [Fact]
     public void A_file_that_another_program_changed_is_not_written_over()
     {
         Assert.False(_map.Field(SettingSheet.Constants, "MaxHeroLevel").Changed);

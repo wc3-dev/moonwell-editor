@@ -1,5 +1,4 @@
 using Moonwell.GameData;
-using War3Net.Build.Extensions;
 using War3Net.Build.Info;
 
 namespace MoonwellEditor.Files;
@@ -14,8 +13,6 @@ namespace MoonwellEditor.Files;
 /// <param name="Objects">The tables that decide which standard objects exist, named the same way.</param>
 public sealed record MapOptions(string DataSet, string DataVersion, string Values, string Objects)
 {
-    private const string InfoFile = "war3map.w3i";
-
     // The first format of the info file that has the data version.
     private const MapInfoFormatVersion WithDataVersion = MapInfoFormatVersion.v31;
 
@@ -65,23 +62,9 @@ public sealed record MapOptions(string DataSet, string DataVersion, string Value
     {
         try
         {
-            return store.Read(InfoFile) is { } bytes ? Parsed(bytes) : null;
+            return InfoFile.Read(store.Read(MapInfo.FileName));
         }
         catch (MapArchiveException exception) when (exception.OfFile)
-        {
-            return null;
-        }
-    }
-
-    private static MapInfo? Parsed(byte[] bytes)
-    {
-        try
-        {
-            using var reader = new BinaryReader(new MemoryStream(bytes));
-            return reader.ReadMapInfo();
-        }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or NotSupportedException
-                                              or ArgumentException or EndOfStreamException)
         {
             return null;
         }

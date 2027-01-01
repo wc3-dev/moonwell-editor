@@ -62,6 +62,12 @@ describe("a selection circle", () => {
     expect([10, 9000, null].map((reach) => acrossOf(thing, reach))).toEqual([56, 1280, 80]);
   });
 
+  it("is laid over no more tiles than the map has and a ring around them, however large its type says it is", () => {
+    // A selection scale of 1000, where 1 is 72 across.
+    const corners = circleCorners([{ x: 128, y: 128, across: 72_000 }], hill, false).length / 5;
+    expect(corners).toBe(4 * 4 * 6);
+  });
+
   it("has the picture the game gives one of its size", () => {
     expect([72, 100, 101, 300, 301].map(pictureFor)).toEqual([0, 0, 1, 1, 2]);
   });

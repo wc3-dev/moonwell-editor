@@ -15,7 +15,6 @@ const names: Record<MapPriority, string> = {
   low: t("mapSettings.priority.low"),
   high: t("mapSettings.priority.high"),
 };
-const next: Record<MapPriority, MapPriority> = { none: "low", low: "high", high: "none" };
 const looks: Record<MapPriority, string> = {
   none: "text-faint",
   low: "bg-raised text-normal",
@@ -68,10 +67,7 @@ const tables = [
                           disabled={!editable}
                           title={says}
                           aria-label={says}
-                          onclick={() =>
-                            void players.setPriorities(enemies, [
-                              { player: number, other: other.number, priority: next[priority] },
-                            ])}
+                          onclick={() => void players.turnPriority(enemies, number, other.number)}
                         >
                           {#if priority === "none"}<icons.minus size={9} />{:else}{names[priority]}{/if}
                         </button>

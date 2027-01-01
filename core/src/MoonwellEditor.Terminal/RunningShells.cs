@@ -3,7 +3,8 @@ using System.Text;
 namespace MoonwellEditor.Terminal;
 
 /// <summary>
-/// The shells that run, by id. Each is read on a thread of its own, so one that prints a lot holds up nothing else.
+/// The shells that run, by id. Each is read on a thread of its own, and written to on another than the caller's, so one that prints a lot
+/// or gets a long text holds up nothing else.
 /// </summary>
 /// <param name="printed">Takes what a shell prints, on another thread, in order.</param>
 /// <param name="exited">Takes the end of a shell, on another thread, after all it printed.</param>
@@ -13,7 +14,7 @@ internal sealed class RunningShells(Action<TerminalOutput> printed, Action<Termi
     // stays in the console.
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(2);
 
-    private readonly Dictionary<int, IConsole> _running = [];
+    private readonly Dictionary<int, (IConsole Console, Task Done)> _running = [];
     private int _lastId;
     private bool _disposed;
 
@@ -31,7 +32,7 @@ internal sealed class RunningShells(Action<TerminalOutput> printed, Action<Termi
             ObjectDisposedException.ThrowIf(_disposed, this);
             console = start();
             id = ++_lastId;
-            _running.Add(id, console);
+            _running.Add(id, (console, Task.CompletedTask));
         }
 
         var reader = new Thread(() => Read(id, console)) { IsBackground = true, Name = $"Terminal {id} output" };
@@ -41,31 +42,31 @@ internal sealed class RunningShells(Action<TerminalOutput> printed, Action<Termi
     }
 
     /// <summary>Passes on what was typed. A shell that has ended takes nothing.</summary>
-    public void Write(int id, string text)
+    public void Write(int id, string text) => Then(id, console =>
     {
         try
         {
-            if (Find(id) is { } console)
-            {
-                console.Input.Write(Encoding.UTF8.GetBytes(text));
-                console.Input.Flush();
-            }
+            console.Input.Write(Encoding.UTF8.GetBytes(text));
+            console.Input.Flush();
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException)
         {
             // It ended while this was on its way.
         }
-    }
+    });
 
-    /// <summary>Tells a shell its new size.</summary>
-    public void Resize(int id, int columns, int rows) => Find(id)?.Resize(columns, rows);
+    /// <summary>Tells a shell its new size, after all that was typed before.</summary>
+    public void Resize(int id, int columns, int rows) => Then(id, console => console.Resize(columns, rows));
 
     /// <summary>Starts to end a shell and what runs in it, without waiting for that.</summary>
     public void Close(int id)
     {
-        if (Find(id) is { } console)
+        lock (_running)
         {
-            Task.Run(console.End);
+            if (_running.TryGetValue(id, out var shell))
+            {
+                Task.Run(shell.Console.End);
+            }
         }
     }
 
@@ -75,7 +76,7 @@ internal sealed class RunningShells(Action<TerminalOutput> printed, Action<Termi
         List<IConsole> all;
         lock (_running)
         {
-            all = [.. _running.Values];
+            all = [.. _running.Values.Select(shell => shell.Console)];
         }
 
         Parallel.ForEach(all, console => console.End());
@@ -92,11 +93,15 @@ internal sealed class RunningShells(Action<TerminalOutput> printed, Action<Termi
         CloseAll();
     }
 
-    private IConsole? Find(int id)
+    // Does something with a shell after all that came before it, without waiting for that.
+    private void Then(int id, Action<IConsole> act)
     {
         lock (_running)
         {
-            return _running.GetValueOrDefault(id);
+            if (_running.TryGetValue(id, out var shell))
+            {
+                _running[id] = shell with { Done = shell.Done.ContinueWith(_ => act(shell.Console), TaskScheduler.Default) };
+            }
         }
     }
 

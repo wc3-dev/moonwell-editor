@@ -132,8 +132,11 @@ describe("things that go elsewhere", () => {
 
 describe("ground that is barred to a thing", () => {
   const { cliff, notWalkable, notBuildable, water } = pathingRules;
-  /** Every other ground is 512 further to the east: plain, unbuildable, shallow, deep, a cliff, a bridge, and off the map. */
-  const cells = [0x40, 0x48, 0x08, 0x0a, 0xca, 0x00];
+  /**
+   * Every other ground is 512 further to the east: plain, unbuildable, shallow, deep, a cliff, a bridge, one with blight, and off the
+   * map.
+   */
+  const cells = [0x40, 0x48, 0x08, 0x0a, 0xca, 0x00, 0x20];
   const view = { pathingAt: (x: number) => cells[Math.floor(x / 512)] ?? null };
   const site = (...there: PlacedThing[]) => ({ room: new Room(there), view });
   const kept = (bars: number, one: PlacedThing) => ({ ...one, limits: limitsOf({ bars }) });
@@ -143,11 +146,11 @@ describe("ground that is barred to a thing", () => {
 
   it("has a bit that its type does not stand on, be it that of a cliff or of water", () => {
     const [yes, no] = [true, false];
-    expect(standsOn(0)).toEqual([yes, yes, yes, yes, yes, yes, yes]);
-    expect(standsOn(notWalkable)).toEqual([yes, yes, yes, no, no, yes, yes]);
-    expect(standsOn(notBuildable)).toEqual([yes, no, no, no, no, yes, yes]);
-    expect(standsOn(cliff)).toEqual([yes, yes, yes, yes, no, yes, yes]);
-    expect(standsOn(water)).toEqual([yes, yes, no, no, yes, yes, yes]);
+    expect(standsOn(0)).toEqual([yes, yes, yes, yes, yes, yes, yes, yes]);
+    expect(standsOn(notWalkable)).toEqual([yes, yes, yes, no, no, yes, yes, yes]);
+    expect(standsOn(notBuildable)).toEqual([yes, no, no, no, no, yes, yes, yes]);
+    expect(standsOn(cliff)).toEqual([yes, yes, yes, yes, no, yes, yes, yes]);
+    expect(standsOn(water)).toEqual([yes, yes, no, no, yes, yes, yes, yes]);
     expect(isBarred(site(), tree(4 * 512 + 256, 0))).toBe(false);
   });
 

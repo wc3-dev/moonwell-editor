@@ -56,14 +56,18 @@ function makeShowing(gl: WebGL2RenderingContext, sources: Shaders): Showing {
   };
 }
 
-/** Ends once the card has done all it was given so far, or the context is lost. */
-async function drawnSoFar(gl: WebGL2RenderingContext): Promise<void> {
+/** Ends once the card has done all it was given so far, or the context is lost: false when the wait has failed. */
+async function drawnSoFar(gl: WebGL2RenderingContext): Promise<boolean> {
   const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-  if (!mark) return;
+  if (!mark) return true;
   gl.flush();
-  do await new Promise((resolve) => setTimeout(resolve, 5));
-  while (gl.clientWaitSync(mark, 0, 0) === gl.TIMEOUT_EXPIRED);
+  let state: number;
+  do {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    state = gl.clientWaitSync(mark, 0, 0);
+  } while (state === gl.TIMEOUT_EXPIRED);
   gl.deleteSync(mark);
+  return state !== gl.WAIT_FAILED;
 }
 
 export class Target {
@@ -209,9 +213,9 @@ export class Target {
     gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    await drawnSoFar(gl);
-    // What is read of a lost one is all black.
-    if (gl.isContextLost()) return null;
+    const isDrawn = await drawnSoFar(gl);
+    // What is read of a lost one is all black. The wait can fail a moment before the page is told that it is lost.
+    if (!isDrawn || gl.isContextLost()) return null;
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
     gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);

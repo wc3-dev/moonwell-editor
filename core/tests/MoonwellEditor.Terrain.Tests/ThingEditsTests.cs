@@ -39,7 +39,7 @@ public sealed class ThingEditsTests
         map.Do(edit => ThingEdits.Turn(edit, new TurnArgs(numbers, -45, false)));
         Assert.Equal((x + 10, y + 20), map.PlaceOf(numbers[0]));
         Assert.Equal([315f, 225f], numbers.Select(map.FacingOf));
-        map.Do(edit => ThingEdits.Own(edit, new OwnArgs(numbers, 2)));
+        map.Do(edit => Properties.Set(edit, new SetPropertiesArgs(numbers, new ThingValues(Owner: 2))));
         drawn.Follow();
         drawn.AssertWhole();
         map.Do(edit => ThingEdits.Remove(edit, new ThingsArgs(numbers)));
@@ -134,7 +134,7 @@ public sealed class ThingEditsTests
         var (x, y) = map.OpenGround();
         var (unit, tree) = (map.Place(ThingKind.Unit, "hfoo", x, y), map.Place(ThingKind.Destructable, "LTlt", x + 256, y));
         map.Do(edit => ThingEdits.Turn(edit, new TurnArgs([unit], 30, false)));
-        map.Do(edit => ThingEdits.Own(edit, new OwnArgs([unit], 2)));
+        map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([unit], new ThingValues(Owner: 2))));
         var start = map.State.Things.All.First(thing => thing.Value.IsStart()).Key;
         var count = map.State.Things.All.Count;
 
@@ -441,12 +441,12 @@ public sealed class ThingEditsTests
         // One goes to no player who has one, to no neutral one and to none that the map does not have.
         foreach (var player in new[] { 0, 27, 9 })
         {
-            map.Do(edit => ThingEdits.Own(edit, new OwnArgs([start], player)));
+            map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([start], new ThingValues(Owner: player))));
             Assert.Equal(1, map.Terrain.Properties(start).Owner);
         }
 
         map.Do(edit => ThingEdits.Remove(edit, new ThingsArgs([map.State.StartOf(3)!.Value])));
-        map.Do(edit => ThingEdits.Own(edit, new OwnArgs([start], 3)));
+        map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([start], new ThingValues(Owner: 3))));
         Assert.Equal(3, map.Terrain.Properties(start).Owner);
     }
 
@@ -496,8 +496,8 @@ public sealed class ThingEditsTests
         Assert.Equal([24, 27, 3, 24, -1], map.Things().Select(thing => thing.Owner));
         Assert.Equal([24, 27, 3, 24], map.Things().SkipLast(1).Select(thing => thing.Player));
 
-        map.Terrain.Do(edit => ThingEdits.Own(edit, new OwnArgs([1], PlayerRules.NeutralPassive)));
-        map.Terrain.Do(edit => ThingEdits.Own(edit, new OwnArgs([3], PlayerRules.NeutralHostile)));
+        map.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([1], new ThingValues(Owner: PlayerRules.NeutralPassive))));
+        map.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([3], new ThingValues(Owner: PlayerRules.NeutralHostile))));
         map.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Item, "ratf", 0, [new PlaceSpot(512, 0)])));
         map.Map.Save();
 
@@ -568,6 +568,21 @@ public sealed class ThingEditsTests
         Assert.Equal(mark == null ? [] : [mark.Value], Minimap.MarksOf(made.Terrain.State).Select(each => each.IconType));
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(int.MinValue)]
+    [InlineData(99)]
+    public void A_start_location_of_a_player_that_there_is_not_has_a_white_mark_on_the_minimap(int owner)
+    {
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        made.Put(Grids.Flat(33, 33));
+        made.Put(Unit(ThingRules.StartLocation, owner));
+
+        Assert.Empty(made.Terrain.Drawn(GraphicsMode.Sd).Scene.Problems);
+        var mark = Assert.Single(Minimap.MarksOf(made.Terrain.State));
+        Assert.Equal((PreviewIconType.PlayerStartLocation, 0xFFFFFF), (mark.IconType, mark.Color.ToArgb() & 0xFFFFFF));
+    }
+
     // Where World Editor has them in (2)ConcealedHill, in OrcX02_02, above the playable area, and in (8)ChimneyIsles_S2_v1.3.
     [Theory]
     [InlineData(-2560, 5056, 76, 20, -5120, -6528, 5120, 6016)]
@@ -598,9 +613,6 @@ public sealed class ThingEditsTests
         var thing = Assert.Single(map.Things());
         Assert.Equal((1, 1), (thing.Owner, thing.Player));
         Assert.Equal(1, map.Terrain.Properties(thing.Number).Owner);
-
-        map.Terrain.Do(edit => ThingEdits.Own(edit, new OwnArgs([thing.Number], 2)));
-        Assert.Equal(Uprooted | 2, ((UnitData)map.Terrain.State.Need(thing.Number)).OwnerId);
 
         map.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([thing.Number], new ThingValues(Owner: 3))));
         Assert.Equal(Uprooted | 3, ((UnitData)map.Terrain.State.Need(thing.Number)).OwnerId);
@@ -1195,6 +1207,28 @@ public sealed class ThingEditsTests
         Assert.Equal(0, Open());
 
         int Open() => made.Terrain.State.Ground!.Cells!.Count(cell => cell == 0);
+    }
+
+    [Fact]
+    public void A_thing_after_the_highest_creation_number_gets_the_lowest_that_the_map_did_not_have()
+    {
+        using var map = With(TestGame.Export);
+        var trees = Placed(map);
+        trees.Doodads.AddRange(new[] { 0, 2, int.MaxValue }.Select(number => new DoodadData
+        {
+            TypeId = "LTlt".FromRawcode(), SkinId = "LTlt".FromRawcode(), Scale = Vector3.One,
+            CreationNumber = number,
+        }));
+        map.Put(trees);
+        var first = map.Terrain.State.Things.All.Keys.First();
+
+        var placed = map.Terrain.Do(edit =>
+        {
+            ThingEdits.Remove(edit, new ThingsArgs([first]));
+            return ThingEdits.Place(edit, new PlaceArgs(ThingKind.Destructable, "LTlt", 0, [new PlaceSpot(0, 0), new PlaceSpot(128, 0)], true));
+        });
+
+        Assert.Equal([1, 3], placed.Select(number => ((DoodadData)map.Terrain.State.Need(number)).CreationNumber));
     }
 
     // With a hero level of 0 it is an item.

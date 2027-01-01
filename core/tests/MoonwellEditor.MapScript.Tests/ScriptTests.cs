@@ -99,6 +99,20 @@ public sealed class ScriptTests
         Assert.Equal(["Other", "Theirs"], script.Lines.Select(JassNatives.NameIn).OfType<string>());
     }
 
+    // World Editor takes none, but a map of another tool can have one.
+    [Theory]
+    [InlineData("One\nTwo")]
+    [InlineData("One\rTwo")]
+    [InlineData("One\r\nTwo")]
+    public void The_name_of_a_script_with_a_line_break_is_one_line(string name)
+    {
+        var script = Jass(Triggered("", "    call InitBlizzard()"));
+
+        Assert.True(script.PutTriggers(First with { Scripts = [new ScriptItem(name, ["// mine"])] }));
+
+        Assert.Contains("//*  One Two\n// mine\n", script.ToString());
+    }
+
     // The second is what counts of a comment of three lines in a custom script action, whose first line has an indent.
     [Theory]
     [InlineData($"{Rule}\n//*\n//*  Players\n//*\n{Rule}")]

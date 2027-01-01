@@ -42,10 +42,11 @@ export class MarkActions {
   /** Makes a camera that sees what the view does. */
   readonly newCamera = async (): Promise<void> => {
     const { chosen, send, showMarks, view } = this.#kit;
+    const choose = chosen.expect();
     const number = await send(() => messages.setCamera({ number: null, ...aimOf(view) }));
     if (number === undefined) return;
     showMarks("camera");
-    chosen.mark = { kind: "camera", number };
+    choose({ kind: "camera", number });
   };
 
   /** Has the camera chosen see what the view does, which is never turned by angles of its own. */

@@ -1,7 +1,9 @@
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Triggers;
+using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Info;
+using War3Net.Common.Extensions;
 using Xunit.Abstractions;
 
 namespace MoonwellEditor.MapTriggers.Tests;
@@ -49,6 +51,26 @@ public sealed class OtherLanguageTests(ITestOutputHelper output)
         Assert.Null(map.Triggers.AgainstOtherLanguage());
     }
 
+    // World Editor takes none, but a map of another tool can have one.
+    [Fact]
+    public void A_name_with_a_line_break_is_no_code()
+    {
+        using var map = EditedMap.Small();
+        map.Info(info =>
+        {
+            Switch(info);
+            info.Forces[0].Name = "One\r\nTwo";
+            info.RandomUnitTables!.Add(new RandomUnitTable
+            {
+                Name = "Three\nFour", Types = { WidgetType.Unit }, UnitSets = { new RandomUnitSet { Chance = 100, UnitIds = ["hfoo".FromRawcode()] } },
+            });
+        });
+        map.Save();
+
+        Assert.Contains("// Force: One Two\n", map.Script, StringComparison.Ordinal);
+        Assert.Contains("// Group 0 - Three Four\n", map.Script, StringComparison.Ordinal);
+    }
+
     [InstallFact]
     public void A_folders_script_changes_its_language_too_and_an_undone_change_leaves_it()
     {
@@ -64,6 +86,83 @@ public sealed class OtherLanguageTests(ITestOutputHelper output)
         map.Save();
         Assert.True(map.Lua);
         Assert.Null(map.OnDisk("war3map.j"));
+    }
+
+    // The game reads one there only from an archive.
+    [Fact]
+    public void A_folder_keeps_a_script_that_is_in_a_folder_of_its_own()
+    {
+        using var map = EditedMap.Small();
+        map.Map.Store.Write([(@"scripts\war3map.lua", "-- mine"u8.ToArray())]);
+
+        map.Info(Switch);
+        map.Save();
+
+        Assert.False(map.Lua);
+        Assert.Equal("-- mine"u8.ToArray(), map.OnDisk(@"scripts\war3map.lua"));
+    }
+
+    // The next save has to know whose triggers the script has.
+    [Fact]
+    public void Such_a_script_is_not_taken_for_the_one_that_stays()
+    {
+        using var map = EditedMap.Small();
+        map.Map.Store.Write([(@"scripts\war3map.j", "// mine"u8.ToArray())]);
+        map.Rewrite(script => script + "\nfunction Mine()\nend\n");
+        map.Info(Switch);
+        map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        map.Save();
+        map.Reopen();
+        Assert.DoesNotContain("gg_trg_", map.Script, StringComparison.Ordinal);
+
+        map.Info(Switch);
+        map.Save();
+
+        Assert.Contains("gg_trg_Untitled_Trigger_001", map.Script, StringComparison.Ordinal);
+    }
+
+    // As another tool leaves one, or a save that stopped halfway.
+    [Fact]
+    public void One_in_the_other_language_that_lies_there_already_is_not_taken_for_the_maps()
+    {
+        using var map = EditedMap.Small();
+        map.Map.Store.Write([("war3map.j", "// an old one\nfunction main takes nothing returns nothing\nendfunction\n"u8.ToArray())]);
+
+        map.Info(Switch);
+        var note = map.Save();
+
+        Assert.Contains("war3map.j was in the map already", note, StringComparison.Ordinal);
+        Assert.False(map.Lua);
+        Assert.Contains("call InitBlizzard(  )", map.Script, StringComparison.Ordinal);
+
+        map.Info(Switch);
+        note = map.Save();
+
+        Assert.DoesNotContain("already", note, StringComparison.Ordinal);
+        Assert.True(map.Lua);
+        Assert.Null(map.OnDisk("war3map.j"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void One_that_a_failed_save_left_is_written_again_without_a_word_or_stays_out_of_it(bool back)
+    {
+        using var map = EditedMap.Small();
+        var script = map.Script;
+        map.Info(Switch);
+        map.SaveHalf("war3map.w3i");
+        Assert.NotNull(map.OnDisk("war3map.j"));
+        Assert.NotNull(map.OnDisk("war3map.lua"));
+        if (back)
+        {
+            map.Info(Switch);
+        }
+
+        Assert.DoesNotContain("already", map.Save(), StringComparison.Ordinal);
+
+        Assert.Equal(back, map.Lua);
+        Assert.Contains(back ? script : "call InitBlizzard(  )", map.Script, StringComparison.Ordinal);
     }
 
     [InstallFact]

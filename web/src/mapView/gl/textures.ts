@@ -60,7 +60,11 @@ export function ddsInfo(bytes: Uint8Array): DdsInfo | null {
   // The core leaves out the largest, and the others move up (`side` of its files): the file is as much shorter.
   const missing = offset + length - bytes.length;
   const first = images.findIndex((image) => image.offset - 128 === missing);
-  if (first <= 0) return { width, height, format, images, short: false };
+  if (first <= 0) {
+    // One whose header counts more than it has, as one that was cut off: a card shows nothing of it unless the others are left out.
+    const whole = images.filter((image) => image.offset + image.length <= bytes.length);
+    return whole.length > 0 ? { width, height, format, images: whole, short: false } : null;
+  }
   const kept = images.slice(first).map((image) => ({ ...image, offset: image.offset - missing }));
   return { width, height, format, images: kept, short: true };
 }

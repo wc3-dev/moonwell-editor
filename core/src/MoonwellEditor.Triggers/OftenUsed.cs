@@ -27,9 +27,6 @@ internal static class OftenUsed
             ],
         };
 
-    /// <summary>How many of the conditions compare two values, which nobody says: "wave greater 5".</summary>
-    public const int Comparisons = 6;
-
     /// <summary>Other words for what a function does, by its name.</summary>
     public static IReadOnlyDictionary<string, string> AlsoCalled { get; } = new Dictionary<string, string>
     {
@@ -53,6 +50,8 @@ internal static class OftenUsed
         ["AddHeroXPSwapped"] = "give exp level",
         ["EnableTrigger"] = "enable",
         ["DisableTrigger"] = "disable",
+        ["ShowUnitShow"] = "show",
+        ["IssueImmediateOrder"] = "stop",
         ["TriggerRegisterAnyUnitEventBJ"] = "dies killed attacked casts any",
     };
 
@@ -63,6 +62,7 @@ internal static class OftenUsed
         ["DisableTrigger"] = "disable trigger",
         ["DisplayTextToForce"] = "show text",
         ["StartTimerBJ"] = "create timer",
+        ["SetTimeOfDay"] = "set game time",
         ["CustomVictoryBJ"] = "end game",
         ["CustomDefeatBJ"] = "end game",
     };

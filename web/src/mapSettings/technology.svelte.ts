@@ -47,12 +47,7 @@ export class Technology {
   /** What of the technology shows; null while another section does. */
   readonly kind: TechnologyKind | null = $derived.by(() => technologyOf(this.#page.section));
 
-  readonly #listed: Listed[] = $derived.by(() =>
-    (this.kind ? kindsOf[this.kind] : []).map((kind) => ({
-      kind,
-      entries: this.#lists.shown(kind) ?? [],
-    })),
-  );
+  readonly #listed: Listed[] = $derived.by(() => this.#listedOf(this.kind));
 
   readonly tally: Tally | null = $derived.by(() => this.view && new Tally(this.view, this.#listed));
 
@@ -94,6 +89,13 @@ export class Technology {
 
   get editable(): boolean {
     return this.view?.readOnly === null;
+  }
+
+  #listedOf(technology: TechnologyKind | null): Listed[] {
+    return (technology ? kindsOf[technology] : []).map((kind) => ({
+      kind,
+      entries: this.#lists.shown(kind) ?? [],
+    }));
   }
 
   isCustom(kind: TechnologyKind): boolean {
@@ -170,37 +172,50 @@ export class Technology {
 
   /** Gives the players of a column the next state of what a row is for, or takes it from them. */
   readonly turn = (line: TechLine, column: number): Promise<boolean> => {
-    // A second press right after goes on from what the first makes of it.
-    this.#turning = this.#turning.then(() =>
-      this.set(line, column, after(this.stateOf(line, column), this.kind === "upgrades")),
-    );
+    const { kind } = this;
+    const players = this.playersOf(column);
+    const edit = this.#editOf(line, column);
+    // A second press right after goes on from what the first makes of it. Another section can show by then.
+    this.#turning = this.#turning.then(() => {
+      const tally =
+        this.kind === kind ? this.tally : this.view && new Tally(this.view, this.#listedOf(kind));
+      return this.#make(
+        edit,
+        after(tally?.stateOfAll(line, players) ?? "available", kind === "upgrades"),
+      );
+    });
     return this.#turning;
   };
 
-  readonly set = (line: TechLine, column: number, state: UpgradeState): Promise<boolean> => {
-    const { kind } = this;
-    const players = this.playersOf(column);
-    const rows = this.rowsWith(line);
+  readonly set = (line: TechLine, column: number, state: UpgradeState): Promise<boolean> =>
+    this.#make(this.#editOf(line, column), state);
+
+  #make(edit: (state: UpgradeState) => Promise<unknown>, state: UpgradeState): Promise<boolean> {
     return tried(this.#shell, async () => {
-      if (!kind || !this.editable) return;
-      if (kind === "upgrades") {
-        const whole = new Set(
-          rows.flatMap((row) => (row.type === "level" ? [] : this.#idsOf(row))),
-        );
-        const levels = rows.flatMap((row) =>
-          row.type === "level" && !whole.has(row.entry.id)
-            ? [{ id: row.entry.id, level: row.level }]
-            : [],
-        );
-        const upgrades = [...[...whole].map((id) => ({ id })), ...levels];
-        await messages.setUpgrades({ upgrades, players, state });
-      } else {
-        const ids = [...new Set(rows.flatMap((row) => this.#idsOf(row)))];
-        await messages.setTech({ kind, ids, players, available: state === "available" });
-      }
+      await edit(state);
       await this.#view.caughtUp({});
     });
-  };
+  }
+
+  /** What gives the players of a column a state of what a row is for, as the rows show now. */
+  #editOf(line: TechLine, column: number): (state: UpgradeState) => Promise<unknown> {
+    const { kind } = this;
+    if (!kind || !this.editable) return async () => {};
+    const players = this.playersOf(column);
+    const rows = this.rowsWith(line);
+    if (kind !== "upgrades") {
+      const ids = [...new Set(rows.flatMap((row) => this.#idsOf(row)))];
+      return (state) => messages.setTech({ kind, ids, players, available: state === "available" });
+    }
+    const whole = new Set(rows.flatMap((row) => (row.type === "level" ? [] : this.#idsOf(row))));
+    const levels = rows.flatMap((row) =>
+      row.type === "level" && !whole.has(row.entry.id)
+        ? [{ id: row.entry.id, level: row.level }]
+        : [],
+    );
+    const upgrades = [...[...whole].map((id) => ({ id })), ...levels];
+    return (state) => messages.setUpgrades({ upgrades, players, state });
+  }
 
   /** The objects that a row is for: those of a group as the filter leaves it. */
   #idsOf(line: TechLine): string[] {

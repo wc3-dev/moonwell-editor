@@ -190,11 +190,6 @@ public sealed class TriggerDocument
     /// <exception cref="RefusedException"><see cref="TriggersError.NotThere"/>.</exception>
     public TriggerView Trigger(int id, IMapNames names) => new ViewMaker(_catalog, State, names).Trigger(TriggerOf(id));
 
-    /// <summary>A variable.</summary>
-    /// <exception cref="RefusedException"><see cref="TriggersError.NotThere"/>.</exception>
-    public VariableView Variable(int id, IMapNames names) =>
-        new ViewMaker(_catalog, State, names).Variable(id) ?? throw Found.Missing();
-
     /// <summary>What a parameter of a trigger can be set to.</summary>
     /// <exception cref="RefusedException"><see cref="TriggersError.NotThere"/>.</exception>
     public ParameterChoices Choices(int trigger, string path, IMapNames names) =>

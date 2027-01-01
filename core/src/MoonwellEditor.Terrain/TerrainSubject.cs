@@ -44,7 +44,6 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
         Command.Do<ResizeArgs>("resize", args => Terrain.Do(edit => ThingEdits.Resize(edit, args))),
         Command.Do<LiftArgs>("lift", args => Terrain.Do(edit => ThingEdits.Lift(edit, args))),
         Command.Do<SettleArgs>("settle", args => Terrain.Do(edit => ThingEdits.Settle(edit, args))),
-        Command.Do<OwnArgs>("own", args => Terrain.Do(edit => ThingEdits.Own(edit, args))),
         Command.Do<ThingsArgs>("remove", args => Terrain.Do(edit => ThingEdits.Remove(edit, args))),
         Command.Of<ReplaceThingsArgs, int>("replaceThings", args => Terrain.Do(edit => ThingEdits.Replace(edit, args))),
         Command.Of<ThingsArgs, SharedProperties>("properties", args => Terrain.Shared(args.Numbers)),

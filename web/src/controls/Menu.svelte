@@ -30,6 +30,7 @@ let before: Element | null = null;
  * it was when it closes, unless what closed it has moved it.
  */
 import { DropdownMenu } from "bits-ui";
+import { untrack } from "svelte";
 import { menuOpens } from "./dialogs.ts";
 
 type Props = {
@@ -55,12 +56,13 @@ function onkeydown(event: KeyboardEvent): void {
   if (by && onbeside) onbeside(by);
 }
 
-const button = $derived(at instanceof HTMLElement ? at : null);
-const anchor = $derived.by(() => {
-  if (at instanceof HTMLElement) return at;
-  const { x, y } = at;
-  return { getBoundingClientRect: () => new DOMRect(x, y, 0, 0) };
-});
+// This is asked once: what closes it lets go of where it was a moment before it is gone, and Bits UI may still ask for it.
+const place = untrack(() => at);
+const button = place instanceof HTMLElement ? place : null;
+const anchor =
+  place instanceof HTMLElement
+    ? place
+    : { getBoundingClientRect: () => new DOMRect(place.x, place.y, 0, 0) };
 
 if (!document.activeElement?.closest("[role='menu']")) before = document.activeElement;
 

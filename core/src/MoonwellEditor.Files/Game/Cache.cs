@@ -70,7 +70,7 @@ internal static class Cache
         var kinds = new Dictionary<ObjectKind, KindData>();
         foreach (var kind in Enum.GetValues<ObjectKind>())
         {
-            if (!file.Kinds.TryGetValue(Kinds.Key(kind), out var cached))
+            if (file.Kinds.GetValueOrDefault(Kinds.Key(kind)) is not { Fields: not null, Objects: not null, Effects: not null } cached)
             {
                 return null;
             }

@@ -123,6 +123,8 @@ function drawer(): Drawer {
   return last;
 }
 
+type Point4 = [x: number, y: number, z: number, w: number];
+
 describe("the camera", () => {
   it("starts over player 1's start location, else the map's middle", () => {
     view.show("A", flat(), ground, [start(1, 10, 20), start(0, 100, 200)]);
@@ -258,6 +260,23 @@ describe("the camera", () => {
     view.move(view.camera);
     expect(view.over).toBe(0);
   });
+
+  it.each([0, 100])(
+    "looks through a camera that is where it looks, %i up, and goes away from there again",
+    (over) => {
+      view.show("A", flat(), ground, []);
+      view.look({ x: 300, y: 200, z: 0, distance: 0, yaw: 0, pitch: -0.5 }, over);
+      // What lies on its line of sight, 200 ahead and up, is in the middle of the picture.
+      const ahead = vec4.fromValues(300, 400, over + 200 * Math.tan(0.5), 1);
+      const matrix = viewProjection(view.camera, 100, 100);
+      const [x, y, , away] = vec4.transformMat4(vec4.create(), ahead, matrix) as Point4;
+      expect([x / away, y / away]).toEqual([expect.closeTo(0), expect.closeTo(0)]);
+      for (let notch = 0; notch < 40; notch++) {
+        view.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 100 }));
+      }
+      expect(view.camera.distance).toBeGreaterThan(50);
+    },
+  );
 
   it("comes back to how it was, also in the air, but not on another map", () => {
     view.show("A", flat(), ground, []);

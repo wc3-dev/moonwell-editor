@@ -104,8 +104,11 @@ public sealed partial class TerrainPart : IMapPart
     /// <summary>What has changed it since the map was opened.</summary>
     internal TerrainLog Log { get; } = new();
 
-    /// <summary>1 when any of its files would be another one than on disk, else 0.</summary>
-    public int Changes() => _held && _outputs.Value.Differ() ? 1 : 0;
+    /// <summary>
+    /// 1 when any of its files would be another one than on disk, else 0. What of the map's info are its settings is not the terrain's
+    /// (<see cref="SettingsDiffer"/>).
+    /// </summary>
+    public int Changes() => (_held && _outputs.Value.Differ()) || InfoDiffers(WithTerrainOf) ? 1 : 0;
 
     /// <inheritdoc/>
     public void Write(SaveFiles save)
@@ -595,23 +598,13 @@ public sealed partial class TerrainPart : IMapPart
     {
         try
         {
-            if (_state.IsValueCreated)
-            {
-                return State.Info;
-            }
-
-            if (_map.Store.Read(MapInfo.FileName) is { } bytes)
-            {
-                using var reader = new BinaryReader(new MemoryStream(bytes));
-                return reader.ReadMapInfo();
-            }
+            return _state.IsValueCreated ? State.Info : InfoFile.Read(_map.Store.Read(MapInfo.FileName));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            // War3Net throws whatever a broken file makes it throw. The scene says so.
+            // The scene says so.
+            return null;
         }
-
-        return null;
     }
 
     // From now on a save is refused once a file is another one on disk; and it may be one already.

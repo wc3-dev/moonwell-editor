@@ -14,11 +14,14 @@ internal sealed class FakeConsole : IConsole
     public FakeConsole(string commandLine, string folder, int columns, int rows)
     {
         Started = (commandLine, folder, columns, rows);
-        Input = new Typed(_heard);
+        Input = new Typed(_heard, Reads);
         Output = new AnonymousPipeClientStream(PipeDirection.In, _prints.ClientSafePipeHandle);
     }
 
     public (string CommandLine, string Folder, int Columns, int Rows) Started { get; }
+
+    /// <summary>Whether the shell reads what is typed. One that is busy lets a long text wait.</summary>
+    public ManualResetEventSlim Reads { get; } = new(true);
 
     public Stream Input { get; }
 
@@ -67,9 +70,13 @@ internal sealed class FakeConsole : IConsole
         Output.Dispose();
     }
 
-    private sealed class Typed(ConcurrentQueue<string> heard) : MemoryStream
+    private sealed class Typed(ConcurrentQueue<string> heard, ManualResetEventSlim reads) : MemoryStream
     {
-        public override void Write(ReadOnlySpan<byte> bytes) => heard.Enqueue(Encoding.UTF8.GetString(bytes));
+        public override void Write(ReadOnlySpan<byte> bytes)
+        {
+            reads.Wait(TimeSpan.FromSeconds(20));
+            heard.Enqueue(Encoding.UTF8.GetString(bytes));
+        }
 
         public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
     }

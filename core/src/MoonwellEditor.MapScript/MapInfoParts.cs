@@ -55,6 +55,9 @@ internal sealed class StartLocationsPart : PlacedPart
 
     protected override (string Function, IReadOnlyList<string> Natives)? Natives => ("config", ["DefineStartLocation"]);
 
+    // A map whose last player went has none.
+    protected override string? Before => "SetGamePlacement";
+
     public override Content Write(PlacedFiles files, IReadOnlySet<string> names) => new()
     {
         Lines =

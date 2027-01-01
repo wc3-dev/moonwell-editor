@@ -13,8 +13,17 @@ public sealed partial class TerrainPart
     /// </summary>
     public MapInfo? Info => InfoNow();
 
-    /// <summary>Whether it is another one than on disk.</summary>
-    public bool InfoDiffers => _held && _outputs.Value.InfoDiffers();
+    /// <summary>
+    /// Why it cannot be edited; null when it can. Like the info itself, it does not take the rest of the terrain.
+    /// </summary>
+    public string? InfoProblem =>
+        _files.IsValueCreated ? ReadOnly(MapInfo.FileName)
+        : _map.Store.WriteProblem(MapInfo.FileName) ?? (Info is { } info && !FileBytes.Same(BytesOf(info), _map.Store.Read(MapInfo.FileName))
+            ? Texts.Get("terrain.notExact", ("name", MapInfo.FileName))
+            : null);
+
+    /// <summary>Whether the map's settings in it are others than on disk: all of it but what is the terrain's own.</summary>
+    public bool SettingsDiffer => InfoDiffers((now, saved) => WithTerrainOf(saved, now));
 
     /// <summary>
     /// Changes the map's info. A player who is new gets a start location on the map; one who goes leaves theirs there, as in World Editor.
@@ -58,6 +67,29 @@ public sealed partial class TerrainPart
 
     /// <summary>An info that is the same and can be changed.</summary>
     public static MapInfo CopyOf(MapInfo info) => ReadInfo(BytesOf(info));
+
+    // Whether the info now is another one than that on disk once the one or the other has some of both.
+    private bool InfoDiffers(Func<MapInfo, MapInfo, MapInfo> mixed) =>
+        _held && State.Info is { } now && _savedInfo is { } saved && now != saved && !FileBytes.Same(BytesOf(now), BytesOf(mixed(now, saved)));
+
+    // An info with what another one has of the terrain: its bounds, its tileset, its random groups and item tables, and where its players start.
+    private static MapInfo WithTerrainOf(MapInfo info, MapInfo other)
+    {
+        var mixed = CopyOf(info);
+        (mixed.CameraBounds, mixed.CameraBoundsComplements) = (other.CameraBounds, other.CameraBoundsComplements);
+        (mixed.PlayableMapAreaWidth, mixed.PlayableMapAreaHeight) = (other.PlayableMapAreaWidth, other.PlayableMapAreaHeight);
+        mixed.Tileset = other.Tileset;
+        mixed.RandomItemTables!.Clear();
+        mixed.RandomItemTables.AddRange(other.RandomItemTables!);
+        mixed.RandomUnitTables!.Clear();
+        mixed.RandomUnitTables.AddRange(other.RandomUnitTables!);
+        foreach (var player in mixed.Players)
+        {
+            player.StartPosition = other.Players.Find(each => each.Id == player.Id)?.StartPosition ?? player.StartPosition;
+        }
+
+        return mixed;
+    }
 
     private static MapInfo ReadInfo(byte[] bytes)
     {

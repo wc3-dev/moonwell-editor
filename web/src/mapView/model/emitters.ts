@@ -192,9 +192,12 @@ export function keyedOf(emitter: ParsedEmitter): unknown[] {
   return [EmissionRate, Visibility, Width, Length, Speed, Latitude, Variation, Gravity];
 }
 
+/** In how many steps a loop's changing rate is gone through at most: a file can say by mistake that one lasts for days. */
+const mostSteps = 120 * 60;
+
 // The times an emitter's rate has brought forth another particle, over one loop; of too many as many less at each of them.
 function flow(emitter: ParsedEmitter, loop: Loop, period: number): number[] {
-  const steps = Math.max(Math.ceil(period * 120), 1);
+  const steps = Math.min(Math.max(Math.ceil(period * 120), 1), mostSteps);
   const step = period / steps;
   const rates = Array.from({ length: steps }, (_, i) =>
     rateAt(emitter, momentIn(loop, ((i + 0.5) / steps) * loop.length)),

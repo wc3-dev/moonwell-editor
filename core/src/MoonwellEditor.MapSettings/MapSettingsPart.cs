@@ -41,8 +41,8 @@ public sealed class MapSettingsPart(OpenMap map, GameData game) : IMapPart
 
     private HeldValue<SettingFiles> Files => _files ??= new HeldValue<SettingFiles>(map, this, ReadFiles, Check, () => _unread);
 
-    /// <summary>How many values of the files are others than on disk, and 1 more when the map's info is another one.</summary>
-    public int Changes() => (map.Part<TerrainPart>().InfoDiffers ? 1 : 0) + (Files.IsHeld
+    /// <summary>How many values of the files are others than on disk, and 1 more when the settings in the map's info are.</summary>
+    public int Changes() => (map.Part<TerrainPart>().SettingsDiffer ? 1 : 0) + (Files.IsHeld
         ? SettingFiles.Names.Sum(name =>
         {
             var (now, saved) = (Now[name], Files.Saved[name]);
@@ -50,6 +50,10 @@ public sealed class MapSettingsPart(OpenMap map, GameData game) : IMapPart
                 : now.Values.Count(value => saved.Get(value.Key) != value.Value) + saved.Values.Count(value => now.Get(value.Key) == null);
         })
         : 0);
+
+    /// <summary>The terrain, which has the map's info.</summary>
+    /// <inheritdoc/>
+    public IMapPart? CountsWith => map.Part<TerrainPart>();
 
     /// <inheritdoc/>
     public void Write(SaveFiles save)
@@ -100,13 +104,18 @@ public sealed class MapSettingsPart(OpenMap map, GameData game) : IMapPart
     /// <summary>What the interface and the constants name, and any other file's name in the four.</summary>
     /// <inheritdoc/>
     public IEnumerable<FileUse> FileUses() =>
-        from name in SettingFiles.Names
-        from value in Now[name].Values
-        from file in NamedBy(name, value.Key, value.Value)
-        select new FileUse(FileUser.File, file, name, FieldOf(name, value.Key) is { } field ? $"{field.Category} - {field.Label}" : value.Key.Key)
-        {
-            Follows = file == value.Value,
-        };
+        (from name in SettingFiles.Names
+         from value in Now[name].Values
+         from file in NamedBy(name, value.Key, value.Value)
+         select new FileUse(FileUser.File, file, name, FieldOf(name, value.Key) is { } field ? $"{field.Category} - {field.Label}" : value.Key.Key)
+         {
+             Follows = file == value.Value,
+         }).Concat(
+            // One that is no text in UTF-8 names them all the same.
+            from name in _unreadable.Keys
+            where _read.GetValueOrDefault(name) != null
+            from file in FileNamesIn.Bytes(_read[name])
+            select new FileUse(FileUser.File, file, name) { Follows = false });
 
     /// <inheritdoc/>
     public bool MissedUses => Files.IsUnread;

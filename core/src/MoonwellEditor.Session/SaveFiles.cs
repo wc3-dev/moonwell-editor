@@ -44,6 +44,9 @@ public sealed class SaveFiles
     /// <summary>Whether it is written elsewhere, for a copy of the map: the map stays as it is, whatever becomes of the copy.</summary>
     public bool Copies { get; init; }
 
+    /// <summary>Whether the mark of a melee map in its info is settled (<see cref="OpenMap.Mark"/>).</summary>
+    internal bool IsMarked { get; set; }
+
     /// <summary>The files outside the map, by their paths.</summary>
     internal IReadOnlyDictionary<string, byte[]> Outside => _outside;
 
@@ -76,8 +79,8 @@ public sealed class SaveFiles
     public void Put(string name, byte[] bytes) => Change(name, bytes);
 
     /// <summary>
-    /// Has the save take a file from the map: an imported one only, which the user took out or moved, or a light's model that an earlier
-    /// save brought and an undo took back.
+    /// Has the save take a file from the map. That is only an imported one that the user took out or moved, a light's model that an earlier
+    /// save brought and an undo took back, a text file with settings that has none left, or the script in the other language.
     /// </summary>
     public void Remove(string name) => Change(name, null);
 

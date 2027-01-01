@@ -84,8 +84,8 @@ export class TextEditor {
           if (view.dragging) return false;
           const text = event.dataTransfer?.getData("text/plain") ?? "";
           const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
-          if (!text || !at) return false;
-          putIn(editor.chain().focus(at.pos), piecesOf(text, oneLine)).run();
+          // As with a paste, what has no text leaves it as it is: a page's HTML would be taken for the tooltip's own.
+          if (text && at) putIn(editor.chain().focus(at.pos), piecesOf(text, oneLine)).run();
           return true;
         },
       },

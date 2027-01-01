@@ -44,6 +44,25 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - A map with triggers or code nested very deeply no longer closes the editor.
 - A map opens and saves at once whose strings file or script has texts without an end, or thousands of empty lines. It took minutes.
 - A map with huge pictures no longer takes all the memory: pictures of more than 4096 by 4096 pixels are not shown.
+- Units and items placed in a map with Frozen Throne data that stopped being a melee map are in the game.
+- A map can be saved when a file of the game cannot be read, as after an update of the game beside the editor.
+- A save is no longer told as failed when another program, such as a virus scanner, opens the map right after it.
+- The model of a map's own light is no longer lost after undo, save, redo and save.
+- Two triggers whose names are the same in the script, such as "Kill it" and "Kill_it", no longer break the map's script: it stays as it was, and the save names both.
+- A line break in the name of a trigger, a script or a random group no longer breaks the map's script.
+- Maps open that did not, or only in part: with a broken number in the random groups, with a start location of a player that does not exist, with two item tables of one number, and with a unit or doodad whose type id begins with a letter such as ä.
+- Typed lines such as "show boss", "stop boss" and "set game time 12" are read as what they say.
+- An object that names its model or icon without an extension finds it also when the file gets a new name with a dot in it.
+- Replacing many imported files at once is faster.
+- Doodads can be placed on a bridge over blighted ground.
+- What you choose while the editor still deletes an object, draws a region or makes a camera stays chosen.
+- A model is no longer black when its DDS texture has fewer images than it says.
+- The map no longer stands still for a unit with a huge selection scale, a model whose animation lasts for days, or hundreds of missing models.
+- Looking through a camera with a distance of 0 shows what it sees.
+- Preferences and the console open by their keys also on a keyboard with other letters there, such as a Russian one.
+- A setting put back to its default stays so when another program saves the file at that moment.
+- Half a letter in a settings file no longer keeps the editor from starting.
+- A very long paste in one shell no longer holds up the others, nor closing a tab or the window.
 
 ## 0.4.2 (2026-12-31)
 

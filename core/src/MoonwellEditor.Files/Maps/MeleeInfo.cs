@@ -29,24 +29,10 @@ public sealed class MeleeInfo
     public bool Marked => _info.MapFlags.HasFlag(MapFlags.MeleeMap);
 
     /// <summary>The info of a map; null when it has none or it cannot be read.</summary>
-    public static MeleeInfo? Read(byte[]? bytes)
-    {
-        if (bytes == null)
-        {
-            return null;
-        }
+    public static MeleeInfo? Read(byte[]? bytes) => InfoFile.Read(bytes) is { } info ? new MeleeInfo(bytes!, info) : null;
 
-        try
-        {
-            using var reader = new BinaryReader(new MemoryStream(bytes));
-            return new MeleeInfo(bytes, reader.ReadMapInfo());
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            // War3Net throws whatever a broken file makes it throw.
-            return null;
-        }
-    }
+    /// <summary>The game data option of a map that has this info, as <see cref="MapOptions.Read"/> gives it.</summary>
+    public MapOptions OptionsOf(IMapStore map) => MapOptions.Of(map, _info, Marked);
 
     /// <summary>What a melee map does not have in them, each named for the user.</summary>
     /// <param name="read">Gives a file of the map; null when it has none.</param>

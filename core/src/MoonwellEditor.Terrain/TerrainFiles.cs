@@ -210,7 +210,7 @@ internal sealed record TerrainFiles(
         T? Parse<T>(string name, Func<BinaryReader, T> read)
             where T : class => bytes[name] is not { } content ? null : Try(name, () =>
             {
-                using var reader = new BinaryReader(new MemoryStream(content));
+                using var reader = new FileReader(new MemoryStream(content));
                 return read(reader);
             });
 
@@ -238,7 +238,7 @@ internal sealed record TerrainFiles(
             return null;
         }
 
-        using var reader = new BinaryReader(new MemoryStream(bytes));
+        using var reader = new FileReader(new MemoryStream(bytes));
         return name switch
         {
             MapEnvironment.FileName => TerrainOutputs.Bytes(writer => writer.Write(reader.ReadMapEnvironment())),

@@ -107,7 +107,7 @@ export class FakeCode extends SharedCode {
 
 // After any other message that works, the triggers are another version.
 const reading = [
-  ...["catalog", "tree", "cards", "trigger", "variable", "choices", "copyFunction"],
+  ...["catalog", "tree", "cards", "trigger", "choices", "copyFunction"],
   ...["emptiedByDelete", "emptiedBySetVariable", "meanings"],
   "objects.tree",
 ];

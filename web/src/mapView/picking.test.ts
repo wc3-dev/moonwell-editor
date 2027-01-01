@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vitest";
+import { modelFragment } from "./gl/modelShader.ts";
 import { paintOf } from "./gl/regions.ts";
-import { colorToNumber, numberToColor, regionAt } from "./picking.ts";
+import { colorToNumber, regionAt } from "./picking.ts";
 import { readTerrain } from "./terrain.ts";
 import { regionMark, terrainBytes } from "./testing.ts";
 
-describe("numbers as colours", () => {
-  it("round-trip, and 0 is nothing", () => {
+describe("a colour of the pick pass", () => {
+  it("is the number that the shader has painted in it, and none where it has painted nothing", () => {
+    const painted = /color = vec4\((.*), 255\.0\) \/ 255\.0;/.exec(modelFragment)?.[1];
+    const bytesOf = new Function(
+      "number",
+      "float",
+      `return [${painted?.replace(/\b(\d+)u\b/g, "$1")}];`,
+    );
     for (const n of [1, 255, 256, 70000, 2 ** 24 - 1]) {
-      const [r, g, b, a] = numberToColor(n);
-      expect(colorToNumber(r, g, b, a)).toBe(n);
+      const [r, g, b] = bytesOf(n, Number);
+      expect(colorToNumber(r, g, b, 255)).toBe(n);
     }
     expect(colorToNumber(0, 0, 0, 0)).toBe(0);
     expect(colorToNumber(5, 0, 0, 0)).toBe(0); // not drawn by the pick pass
