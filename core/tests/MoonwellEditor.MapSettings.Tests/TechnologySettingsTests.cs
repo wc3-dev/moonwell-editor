@@ -69,6 +69,30 @@ public sealed class TechnologySettingsTests : IDisposable
         Assert.Equal(MapSettingsError.NoSetting, Assert.Throws<RefusedException>(() => Set(4, UpgradeState.Researched)).Code);
     }
 
+    [InstallFact]
+    public void Many_upgrades_with_many_levels_are_set_for_everybody_at_once()
+    {
+        using var map = new SettingsMap(install: true);
+        var objects = map.Map.Part<ObjectsPart>();
+        string[] ids = [.. Enumerable.Range(0, 40).Select(_ => objects.Create(ObjectKind.Upgrade, "Rhme"))];
+        foreach (var id in ids)
+        {
+            objects.Set(ObjectKind.Upgrade, id, [new NewValue("glvl", 0, "100")]);
+        }
+
+        int[] players = [.. Enumerable.Range(0, 24)];
+        map.Players.Set([.. players.Skip(1).Select(player => new PlayerChange(player, Controller: MapPlayerController.User))]);
+        void Set(UpgradeState state) => map.Technology.Set(new SetUpgradesArgs([.. ids.Select(id => new UpgradePlace(id, null))], players, state));
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Set(UpgradeState.Unavailable);
+        Set(UpgradeState.Researched);
+
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 5);
+        Assert.Equal(40 * 100, map.Technology.View().Upgrades.Count);
+        Assert.All(map.Technology.View().Upgrades, each => Assert.Equal((UpgradeState.Researched, 24), (each.State, each.Players.Count)));
+    }
+
     [Fact]
     public void What_the_game_or_the_map_has_not_is_refused()
     {
