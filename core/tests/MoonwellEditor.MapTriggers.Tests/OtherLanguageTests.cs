@@ -102,6 +102,21 @@ public sealed class OtherLanguageTests(ITestOutputHelper output)
         Assert.Equal("-- mine"u8.ToArray(), map.OnDisk(@"scripts\war3map.lua"));
     }
 
+    [Fact]
+    public void A_map_saves_without_switching_when_the_trigger_catalog_is_missing()
+    {
+        using var map = EditedMap.Small(functions: _ => null);
+        var script = map.Script;
+
+        map.Info(Switch);
+        var note = map.Save();
+
+        Assert.Contains("could not be written in the other language", note, StringComparison.Ordinal);
+        Assert.Contains("no list of trigger functions", note, StringComparison.Ordinal);
+        Assert.True(map.Lua);
+        Assert.Equal(script, map.Script);
+    }
+
     // The next save has to know whose triggers the script has.
     [Fact]
     public void Such_a_script_is_not_taken_for_the_one_that_stays()
