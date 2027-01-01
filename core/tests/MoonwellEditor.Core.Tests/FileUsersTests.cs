@@ -38,6 +38,26 @@ public sealed class FileUsersTests
         Assert.Equal("units/Boat.mdl", await Field(map, "umdl"));
     }
 
+    // The game's own data and many maps name a model without its extension.
+    [Theory]
+    [InlineData("umdl", "Old.mdx", "Hero.mdx", "Hero")]
+    [InlineData("umdl", "Old.mdx", "Hero_v1.2.mdx", "Hero_v1.2.mdx")]
+    [InlineData("uico", "Old.blp", "BTNHero.blp", "BTNHero")]
+    [InlineData("uico", "Old.blp", "BTNHero_v1.2.dds", "BTNHero_v1.2.dds")]
+    public async Task An_object_that_names_a_file_without_its_extension_follows_it(string field, string file, string to, string named)
+    {
+        using var map = await ScriptedMap.Open();
+        await Import(map, (@"war3mapImported\" + file, "file"));
+        await SetUnit(map, (field, @"war3mapImported\Old"));
+
+        await Move(map, (@"war3mapImported\" + file, @"war3mapImported\" + to));
+
+        Assert.Equal(@"war3mapImported\" + named, await Field(map, field));
+        Assert.Single(await Uses(map, @"war3mapImported\" + to));
+        await map.Page.Ask("map.undo");
+        Assert.Equal(@"war3mapImported\Old", await Field(map, field));
+    }
+
     [Theory]
     [InlineData(@"war3mapImported\Fire, big.blp", "uico")]
     [InlineData(@"war3mapImported\Fire, big.mdx", "umdl")]
