@@ -86,6 +86,17 @@ public sealed class BarredGroundTests : IDisposable
         });
     }
 
+    // A bridge leaves none of its ground's bits on a cell, but blight is a mark of its own.
+    [InstallTheory]
+    [InlineData(0x00)]
+    [InlineData(0x20)]
+    public void What_stands_in_no_water_is_placed_on_a_bridge(byte cell)
+    {
+        Array.Fill(_map.Terrain.State.Ground!.Cells!, cell);
+
+        Assert.Single(Place(ThingKind.Doodad, "DOch", 1024, 1024));
+    }
+
     // It reaches as far along both axes at once: no circle.
     [InstallTheory]
     [InlineData(ThingKind.Unit, Footman, 31)]

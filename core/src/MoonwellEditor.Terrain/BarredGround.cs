@@ -188,8 +188,8 @@ internal sealed class BarredGround
     }
 
     // A cell's own bits, and whether it is a cliff or water. Only cliffs stop what swims and not what flies: nothing flies over the
-    // boundary. And ships float on the water, but on a bridge nothing tells what is under it.
+    // boundary. And ships float on the water, but on a bridge nothing tells what is under it: its cells have at most blight.
     private static int BitsOf(byte cell) => cell
         | ((cell & (PathingRules.NotSwimmable | PathingRules.NotFlyable)) == PathingRules.NotSwimmable ? PathingRules.Cliff : 0)
-        | (cell != 0 && (cell & PathingRules.NotFloatable) == 0 ? PathingRules.Water : 0);
+        | ((cell & ~PathingRules.Blighted) != 0 && (cell & PathingRules.NotFloatable) == 0 ? PathingRules.Water : 0);
 }
