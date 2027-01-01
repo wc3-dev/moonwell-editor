@@ -503,8 +503,8 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         map.Parts.Where(part => part != this).Select(part => part.Now(file.Path)).FirstOrDefault(bytes => bytes != null)
         ?? file.Content.Read();
 
-    // The path that the map's data name a file by.
-    private static string NameOf(string path) => ImportPath.Of(path).Name;
+    /// <summary>The path that the map's data name a file by.</summary>
+    internal static string NameOf(string path) => ImportPath.Of(path).Name;
 
     /// <summary>The keys (<see cref="FilePaths.Key"/>) of the paths that the map's data name files by.</summary>
     internal static HashSet<string> NamesIn(ImmutableDictionary<string, Import> files) =>
@@ -512,7 +512,8 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
 
     private static Func<string, bool> IsIn(HashSet<string> names) => path => names.Contains(FilePaths.Key(path, null));
 
-    private static bool NamesFiles(string path) => ImportedFile.KindOf(path) is ImportKind.Model or ImportKind.Text or ImportKind.AiScript;
+    /// <summary>Whether a file is of a kind that names others: a model or a text.</summary>
+    internal static bool NamesFiles(string path) => ImportedFile.KindOf(path) is ImportKind.Model or ImportKind.Text or ImportKind.AiScript;
 
     // Those of some files that are not among others, or are other ones there.
     private static List<Import> Others(ImmutableDictionary<string, Import> files, ImmutableDictionary<string, Import> others) =>

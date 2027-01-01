@@ -105,6 +105,7 @@ const pixel = $derived.by(() => {
 
       <div class="clear" role="group" aria-label={t("start.open")}>
         {@render action("newMap", icons.filePlus)}
+        {@render action("joinMaps", icons.puzzle)}
         {@render action("openArchive", icons.mapFile)}
         {@render action("openFolder", icons.folderOpen)}
       </div>

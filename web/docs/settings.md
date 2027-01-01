@@ -309,6 +309,7 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `terminal`         | Show or hide the terminal                                                        | `` Ctrl+` ``, `Ctrl+Ö`   |
 | `console`          | Show or hide the Console                                                         | none                     |
 | `newMap`           | New Map                                                                          | `Ctrl+N`                 |
+| `joinMaps`         | Join Maps                                                                        | none                     |
 | `openArchive`      | Open Map                                                                         | `Ctrl+O`                 |
 | `openFolder`       | Open Folder                                                                      | `Ctrl+Shift+O`           |
 | `reload`           | Reload Map from Disk                                                             | none                     |

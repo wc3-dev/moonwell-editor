@@ -58,6 +58,52 @@ internal sealed class TerrainClip
     private TerrainClip(int columns, int rows, ClipCorner[] corners, IReadOnlyList<ClipThing> things, Origin from) =>
         (_columns, _rows, _corners, _things, _from) = (columns, rows, corners, things, from);
 
+    /// <summary>The tiles that the map it is from lists, by their ids, in its order.</summary>
+    public IReadOnlyList<string> Tiles { get; private init; } = [];
+
+    /// <summary>The cliff types that the map lists.</summary>
+    public IReadOnlyList<string> Cliffs { get; private init; } = [];
+
+    /// <summary>The types and the skins of its things, each once.</summary>
+    public IEnumerable<int> Types => _things.SelectMany(each => new[] { each.Thing.TypeId, each.Thing.SkinId }).Where(type => type != 0).Distinct();
+
+    /// <summary>How many things it has.</summary>
+    public int Things => _things.Count;
+
+    /// <summary>A corner of its ground, by its column and row.</summary>
+    public ClipCorner At(int column, int row) => _corners[(row * _columns) + column];
+
+    /// <summary>The same with only some of the things.</summary>
+    /// <param name="stays">Whether one stays, by its place from the middle.</param>
+    public TerrainClip Where(Func<Vector2, bool> stays) =>
+        With([.. _things.Where(each => stays(ThingEdits.PlaceOf(each.Thing)))]);
+
+    /// <summary>
+    /// The same with things of other types, for a map that has those by other ids. They drop nothing: what they dropped can be the map's
+    /// own that they are from.
+    /// </summary>
+    /// <param name="typeOf">Gives the type, or the skin, that takes the place of one.</param>
+    public TerrainClip As(Func<int, int> typeOf) => With([.. _things.Select(each =>
+    {
+        var copy = Copies.Of(each.Thing);
+        (copy.TypeId, copy.SkinId) = (typeOf(copy.TypeId), copy.SkinId == 0 ? 0 : typeOf(copy.SkinId));
+        copy.MapItemTableId = -1;
+        copy.ItemTableSets.Clear();
+        return each with { Thing = copy };
+    })]);
+
+    /// <summary>
+    /// Puts only its things down, on ground that is there already, and gives how many did not go where they were, as something else stands
+    /// there. Those of the copy may stand in each other, as they did. Each is as high over the ground as it was: one that floats on the
+    /// water has the height of that in its file.
+    /// </summary>
+    /// <param name="edit">The edit.</param>
+    /// <param name="middle">Where its middle goes.</param>
+    public int PutThings(TerrainEdit edit, Vector2 middle) =>
+        _things.Count - PutThings(edit, middle, overlap: false, sameGround: false, keepsHeights: true).Numbers.Count;
+
+    private TerrainClip With(IReadOnlyList<ClipThing> things) => new(_columns, _rows, _corners, things, _from) { Tiles = Tiles, Cliffs = Cliffs };
+
     /// <summary>Copies a piece of a map.</summary>
     public static TerrainClip Of(TerrainState state, CopyThingsArgs args)
     {
@@ -92,12 +138,16 @@ internal sealed class TerrainClip
         return new TerrainClip(columns, rows, corners, [.. chosen.Select(each =>
         {
             var copy = Copies.Of(each.Thing);
-            var over = copy.IsFixed() ? copy.Position.Z - state.Grid!.GroundAt(copy.Position.X, copy.Position.Y) : 0;
-            copy.Position = new Vector3(each.At - middle, over);
-            return new ClipThing(copy, copy is DoodadData doodad && Tilts.Leans(doodad)
+            var over = copy.Position.Z - state.Grid!.GroundAt(copy.Position.X, copy.Position.Y);
+            copy.Position = new Vector3(each.At - middle, copy.IsFixed() ? over : 0);
+            return new ClipThing(copy, over, copy is DoodadData doodad && Tilts.Leans(doodad)
                 ? Tilts.TopOf(types.Faced(doodad), doodad.Pitch, doodad.Roll)
                 : null);
-        })], new Origin(state));
+        })], new Origin(state))
+        {
+            Tiles = [.. terrain.TerrainTypes.Select(GameTypes.IdOf)],
+            Cliffs = [.. terrain.CliffTypes.Select(GameTypes.IdOf)],
+        };
     }
 
     /// <summary>The same turned a quarter or mirrored about its middle.</summary>
@@ -136,8 +186,8 @@ internal sealed class TerrainClip
                 copy.Rotation = turn.Of(copy.Rotation);
             }
 
-            return new ClipThing(copy, each.Top is { } top ? turn.Of(top) : null);
-        })], _from);
+            return new ClipThing(copy, each.Over, each.Top is { } top ? turn.Of(top) : null);
+        })], _from) { Tiles = Tiles, Cliffs = Cliffs };
 
         // Where the corner or the tile at a column and a row comes to be, by the last column and row of those.
         int To(int column, int row, int right, int top)
@@ -262,7 +312,7 @@ internal sealed class TerrainClip
 
     // Gives the numbers of the new things, and why one was left out, as something else stands there or the ground is barred to it.
     private (IReadOnlyList<int> Numbers, RefusedException? Refusal) PutThings(
-        TerrainEdit edit, Vector2 middle, bool overlap, bool sameGround)
+        TerrainEdit edit, Vector2 middle, bool overlap, bool sameGround, bool keepsHeights = false)
     {
         var ground = edit.State.NeedGround();
         var types = edit.State.Placing;
@@ -273,6 +323,7 @@ internal sealed class TerrainClip
         var there = overlap ? null : new Crowding(edit.State, places);
         var barred = sameGround ? new BarredGround(edit.State, places) : null;
         RefusedException? refusal = null;
+        var come = new List<WidgetData>();
         foreach (var each in _things)
         {
             var thing = each.In(edit.State, types);
@@ -282,7 +333,7 @@ internal sealed class TerrainClip
                 continue;
             }
 
-            thing.Position = new Vector3(at, edit.GroundAt(at.X, at.Y) + (thing.IsFixed() ? thing.Position.Z : 0));
+            thing.Position = new Vector3(at, edit.GroundAt(at.X, at.Y) + (thing.IsFixed() || keepsHeights ? each.Over : 0));
             if (barred?.Has(thing) == true)
             {
                 refusal ??= BarredGround.Refused();
@@ -295,6 +346,12 @@ internal sealed class TerrainClip
                 continue;
             }
 
+            come.Add(thing);
+        }
+
+        // Not before all were looked at: a large one makes more of the map count, and the copy's own would be among that.
+        foreach (var thing in come)
+        {
             thing.CreationNumber = edit.State.NextCreation(thing is DoodadData);
             _from.Tables.Move(thing, tables, positionOf);
             Properties.Mark(thing);
@@ -332,18 +389,24 @@ internal sealed class TerrainClip
         return Vector2.Zero;
     }
 
-    // One corner, whose lists are those of the map it is from: its tile and its cliff type go by their ids. Null for none.
-    private readonly record struct ClipCorner(TerrainTile Corner, string? Tile, string? Cliff);
-
     // A thing, and the way its top points if it leans: a type can keep it from facing the way it was turned, and which type that is goes
-    // by the map it is put in. Its place is from the copy's middle, and over the ground if its height is fixed, else 0.
-    private sealed record ClipThing(WidgetData Thing, Vector3? Top)
+    // by the map it is put in. Its place is from the copy's middle, and over the ground if its height is fixed, else 0; how high it was over
+    // the ground is known of each.
+    private sealed record ClipThing(WidgetData Thing, float Over, Vector3? Top)
     {
         // A copy of it as a map's file has room for it: without a skin of its own or a tilt it is shown, and saved, like others.
         public WidgetData In(TerrainState state, ThingTypes types)
         {
             var thing = Copies.Of(Thing);
             thing.SkinId = state.KeepsSkin(thing) ? thing.SkinId : thing.TypeId;
+
+            // World Editor puts one on its grid by the facing in the file, before it gives it the type's own: a bridge that was turned went
+            // 32 aside, with the pathing under it (3.0.1).
+            if (thing is DoodadData kept && types.TurningOf(kept) == Turning.Never)
+            {
+                kept.Rotation = types.Faced(kept);
+            }
+
             if (thing is DoodadData doodad && Top is { } top)
             {
                 if (state.Tilts)
@@ -428,3 +491,9 @@ internal sealed class TerrainClip
             (region.CreationNumber, region.Name, region.Left, region.Bottom, region.Right, region.Top);
     }
 }
+
+/// <summary>A corner that was copied, whose lists are those of the map it is from.</summary>
+/// <param name="Corner">The corner, which is that map's own: a copy is changed, never this.</param>
+/// <param name="Tile">Its tile, by its id; null for none.</param>
+/// <param name="Cliff">Its cliff type, by its id; null for none.</param>
+internal readonly record struct ClipCorner(TerrainTile Corner, string? Tile, string? Cliff);

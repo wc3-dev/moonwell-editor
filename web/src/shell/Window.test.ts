@@ -821,6 +821,7 @@ describe("the menus", () => {
     await fireEvent.click(button("File"));
     expect(await names()).toEqual([
       "New Map… Ctrl N",
+      "Join Maps…",
       "Open Map… Ctrl O",
       "Open Folder… Ctrl Shift O",
       "Save Map Ctrl S",

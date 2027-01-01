@@ -1,7 +1,9 @@
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.Imports;
 using MoonwellEditor.MapScript;
+using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Common;
@@ -37,6 +39,8 @@ public sealed class NewMapSubject(Func<OpenMap, IReadOnlyList<IMapPart>> parts, 
 {
     private const string TriggersName = "war3map.wtg";
 
+    private readonly MapJoiner _joiner = new(parts, game);
+
     /// <inheritdoc/>
     public override bool TouchesMap => false;
 
@@ -45,14 +49,20 @@ public sealed class NewMapSubject(Func<OpenMap, IReadOnlyList<IMapPart>> parts, 
     [
         Command.Of<ViewArgs, IReadOnlyList<NewTileset>>("tilesets", args => TilesetsIn(args.Mode)),
         Command.OfNullable<NewMapArgs, string>("make", Make),
+        Command.OfNullable<AskPiecesArgs, IReadOnlyList<string>>("askPieces", AskPieces),
+        Command.Of<PieceArgs, PieceMap>("piece", args => _joiner.Look(args.Path)),
+        Command.OfNullable<JoinMapsArgs, JoinedMap>("join", Join),
     ];
 
     /// <inheritdoc/>
     public override IReadOnlyList<Type> Errors =>
-        [typeof(NewMapError), typeof(TerrainError), typeof(DialogError), typeof(MapError), typeof(GameDataError)];
+    [
+        typeof(NewMapError), typeof(TerrainError), typeof(DialogError), typeof(MapError), typeof(GameDataError), typeof(ObjectsError),
+        typeof(ImportsError),
+    ];
 
     /// <inheritdoc/>
-    public override IReadOnlyList<Type> Rules => [typeof(NewMapRules)];
+    public override IReadOnlyList<Type> Rules => [typeof(NewMapRules), typeof(JoinRules)];
 
     // World Editor offers every tileset but Misc, whose tiles belong to all.
     private List<NewTileset> TilesetsIn(GraphicsMode mode)
@@ -76,12 +86,43 @@ public sealed class NewMapSubject(Func<OpenMap, IReadOnlyList<IMapPart>> parts, 
             return null;
         }
 
+        Write(place, args.Lua, map => map.Part<TerrainPart>().Do(edit => NewMap.Make(edit, args, game)));
+        return place.Path;
+    }
+
+    // Null when the user did not say where it goes. What cannot be made is refused before that is asked.
+    private JoinedMap? Join(JoinMapsArgs args)
+    {
+        var (layout, maps) = _joiner.Lay(args);
+        WholeGround.TilesetOf(args.Tileset);
+        if (Place(args.Path) is not { } place)
+        {
+            return null;
+        }
+
+        IReadOnlyList<string> notes = [];
+        Write(place, args.Lua, map => notes = _joiner.Make(map, args, layout, maps));
+        return new JoinedMap(place.Path, notes);
+    }
+
+    // Null when the user chose none.
+    private IReadOnlyList<string>? AskPieces(AskPiecesArgs args)
+    {
+        var window = dialogs ?? throw new RefusedException(DialogError.NoDialogs, Texts.Get("choose.noDialogs"));
+        return !args.Folder ? window.AskFiles(Texts.Get("choose.pieces"), [".w3x", ".w3m"])
+            : window.AskFolder(Texts.Get("choose.folder")) is { } folder ? [folder]
+            : null;
+    }
+
+    // Makes the blank map into another one, at a place.
+    private void Write(MapPlace place, bool lua, Action<OpenMap> make)
+    {
         try
         {
-            MapCopy.Make(BlankMap.Bytes(args.Lua), place, store =>
+            MapCopy.Make(BlankMap.Bytes(lua), place, store =>
             {
                 var map = new OpenMap(store, parts);
-                map.Part<TerrainPart>().Do(edit => NewMap.Make(edit, args, game));
+                make(map);
                 var triggers = NewMap.Triggers(store.Read(TriggersName)!, Path.GetFileName(place.Path));
                 return [.. map.Edited(), (TriggersName, triggers)];
             });
@@ -90,8 +131,6 @@ public sealed class NewMapSubject(Func<OpenMap, IReadOnlyList<IMapPart>> parts, 
         {
             throw new RefusedException(NewMapError.NotWritten, Texts.Get("newMap.notWritten", ("error", e.Message)), e);
         }
-
-        return place.Path;
     }
 
     // Windows asks before a map is replaced, by the name the user gave it. Where the user types the path, none is.

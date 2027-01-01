@@ -5,6 +5,7 @@
     <ProjectReference Include="..\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Session\MoonwellEditor.Session.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Imports\MoonwellEditor.Imports.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Objects\MoonwellEditor.Objects.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Light\MoonwellEditor.Light.csproj" />
     <ProjectReference Include="..\MoonwellEditor.MapScript\MoonwellEditor.MapScript.csproj" />

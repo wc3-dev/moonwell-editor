@@ -72,6 +72,7 @@ describe("the command palette", () => {
       "Preferences Ctrl ,",
       "Hotkeys and Mouse F1",
       "New Map… Ctrl N",
+      "Join Maps…",
       "Open Map… Ctrl O",
       "Open Folder… Ctrl Shift O",
       "Reload Map from Disk",

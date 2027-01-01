@@ -102,6 +102,9 @@ public static class FilePaths
         };
     }
 
+    /// <summary>Whether a key (<see cref="Key"/>) is that of a model's path.</summary>
+    public static bool IsModel(string key) => key.EndsWith(Model, StringComparison.Ordinal);
+
     /// <summary>
     /// The paths that a sound's path stands for, the first one first: itself, then those of the kinds of sound, as the game takes them
     /// (<see cref="MapSoundFiles.Find"/>).

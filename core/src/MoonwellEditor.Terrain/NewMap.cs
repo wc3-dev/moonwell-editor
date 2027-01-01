@@ -228,7 +228,7 @@ internal static class NewMap
     // The minimap's picture: the playable area in the colour of the ground, or of the water on it, on black.
     private static byte[] Picture(TerrainState state, NewMapArgs args, RectangleMargins margins, IGameFiles game)
     {
-        var color = Average(state.Types.AnyTexture(args.Tile));
+        var color = MapOverview.ColorOf(state.Types.AnyTexture(args.Tile));
         if (args.Water != NewWater.None)
         {
             var look = Water.Of(state.NeedGround().Terrain, state.Info, game, GraphicsMode.Sd);
@@ -253,26 +253,5 @@ internal static class NewMap
         return pixels;
 
         static int Mix(byte ground, byte water) => (int)MathF.Round((ground * Clear) + (water * (1 - Clear)));
-    }
-
-    // A texture's colour as a whole; black without one.
-    private static Color Average(byte[]? texture)
-    {
-        if (texture == null || Textures.Decode(texture) is not { } image)
-        {
-            return Color.Black;
-        }
-
-        var (red, green, blue, all) = (0L, 0L, 0L, 0L);
-        for (var at = 0; at < image.Pixels.Length; at += 4)
-        {
-            var alpha = image.Pixels[at + 3];
-            red += image.Pixels[at] * alpha;
-            green += image.Pixels[at + 1] * alpha;
-            blue += image.Pixels[at + 2] * alpha;
-            all += alpha;
-        }
-
-        return all == 0 ? Color.Black : Color.FromArgb((int)(red / all), (int)(green / all), (int)(blue / all));
     }
 }

@@ -78,6 +78,67 @@ public static class FileNamesIn
         return names;
     }
 
+    /// <summary>
+    /// A file with other names in it for some that it has. Each is as long as the one before, so that everything else stays in its place.
+    /// </summary>
+    /// <param name="bytes">What is in the file: a text, or a model.</param>
+    /// <param name="stems">
+    /// The names now by those before, all without their extensions. Letter case and the slashes make no difference.
+    /// </param>
+    /// <returns>A copy; the same bytes when it has none of the names.</returns>
+    public static byte[] Renamed(byte[] bytes, IReadOnlyDictionary<string, string> stems)
+    {
+        var names = stems.Select(stem => (Before: Encoding.UTF8.GetBytes(stem.Key), Now: Encoding.UTF8.GetBytes(stem.Value))).ToList();
+        if (names.Exists(name => name.Before.Length != name.Now.Length))
+        {
+            throw new ArgumentException("A name can only become one of the same length.", nameof(stems));
+        }
+
+        byte[]? changed = null;
+        for (var at = 0; bytes.AsSpan(at).IndexOf((byte)'.') is >= 0 and var next; at++)
+        {
+            at += next;
+            foreach (var (before, now) in names)
+            {
+                var start = at - before.Length;
+                if (start >= 0 && IsAlike(bytes.AsSpan(start, before.Length), before) && Begins(start, before))
+                {
+                    changed ??= [.. bytes];
+                    for (var letter = 0; letter < now.Length; letter++)
+                    {
+                        // A slash stays as it is there.
+                        changed[start + letter] = now[letter] == (byte)'\\' ? bytes[start + letter] : now[letter];
+                    }
+
+                    break;
+                }
+            }
+        }
+
+        return changed ?? bytes;
+
+        // A name in a folder can stand right behind a number, whose last byte can be a letter too. Of any other, a letter before it says
+        // that it is the end of a longer one.
+        bool Begins(int start, byte[] name) => start == 0 || (bytes[start - 1] is not ((byte)'\\' or (byte)'/')
+            && (name.Contains((byte)'\\') || !IsOfName(bytes[start - 1])));
+
+        static bool IsAlike(ReadOnlySpan<byte> one, byte[] other)
+        {
+            for (var letter = 0; letter < one.Length; letter++)
+            {
+                if (Plain(one[letter]) != Plain(other[letter]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        static byte Plain(byte letter) => letter is >= (byte)'A' and <= (byte)'Z' ? (byte)(letter + 32)
+            : letter == (byte)'/' ? (byte)'\\' : letter;
+    }
+
     /// <summary>Whether a whole text can be a file's path: one with a folder, or with an extension that the game knows.</summary>
     public static bool IsPath(string text) =>
         text.AsSpan().ContainsAny('/', '\\') || Extensions.Contains(Path.GetExtension(text).TrimStart('.'));

@@ -51,6 +51,7 @@ describe("the start page", () => {
         .map((action) => [action.ariaLabel, action.querySelector("kbd")?.textContent]),
     ).toEqual([
       ["New Map…", "F9"],
+      ["Join Maps…", undefined],
       ["Open Map…", "Ctrl O"],
       ["Open Folder…", "Ctrl Shift O"],
     ]);

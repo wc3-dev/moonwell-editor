@@ -39,6 +39,13 @@ internal static class StartLocations
         }
     }
 
+    /// <summary>Moves a start location to where a town can stand.</summary>
+    public static void Move(TerrainEdit edit, int number)
+    {
+        var spot = Free(edit, number);
+        ThingEdits.Each(edit, [number], start => start.Position = new Vector3(spot, edit.GroundAt(spot.X, spot.Y)));
+    }
+
     private static void At(TerrainEdit edit, int player, Vector2 place) => edit.SetInfo(info =>
     {
         var at = info.Players.FindIndex(each => each.Id == player);
@@ -46,13 +53,14 @@ internal static class StartLocations
         info.Players[at].StartPosition = place;
     });
 
-    private static Vector2 Free(TerrainEdit edit)
+    private static Vector2 Free(TerrainEdit edit, int? besides = null)
     {
         var state = edit.State;
         var terrain = state.NeedGround().Terrain;
         var area = MapBounds.Of(terrain, state.Info)?.Playable ?? new MapRect(terrain.Left, terrain.Bottom, terrain.Right, terrain.Top);
         var middle = new Vector2(Snapped((area.Left + area.Right) / 2f), Snapped((area.Bottom + area.Top) / 2f));
-        var others = state.Things.All.Values.Where(thing => thing.IsStart()).Select(ThingEdits.PlaceOf).ToList();
+        var others = state.Things.All.Where(each => each.Value.IsStart() && each.Key != besides)
+            .Select(each => ThingEdits.PlaceOf(each.Value)).ToList();
         var (across, up) = ((int)((area.Right - area.Left) / 2f / Step), (int)((area.Top - area.Bottom) / 2f / Step));
         var places =
             from row in Enumerable.Range(-up, (2 * up) + 1)

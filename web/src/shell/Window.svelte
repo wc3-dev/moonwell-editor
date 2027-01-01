@@ -16,6 +16,7 @@ import { currentCodeTheme, currentTheme, putOnCode, settings } from "../settings
 import About from "./About.svelte";
 import AlphaNotice from "./AlphaNotice.svelte";
 import { wear } from "./appearance.ts";
+import JoinMaps from "./joinMaps/JoinMaps.svelte";
 import { hasTextToCopy, inPopup, isOwn, keysOfPress, leftKeys, typingIn } from "./keys.ts";
 import { LastTyped } from "./lastTyped.ts";
 import NewMap from "./NewMap.svelte";
@@ -165,6 +166,8 @@ function onmouseup(event: MouseEvent): void {
   <Palette {shell} />
 {:else if shell.dialog === "newMap"}
   <NewMap {shell} />
+{:else if shell.dialog === "joinMaps"}
+  <JoinMaps {shell} />
 {/if}
 <div class="contents" inert={shell.session.opening}>
   {#each shell.subjects as { dialogs }, at (at)}

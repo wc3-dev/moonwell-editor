@@ -98,13 +98,16 @@ export type Bridge = {
   /** Makes new maps. It does nothing to the open map: the page opens a new one with `map.open`, as any other. */
   newMap: {
     commands: {
+      askPieces: { args: AskPiecesArgs; answer: string[] | null };
+      join: { args: JoinMapsArgs; answer: JoinedMap | null };
       make: { args: NewMapArgs; answer: string | null };
+      piece: { args: PieceArgs; answer: PieceMap };
       tilesets: { args: ViewArgs; answer: NewTileset[] };
     };
     tells: Record<never, never>;
     events: Record<never, never>;
     files: Record<never, never>;
-    errors: NewMapError | TerrainError | DialogError | MapError | GameDataError;
+    errors: NewMapError | TerrainError | DialogError | MapError | GameDataError | ObjectsError | ImportsError;
   };
   /** The open map's objects, of the seven kinds. */
   objects: {
@@ -449,6 +452,14 @@ export declare const newMapRules: {
   readonly marginBottom: number;
   /** The tiles above its playable area. */
   readonly marginTop: number;
+};
+
+/** What both sides know of a map that is pieced together, besides a new map's margins (NewMapRules). */
+export declare const joinRules: {
+  /** Over how many tiles heights are blended until the user says something else. */
+  readonly blend: number;
+  /** Over how many the user can choose to. 0 leaves both sides as they are. */
+  readonly blends: readonly number[];
 };
 
 /** What both sides know about objects. */
@@ -1239,6 +1250,12 @@ export type Arrangement = "left" | "right" | "mirrorX" | "mirrorY";
 export type AskArgs = {
   /** True to ask for an archive, false for a folder. */
   archive: boolean;
+};
+
+/** Which maps to ask the user for. */
+export type AskPiecesArgs = {
+  /** True for a map that is a folder, false for archives. */
+  folder?: boolean;
 };
 
 /** What game file a field names. */
@@ -2094,6 +2111,30 @@ export type ItemTable = {
   sets: DropSet[];
 };
 
+/** A new map whose terrain is pieced together from others'. */
+export type JoinMapsArgs = {
+  /** The pieces. Where two overlap the later one shows. */
+  pieces: MapPiece[];
+  /** The letter of its tileset, which gives it its water and its light. It lists the tiles of all the pieces. */
+  tileset: string;
+  /** Whether the doodads and destructables come along. */
+  doodads?: boolean;
+  /** Over how many tiles on either side of a seam the heights go from one piece's to the other's. */
+  blend?: number;
+  /** Whether its script is Lua, else JASS. */
+  lua?: boolean;
+  /** Where its archive goes, with or without `.w3x`; null to ask the user in a dialog of the system's. */
+  path?: string | null;
+};
+
+/** The map that was pieced together. */
+export type JoinedMap = {
+  /** Its path. */
+  path: string;
+  /** What the user should know: what of the pieces is not in it as it was. */
+  notes: string[];
+};
+
 /** What `settings.keep` takes, to remember for the next start. */
 export type KeepArgs = {
   /** The key in `state.json`. */
@@ -2295,6 +2336,24 @@ export type MapOptions = {
 
 /** What the user can point at on the map to fill a parameter. */
 export type MapPick = "unit" | "item" | "destructable" | "region" | "camera" | "point";
+
+/** A part of a map's terrain, and where it goes among the others of a new map. */
+export type MapPiece = {
+  /** The map's path. */
+  path: string;
+  /** Which part of the map, by its corners, before it is mirrored and turned. */
+  part: CornerArea;
+  /** Where the part's left edge goes, in tiles from any point that is the same for all pieces. */
+  left: number;
+  /** Where its bottom edge goes. */
+  bottom: number;
+  /** How many quarters it is turned counter-clockwise, 0 to 3, once it is mirrored. */
+  turns?: number;
+  /** Whether east and west change places. */
+  mirrored?: boolean;
+  /** How many cliff levels it goes up, its water with it; down when negative. */
+  levels?: number;
+};
 
 /** One player. */
 export type MapPlayer = {
@@ -2832,6 +2891,36 @@ export type PathingPatch = {
 
 /** What a unit, building or item picked by chance is picked from. */
 export type PickFrom = "any" | "group" | "list";
+
+/** A map to look at. */
+export type PieceArgs = {
+  /** Its path, as `map.open` takes it. */
+  path: string;
+};
+
+/** A map whose terrain can be a piece of a new one. */
+export type PieceMap = {
+  /** Its full path. */
+  path: string;
+  /** The name of its folder or its archive, `Arena.w3x`. */
+  name: string;
+  /** What it is called in the game; empty without a name. */
+  title: string;
+  /** The letter of its tileset. */
+  tileset: string;
+  /** The tileset's name. */
+  tilesetName: string;
+  /** How many tiles it is across. */
+  width: number;
+  /** How many tiles it is from the bottom to the top. */
+  height: number;
+  /** Its playable area; all of it for a map that does not say. */
+  playable: CornerArea;
+  /** How many doodads and destructables are on it; null when its file of them cannot be read. */
+  doodads: number | null;
+  /** What it looks like from above, all of it, north at the top: a PNG. */
+  picture: string;
+};
 
 /** Things to place. */
 export type PlaceArgs = {

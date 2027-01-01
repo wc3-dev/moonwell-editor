@@ -18,7 +18,7 @@ file is the list of what a module may use.
 | Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. What World Editor's brushes and its pathing do. Knows nothing of the open map | Map script, Files, War3Net |
 | Light | The open map's own lights of the day and the night | Session, Terrain rules, Files, the moonwell packages |
 | Sounds | The open map's sounds and music, and the game's and the map's files that can become one | Session, Map script, Files, War3Net |
-| Terrain | The open map's terrain and placed things, and the scene the page draws. New maps | Session, Objects and Light (to read), Terrain rules, Map script, Files |
+| Terrain | The open map's terrain and placed things, and the scene the page draws. New maps, and maps pieced together from others | Session, Objects and Light (to read; a joined map gets objects), Imports (for the files of a joined map), Terrain rules, Map script, Files |
 | Map settings | The open map's settings: what World Editor's Scenario menu has, and its gameplay constants, interface and post processing | Session, Objects (to read), Terrain (which has the map's info), Map triggers (for the language of the script), Map script, Files, the moonwell packages, War3Net |
 | Map triggers | Ties the triggers and the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Triggers, Map script, Files |
 | AI | The AIs of World Editor's AI Editor: their files, and the script that the game runs, made from one | Session, Objects and Imports (to read), Triggers, Map script, Files, the moonwell packages, War3Net |
@@ -682,6 +682,31 @@ minimap's picture, which is the ground's or the water's mean colour.
 
 The user says where it goes in a dialog of the system's (`IDialogs.AskNewMap`), which asks before a map is replaced. Without one, as
 in the development host, the page sends a path, and a map that is there already is never replaced.
+
+### Maps joined to one
+
+`newMap.join` makes a new map whose terrain is pieced together from others' (`MapJoiner`). Those are only read, from the disk: what is
+not saved of the open one is not in it. The page lays the pieces out, each a part of a map that can be mirrored, turned by quarters
+and raised by cliff levels (`MapPiece`). `newMap.piece` tells it what a map is like, with a picture that the core makes itself
+(`MapOverview`), as the page draws only the open map. The new map's minimap is made in the same way.
+
+- **The pieces' parts are the playable area** (`PieceLayout`). A map is a multiple of 32 tiles, and what that leaves goes to the margins.
+  Around the parts, and in gaps between them, lies what the map of the nearest one has there, but for painted boundary. Beyond that map
+  its edge goes on.
+- **Each corner is from one piece**, the top one that has it. `JoinedGround` lists the tiles and cliff types of all the maps, or
+  only the used ones where all would be more than 16 tiles: more of them need version 12 of the terrain's file.
+- **Along a seam the ground is made one:** heights go over from one side to the other within some tiles (`JoinRules.Blend`), cliff
+  levels follow so that no tile spans more than two, and land that is lower than the water beside it becomes a bank.
+- **Doodads and destructables come along,** with nothing that they drop. Where two maps meet, the top one's stay, and those go
+  that cannot stand there. Units, items, regions, cameras, triggers and settings stay behind.
+- **A type that a map changes or has of its own becomes a custom one** (`ObjectsPart.Take`), so the standard ones stay as they are
+  and two maps can have different ones by one id. Two that are the same become one.
+- **A type with a facing of its own is another one in a piece that is turned or mirrored** (`TurnedTypes`), as the game and World
+  Editor face it by its type: Gate (Horizontal) becomes Gate (Vertical). Its pathing texture, turned, tells which standard type lies
+  so. Where there is none, or the map changes the type, the new map gets a custom one with another facing.
+- **The files that those types and the ground name come too,** and what these name in turn (`BroughtFiles`, Imports). Where two maps have
+  different files by one name, the later map's gets another of the same length, as a model has its textures' names in places of
+  a fixed size. A file that stands for one of the game's can be there only once: the first map's stays, and the user is told.
 
 ## The map's script
 

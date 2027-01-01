@@ -42,6 +42,29 @@ public sealed partial class ObjectsPart
         return Make(kind, found, found is { Custom: true } ? found.BaseId : from, id ?? NextId(kind, from));
     }
 
+    /// <summary>
+    /// Makes a custom object as a copy of one of another map: of a custom object, or of a standard one with that map's changes to it. It
+    /// keeps its id where this map has none by that.
+    /// </summary>
+    /// <param name="kind">The kind.</param>
+    /// <param name="other">The other map's objects.</param>
+    /// <param name="from">The object to copy.</param>
+    /// <returns>The new object's id.</returns>
+    /// <exception cref="RefusedException">An <see cref="ObjectsError"/>.</exception>
+    public string Take(ObjectKind kind, ObjectsPart other, string from)
+    {
+        var (found, _) = other.Locate(kind, from);
+        var (baseId, own) = found is { Custom: true } ? (found.BaseId, true) : (from, false);
+        if (_game.Kind(kind).Object(baseId) == null)
+        {
+            throw new RefusedException(
+                ObjectsError.NoObject, Texts.Get("error.noStandardObject", ("kind", Kinds.Key(kind)), ("id", baseId)));
+        }
+
+        var id = own && ObjectIds.IsValid(from) && !IdsOf(kind).Contains(from) ? from : NextId(kind, baseId);
+        return Make(kind, found, baseId, id, other);
+    }
+
     /// <summary>Deletes a custom object.</summary>
     /// <exception cref="RefusedException">An <see cref="ObjectsError"/>.</exception>
     public void Delete(ObjectKind kind, string id)
@@ -83,10 +106,10 @@ public sealed partial class ObjectsPart
                 ObjectsError.IdTaken, Texts.Get("error.idsUsedUp", ("first", $"{letter}000"), ("last", $"{letter}ZZZ")));
     }
 
-    // Makes a custom object in both files, with copies of the modifications of another when there is one.
-    private string Make(ObjectKind kind, MapObject? from, string baseId, string id)
+    // Makes a custom object in both files, with copies of the modifications of another when there is one, which can be another map's.
+    private string Make(ObjectKind kind, MapObject? from, string baseId, string id, ObjectsPart? of = null)
     {
-        RefuseReadOnly(kind, from);
+        RefuseReadOnly(kind, of == null ? from : null);
         if (!ObjectIds.IsValid(id))
         {
             throw new RefusedException(ObjectsError.IdInvalid, Texts.Get("error.idInvalid", ("id", id)));
@@ -109,7 +132,7 @@ public sealed partial class ObjectsPart
                 foreach (var mod in from?.Entry(skin)?.Mods ?? [])
                 {
                     // The entry is this edit's alone, so what goes into it needs no steps of its own.
-                    entry.Set(mod.Field, mod.Level, mod.Pointer, Inline(mod.Value));
+                    entry.Set(mod.Field, mod.Level, mod.Pointer, (of ?? this).Inline(mod.Value));
                 }
             }
         }, about: new EditedObject(kind, id));

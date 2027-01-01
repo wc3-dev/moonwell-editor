@@ -40,6 +40,10 @@ public sealed class GameAssets : IDisposable, IGameFiles
     /// <inheritdoc/>
     public IGameFiles Game { get; }
 
+    /// <summary>The files as the game finds them for a map that is not the open one, such as one that is made or only read.</summary>
+    /// <param name="map">That map's files.</param>
+    public IGameFiles With(IMapImports map) => new GameWithMap(this, map);
+
     /// <summary>
     /// Ends once the first install is open, or there is none (<see cref="UseNone"/>). Awaiting it never throws.
     /// </summary>
@@ -297,15 +301,19 @@ public sealed class GameAssets : IDisposable, IGameFiles
     // The map's own file of that path, with either slash (imports are named war3mapImported\x.blp and the like).
     private (byte[]? Bytes, bool IsSure) FromMap(string path, GraphicsMode mode) => FromMap(NamesOf(path), mode);
 
-    private (byte[]? Bytes, bool IsSure) FromMap(string[] names, GraphicsMode mode) =>
-        FromMap(FolderOf(mode) is { } folder ? names.Select(name => folder + name).Concat(names) : names);
+    private (byte[]? Bytes, bool IsSure) FromMap(string[] names, GraphicsMode mode) => FromMap(InMode(names, mode));
 
-    // The first of those paths that the map has a file at. It is not sure where one before it could not be read: that may only be
+    private (byte[]? Bytes, bool IsSure) FromMap(IEnumerable<string> paths) => FromMap(_map(), paths);
+
+    private static IEnumerable<string> InMode(string[] names, GraphicsMode mode) =>
+        FolderOf(mode) is { } folder ? names.Select(name => folder + name).Concat(names) : names;
+
+    // The first of those paths that a map has a file at. It is not sure where one before it could not be read: that may only be
     // held by another program for now.
-    private (byte[]? Bytes, bool IsSure) FromMap(IEnumerable<string> paths)
+    private static (byte[]? Bytes, bool IsSure) FromMap(IMapImports? map, IEnumerable<string> paths)
     {
         var isSure = true;
-        if (_map() is { } map)
+        if (map != null)
         {
             foreach (var path in paths)
             {
@@ -337,5 +345,22 @@ public sealed class GameAssets : IDisposable, IGameFiles
         public IReadOnlyList<string> List(string folder, string extension, GraphicsMode mode) => assets.List(folder, extension, mode);
 
         public IReadOnlyList<MetaRow>? Table(string path) => assets.Table(path);
+    }
+
+    private sealed class GameWithMap(GameAssets assets, IMapImports map) : IGameFiles
+    {
+        public IGameFiles Game => assets.Game;
+
+        public byte[]? File(string path, GraphicsMode mode, string? tileset = null) => Own(path, mode) ?? Game.File(path, mode, tileset);
+
+        public bool Has(string path, GraphicsMode mode, string? tileset = null) => Own(path, mode) != null || Game.Has(path, mode, tileset);
+
+        public bool IsMaps(string path) => Enum.GetValues<GraphicsMode>().Any(mode => Own(path, mode) != null);
+
+        public IReadOnlyList<string> List(string folder, string extension, GraphicsMode mode) => Game.List(folder, extension, mode);
+
+        public IReadOnlyList<MetaRow>? Table(string path) => Game.Table(path);
+
+        private byte[]? Own(string path, GraphicsMode mode) => FromMap(map, InMode(NamesOf(path), mode)).Bytes;
     }
 }

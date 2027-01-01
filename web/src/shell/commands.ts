@@ -145,6 +145,14 @@ export function ownCommands(shell: EditorShell): Command[] {
       run: shows("newMap"),
     },
     {
+      id: "joinMaps",
+      menu: "file.1",
+      name: t("command.joinMaps"),
+      keys: [],
+      ready: canOpen,
+      run: shows("joinMaps"),
+    },
+    {
       id: "openArchive",
       menu: "file.1",
       name: t("command.openArchive"),

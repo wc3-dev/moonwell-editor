@@ -6,6 +6,13 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 
 ### Added
 
+- **Join Maps**, in the File menu and on the start page, pieces the terrain of several maps together in a new one:
+  - the maps are laid out in a window, where they can be dragged beside or over each other, turned, mirrored, cropped, copied and raised
+    by cliff levels,
+  - heights go over smoothly from one map to the next, as far as you choose, and cliffs and shores are made to fit,
+  - doodads and destructibles come along, with the maps' own types, models and textures. Two maps can have different ones by the same id or name,
+  - gates, walls and bridges of a map that is turned or mirrored become those that lie the new way, such as "Gate (Vertical)" for "Gate (Horizontal)",
+  - the maps that are joined stay as they are. Their units, regions, triggers and settings are not joined.
 - **Map Settings**, in the File menu (Ctrl+.), with everything that World Editor's Scenario menu sets. They are a tab of the Settings window,
   beside Preferences, with a menu at its left:
   - the map's name, suggested players, description and author,

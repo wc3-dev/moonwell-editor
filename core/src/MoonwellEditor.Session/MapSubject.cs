@@ -216,7 +216,9 @@ public sealed class MapSubject(
 
     private static string PlainPath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
-    private static IMapStore StoreAt(string path)
+    /// <summary>The files of the map at a path (see <see cref="MapStore.Open"/>).</summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be opened.</exception>
+    public static IMapStore StoreAt(string path)
     {
         try
         {

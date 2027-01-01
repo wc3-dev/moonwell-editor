@@ -1201,6 +1201,14 @@
       "default": ["Ctrl+N"],
       "description": "New Map"
     },
+    "joinMaps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Join Maps"
+    },
     "openArchive": {
       "type": "array",
       "items": {

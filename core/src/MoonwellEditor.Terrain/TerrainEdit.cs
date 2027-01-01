@@ -24,8 +24,8 @@ internal sealed class TerrainEdit
     // And how far away the ground can move with it: in a ramp's bend a corner's height goes by the corners up to two away.
     private const int BendReach = 3;
 
-    // The most tiles a corner of a version 11 terrain file can name.
-    private const int MostOldTiles = 16;
+    /// <summary>The most tiles a corner of a version 11 terrain file can name.</summary>
+    public const int MostOldTiles = 16;
 
     // A thing moves with the ground when that moves by more than this.
     private const float Risen = 0.01f;

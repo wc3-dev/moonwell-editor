@@ -56,7 +56,7 @@ public static class Cliffs
     {
         string[] kinds = mode == GraphicsMode.Sd ? [""] : ["_diffuse", ""];
         var old = OldNames.ToDictionary(name => name, name => kinds
-            .Select(kind => $@"ReplaceableTextures\Cliff\{name}{kind}.blp").FirstOrDefault(path => files.IsMaps(path, mode)));
+            .Select(kind => $"{OldStem(name)}{kind}.blp").FirstOrDefault(path => files.IsMaps(path, mode)));
         return [.. RowsOf(terrain, files).Select(row => row == null ? "" : TextureOf(row))];
 
         string TextureOf(IReadOnlyDictionary<string, string> row)
@@ -68,6 +68,17 @@ public static class Cliffs
     }
 
     /// <summary>
+    /// What the names of the files begin with that a map can have of its own for its cliffs' textures: those of each type, and the old one.
+    /// </summary>
+    public static IEnumerable<string> TextureStems(MapEnvironment terrain, IGameFiles files) =>
+        from row in RowsOf(terrain, files).OfType<IReadOnlyDictionary<string, string>>()
+        let file = row.GetValueOrDefault("texFile", "")
+        where file.Length > 0
+        from stem in OldNames.Where(name => file.EndsWith(name, StringComparison.OrdinalIgnoreCase)).Select(OldStem)
+            .Append(row.GetValueOrDefault("texDir", "") + "\\" + file)
+        select stem;
+
+    /// <summary>
     /// The corner's cliff variation: the top three bits of its variation byte, as HiveWE has it. War3Net splits the byte
     /// four and four, and gives the whole byte back as <c>(CliffVariation &lt;&lt; 4) | Variation</c>.
     /// </summary>
@@ -75,6 +86,8 @@ public static class Cliffs
 
     /// <summary>The corner's whole variation byte.</summary>
     internal static int Raw(TerrainTile corner) => (corner.CliffVariation << 4) | corner.Variation;
+
+    private static string OldStem(string name) => $@"ReplaceableTextures\Cliff\{name}";
 
     // Each of the map's cliff types' folders.
     private static List<CliffFolders> FoldersOf(MapEnvironment terrain, IGameFiles files) =>

@@ -143,6 +143,12 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **The window** has no title bar of its own: the page draws it, and works the window through the core (`shell/frame.svelte.ts`).
   When the user closes it, the page has to answer at once, and says when it may close: after a save that runs, if that went well. In a browser there is no window.
 
+### Joining maps
+
+The dialog that pieces maps together (`shell/joinMaps/`) shows them on a stage as they will lie. `pieces.ts` works out where each is,
+in tiles, and turns and mirrors a piece as the core does. What the user laid out is in `Joining`, which the shell keeps, so it is still
+there when the dialog was closed. While a map is dragged the stage keeps its scale and its place, and fits itself to all maps after that.
+
 ## The areas
 
 Every page has the same areas, each in one place and for one thing (mdlsvensson, 2026-12-26). `Page` names those it has, and

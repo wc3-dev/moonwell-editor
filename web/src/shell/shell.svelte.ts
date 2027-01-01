@@ -23,6 +23,7 @@ import { Frame } from "./frame.svelte.ts";
 import { GameData } from "./gameData.svelte.ts";
 import { History } from "./history.svelte.ts";
 import { keysOf } from "./hotkeys.ts";
+import { Joining } from "./joinMaps/joining.svelte.ts";
 import { keysOfPress, shownKey } from "./keys.ts";
 import { mapFacts } from "./mapFacts.ts";
 import { placeOf } from "./names.ts";
@@ -34,7 +35,7 @@ import { Session } from "./session.svelte.ts";
 const besideSettings: ReadonlySet<string> = new Set(["undo", "redo", "save"]);
 
 /** The shell's own dialogs. */
-export type Shown = "settings" | "about" | "alpha" | "palette" | "newMap";
+export type Shown = "settings" | "about" | "alpha" | "palette" | "newMap" | "joinMaps";
 
 /**
  * Everything around the subjects' pages: the window, the open map, the game's data, the commands and their keys, and the
@@ -50,6 +51,8 @@ export class EditorShell implements Shell {
   readonly subjects: Subject[];
   readonly console: Console | null;
   readonly recent = new Recent();
+  /** The maps that are pieced together, which stay when their dialog is closed. */
+  readonly joining = new Joining();
   readonly areas = new Areas(() => this.page?.id ?? "");
   /** The subject whose page shows. */
   current = $state.raw<PageSubject | undefined>();
