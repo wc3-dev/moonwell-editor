@@ -107,12 +107,14 @@ export class MapContents {
   #tableLines(kind: TableKind, tables: readonly Numbered[]): Line[] {
     const shown = tables.filter((table) => this.#finds(tableName(table)));
     return this.#under(kind, shown.length, () =>
-      shown.map((table) => ({
-        ...lineOf(kind, table.number),
-        what: "table",
-        table: { kind, number: table.number },
-        name: tableName(table),
-      })),
+      shown.map((table, at) => {
+        const { number } = table;
+        const line = lineOf(kind, number);
+        // Two can have one number, as another program can write them: the key of the later one has its place too.
+        const isTaken = shown.findIndex((each) => each.number === number) < at;
+        const key = isTaken ? `${line.key} ${at}` : line.key;
+        return { ...line, key, what: "table", table: { kind, number }, name: tableName(table) };
+      }),
     );
   }
 
