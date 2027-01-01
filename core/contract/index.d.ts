@@ -3065,7 +3065,7 @@ export type ReadyValue = {
 export type RecentMap = {
   /** The map folder's or the archive file's path. */
   path: string;
-  /** Whether it is still there. One on a server that does not answer soon counts as gone. */
+  /** Whether it is still there, or what a save that was cut off left of it. One on a server that does not answer soon counts as gone. */
   found: boolean;
   /** True for an archive, false for a folder and for one that is gone. */
   archive: boolean;

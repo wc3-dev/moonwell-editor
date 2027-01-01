@@ -140,8 +140,9 @@ public sealed class MapArchive : IMapStore
     /// <c>&lt;archive&gt;.saving</c> beside the map, opened again and checked against the old
     /// one, and only then replaces the map (the old one kept as <c>&lt;archive&gt;.replacing</c> until that is done).
     /// A failure leaves the map as it was, deletes the new file and throws <see cref="MapArchiveException"/> saying
-    /// why; when the replace fails half way, the map's path is never left empty, and the message says whether the old
-    /// map or the new one is there (<see cref="MapArchiveException.Saved"/> is true for the new one). A
+    /// why; when the replace fails half way, the map's path is not left empty, and the message says whether the old
+    /// map or the new one is there (<see cref="MapArchiveException.Saved"/> is true for the new one). Only a program that is
+    /// killed right then leaves it empty, with both beside it (<see cref="CutOffSave"/>). A
     /// <c>&lt;archive&gt;.replacing</c> left by an earlier save cut short that cannot be deleted refuses the save
     /// before anything is written. A file with null bytes is not carried over. An archive with a file that is damaged gets no
     /// <c>(attributes)</c>, whose checksums are of the unpacked files. With
@@ -150,8 +151,8 @@ public sealed class MapArchive : IMapStore
     /// </summary>
     public void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null)
     {
-        var saving = Path + ".saving";
-        var replacing = Path + ".replacing";
+        var saving = Path + CutOffSave.Saving;
+        var replacing = Path + CutOffSave.Replacing;
         DeleteStaleBackup(replacing);
         WriteNew(ArchiveChanges.Of(files), saving, stamp);
 
@@ -230,7 +231,7 @@ public sealed class MapArchive : IMapStore
 
     // File.Replace can fail half way (Win32 error 1177: the map moved to the backup name, the new archive not moved
     // in; or, as without a backup, the map gone and the new archive still under its own name). The map's path is
-    // never left empty. Only then are the leftovers deleted. The exception says which of the two the map now is.
+    // filled again, and only then are the leftovers deleted. The exception says which of the two the map now is.
     private MapArchiveException AfterFailedReplace(Exception e, string saving, string replacing)
     {
         bool? saved;

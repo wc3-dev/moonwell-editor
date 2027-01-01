@@ -227,6 +227,13 @@ map stay half saved: the message names those files, and the next save writes the
 `OpenMap.PartlySaved` says that a save stayed half done, `ImportsPart` goes over every path again that it changed in it, also over those
 that are as they were.
 
+**A save that is cut off,** as when the editor is killed or the computer goes off, cannot put anything back. A folder can then have files from
+before and after it, with `.<name>.writing` for those that were not put in place. Beside an archive there is `<map>.saving`, the new one, or
+`<map>.replacing`, the old one. A program that is killed right while the one takes the place of the other leaves both and no map at all.
+Whoever opens the map is told what is there and where (`CutOffSave`), also when the map itself is gone, which the list of recent maps still
+counts as there then. Opening deletes nothing and puts nothing back: only the user knows which one they want. The next save of an
+archive deletes both, and the text says so. That of a folder goes over those of the files it writes.
+
 **The mark of a melee map** is in the map's info, and under the data set Default the game reads other tables for a map that has it
 (`MapOptions`). World Editor works it out at each save, and so does the editor (`MeleeMark`): it takes the mark off a map that gets
 content of its own, gives it back to one that has none any more, and says so in the save's note. What counts, each asked of World Editor

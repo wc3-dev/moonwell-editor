@@ -9,8 +9,6 @@ namespace MoonwellEditor.Files;
 /// <param name="files">The files to write; those without bytes are deleted, or have no path where a folder cannot have them.</param>
 internal sealed class FolderWrite(string folder, IReadOnlyList<(string Name, string? Path, byte[]? Bytes)> files)
 {
-    private const string Writing = ".writing";
-
     // What the write has changed so far, with each file as it was before; no bytes for one that was not there.
     private readonly List<(string Name, string Path, byte[]? Before, DateTime Time)> _done = [];
 
@@ -66,7 +64,7 @@ internal sealed class FolderWrite(string folder, IReadOnlyList<(string Name, str
 
     // A leading dot keeps staging files out of MapFolder.CanHold and MapFolder.Sizes so they cannot collide with real map files.
     private static string StagingOf(string path) =>
-        Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}{Writing}");
+        Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}{CutOffSave.Writing}");
 
     private static void Prepare(string path, byte[] bytes)
     {

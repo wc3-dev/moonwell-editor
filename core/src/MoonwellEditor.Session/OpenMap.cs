@@ -53,6 +53,7 @@ public sealed class OpenMap
         Problems =
         [
             .. IsMoonwellBuildOutput(store.Path) ? [Texts.Get("map.buildOutput")] : Array.Empty<string>(),
+            .. MapFiles.OnDisk(() => CutOffSave.Problem(store)) is { } cutOff ? [cutOff] : Array.Empty<string>(),
             .. Parts.SelectMany(part => part.Problems),
         ];
         NewVersions(Parts);
