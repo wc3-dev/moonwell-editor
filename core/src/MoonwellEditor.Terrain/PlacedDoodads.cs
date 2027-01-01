@@ -10,7 +10,8 @@ namespace MoonwellEditor.Terrain;
 /// </summary>
 /// <param name="looks">What their types look like.</param>
 /// <param name="grid">The map's ground; null without it.</param>
-internal sealed class PlacedDoodads(TypeLooks looks, TerrainGrid? grid)
+/// <param name="bridges">Whether bridges take up room too.</param>
+internal sealed class PlacedDoodads(TypeLooks looks, TerrainGrid? grid, bool bridges = false)
 {
     private const int White = 0xFFFFFF;
 
@@ -93,5 +94,5 @@ internal sealed class PlacedDoodads(TypeLooks looks, TerrainGrid? grid)
 
     // The room a destructable takes up. A dead one has another texture, a tree's stump none, and a bridge is there to be stood on.
     private Body? BodyOf(TypeLook? type, bool dead) =>
-        type?.Text("bwal") == "1" ? null : looks.FootprintOf(type, dead ? "bptd" : "bptx")?.Body;
+        !bridges && type?.Text("bwal") == "1" ? null : looks.FootprintOf(type, dead ? "bptd" : "bptx")?.Body;
 }

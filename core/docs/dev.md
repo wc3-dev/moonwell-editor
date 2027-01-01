@@ -248,7 +248,8 @@ content of its own, gives it back to one that has none any more, and says so in 
 - **Units** of any player from 1 to 24. Those of Neutral Hostile and Neutral Passive and items do not count; the other two neutral players
   were not asked about, and are taken to be the same.
 - **A start location with no room for a town** (`TownRoom`): 16 by 16 cells to build on, no destructable in them, and no gold mine nearer than
-  750. Other units and buildings do not count, nor does a map without a start location.
+  750. A bridge counts as any destructable does (asked 2026-12-31), though it takes up no room for what else is placed. Other units and
+  buildings do not count, nor does a map without a start location.
 - **The info:** a data set other than Default, custom forces, fixed start locations, custom technology or upgrades, a hidden minimap, black masked
   areas. **Gameplay constants and interface texts**, but not a file of them without a value.
 

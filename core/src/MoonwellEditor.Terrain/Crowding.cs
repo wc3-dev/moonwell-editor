@@ -37,10 +37,12 @@ internal sealed class Crowding
     /// <param name="state">The map's terrain.</param>
     /// <param name="places">The places.</param>
     /// <param name="besides">The numbers of the things that do not count.</param>
-    public Crowding(TerrainState state, IReadOnlyCollection<Vector2> places, IReadOnlySet<int>? besides = null)
+    /// <param name="bridges">Whether bridges take up room too.</param>
+    public Crowding(
+        TerrainState state, IReadOnlyCollection<Vector2> places, IReadOnlySet<int>? besides = null, bool bridges = false)
     {
         _state = state;
-        _drawn = new PlacedThings(state.LooksIn(GraphicsMode.Sd), null, null);
+        _drawn = new PlacedThings(state.LooksIn(GraphicsMode.Sd), null, null, bridges);
         (_places, _besides) = (places, besides);
         if (places.Count > 0)
         {

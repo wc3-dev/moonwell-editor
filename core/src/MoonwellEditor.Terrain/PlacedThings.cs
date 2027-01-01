@@ -11,10 +11,11 @@ namespace MoonwellEditor.Terrain;
 /// <param name="looks">What their types look like.</param>
 /// <param name="grid">The map's ground; null without it, and things then stand at their files' heights.</param>
 /// <param name="cells">Where units can walk and ships float, a byte a cell; null for a map without the file.</param>
-internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? cells)
+/// <param name="bridges">Whether bridges take up room too, which other things stand on.</param>
+internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? cells, bool bridges = false)
 {
     private readonly List<CastShadow> _cast = [];
-    private readonly PlacedDoodads _doodads = new(looks, grid);
+    private readonly PlacedDoodads _doodads = new(looks, grid, bridges);
     private readonly PlacedUnits _units = new(looks, grid, cells);
 
     /// <summary>The shadows that the buildings and destructables made so far cast on the ground in Classic.</summary>
