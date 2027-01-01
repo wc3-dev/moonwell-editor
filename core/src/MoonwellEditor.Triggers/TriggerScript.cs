@@ -188,19 +188,25 @@ internal sealed partial class TriggerScript
     // Refuses code of the user's that the game cannot read, as its whole script would not run then.
     private static void Check(string name, string code)
     {
-        if (Unread(ScriptText.Lines(code)) is var (line, text))
+        if (Unread(name, ScriptText.Lines(code)) is var (line, text))
         {
             throw NotWritten(name, Texts.Get("trigger.notJass", ("line", line), ("code", text)));
         }
     }
 
     // The first line, by its number from 1, where some JASS stops being any; null when all of it is.
-    private static (int Number, string Text)? Unread(IReadOnlyList<string> lines)
+    private static (int Number, string Text)? Unread(string name, IReadOnlyList<string> lines)
     {
+        var code = string.Join('\n', lines);
+        if (ScriptCode.IsTooDeep(code))
+        {
+            throw NotWritten(name, Texts.Get("script.tooDeep"));
+        }
+
         int line;
         try
         {
-            var unit = JassSyntaxFactory.ParseCompilationUnit(ScriptCode.ForWar3Net(string.Join('\n', lines)));
+            var unit = JassSyntaxFactory.ParseCompilationUnit(ScriptCode.ForWar3Net(code));
             if (unit.Declarations.OfType<JassFunctionDeclarationSyntax>().Select(Misplaced).FirstOrDefault(found => found != null) is not { } wrong)
             {
                 return null;
@@ -260,7 +266,7 @@ internal sealed partial class TriggerScript
         }
 
         // What several actions have together can be right where each alone is not, such as an if and its endif.
-        return !_lua && Functions.OwnCode(trigger.Functions).Any() && Unread(written) is var (_, text)
+        return !_lua && Functions.OwnCode(trigger.Functions).Any() && Unread(trigger.Name, written) is var (_, text)
             ? throw NotWritten(trigger.Name, Texts.Get("trigger.actionNotJass", ("code", text)))
             : written;
     }

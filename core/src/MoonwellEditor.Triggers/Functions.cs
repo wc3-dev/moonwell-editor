@@ -8,6 +8,12 @@ namespace MoonwellEditor.Triggers;
 /// <summary>What a function of a trigger has in it, what it is told apart by, and copies of it.</summary>
 internal static class Functions
 {
+    /// <summary>
+    /// How many functions and indexes can be in one another. What reads, shows and writes them calls itself for each, and a stack that
+    /// overflows ends the program. A page gets as many in an answer. Real maps have up to 22 (Undead07 of the Classic campaign).
+    /// </summary>
+    public const int MostInside = 240;
+
     private const string CustomScript = "CustomScriptCode";
 
     // The numbers are never given twice while the editor runs, so not to the functions of a file that is read again either.
@@ -68,6 +74,10 @@ internal static class Functions
     public static bool IsComment(string code) => code.Trim().Length > 0
         && ScriptText.Lines(code).All(line => line.Trim() is "" or ['/', '/', ..]);
 
+    /// <summary>The first trigger that has more than <see cref="MostInside"/> functions and indexes in one another; null when none has.</summary>
+    public static TriggerDefinition? TooDeep(IEnumerable<TriggerItem> items) => items.OfType<TriggerDefinition>()
+        .FirstOrDefault(trigger => trigger.Functions.Exists(function => IsDeeper(function, MostInside)));
+
     /// <summary>A parameter that holds nothing yet.</summary>
     public static TriggerFunctionParameter Nothing() => new() { Type = TriggerFunctionParameterType.Undefined, Value = "" };
 
@@ -84,6 +94,13 @@ internal static class Functions
             .Where(each => each.Name == name)
             .Select(each => each.Parameters[0].Value)
             .Concat(FirstOf(name, function.ChildFunctions)));
+
+    private static bool IsDeeper(TriggerFunction function, int most) => most == 0
+        || function.Parameters.Exists(parameter => IsDeeper(parameter, most)) || function.ChildFunctions.Exists(child => IsDeeper(child, most - 1));
+
+    private static bool IsDeeper(TriggerFunctionParameter parameter, int most) => most == 0
+        || (parameter.Function != null && IsDeeper(parameter.Function, most - 1))
+        || (parameter.ArrayIndexer != null && IsDeeper(parameter.ArrayIndexer, most - 1));
 
     private static IEnumerable<TriggerFunctionParameter> All(TriggerFunctionParameter parameter)
     {

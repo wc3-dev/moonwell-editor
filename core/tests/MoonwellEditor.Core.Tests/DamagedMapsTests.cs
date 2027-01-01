@@ -1,5 +1,7 @@
 using System.Text;
 using MoonwellEditor.Files;
+using War3Net.Build.Extensions;
+using War3Net.Build.Script;
 
 namespace MoonwellEditor.Core.Tests;
 
@@ -101,6 +103,65 @@ public sealed class DamagedMapsTests : IDisposable
         Assert.Equal("", (await page.Ask("map.save")).GetProperty("note").GetString());
 
         Assert.Equal(stored, Stored(Layout));
+    }
+
+    // Deeper ones, and own script, would end the program.
+    [InstallTheory]
+    [InlineData(400, false)]
+    [InlineData(1200, true)]
+    public async Task Triggers_with_too_much_inside_each_other_say_so_and_the_rest_is_saved(int depth, bool indexes)
+    {
+        using var page = new Page(Page.OfInstall);
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = _files.Map });
+        var trigger = (await page.Ask("triggers.add", new { kind = "trigger", parent = 0 })).GetInt32();
+        await page.Ask("triggers.addFunction", new { trigger, place = new { }, kind = "action", name = "DoNothing" });
+        await page.Ask("map.save");
+        using var reader = new BinaryReader(new MemoryStream(OnDisk.Read(MapTriggers.FileName)!));
+        var triggers = reader.ReadMapTriggers(TriggerData.Default);
+        triggers.TriggerItems.OfType<TriggerDefinition>().Last().Functions.Add(indexes ? Indexes() : Blocks());
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(triggers);
+        OnDisk.Write([(MapTriggers.FileName, stream.ToArray())]);
+        var script = Script;
+
+        await page.Ask("map.open", new { path = _files.Map, discard = true });
+        var problem = (await page.Ask("triggers.tree")).GetProperty("problem").GetString();
+        await page.Ask("terrain.place", new { kind = "unit", typeId = "hfoo", owner = 0, spots = new[] { new { x = 512, y = 512 } } });
+        await page.Ask("map.save");
+
+        Assert.EndsWith(" has more than 240 functions or array indexes inside each other.", problem);
+        Assert.Equal(stream.ToArray(), OnDisk.Read(MapTriggers.FileName));
+        Assert.NotEqual(script, Script);
+        Assert.Contains("hfoo", Script);
+
+        TriggerFunction Indexes()
+        {
+            var index = new TriggerFunctionParameter { Type = TriggerFunctionParameterType.String, Value = "1" };
+            for (var at = 0; at < depth; at++)
+            {
+                index = new TriggerFunctionParameter { Type = TriggerFunctionParameterType.Variable, Value = "Count", ArrayIndexer = index };
+            }
+
+            return new TriggerFunction
+            {
+                Type = TriggerFunctionType.Action, Name = "SetVariable", IsEnabled = true,
+                Parameters = { index, new TriggerFunctionParameter { Type = TriggerFunctionParameterType.String, Value = "1" } },
+            };
+        }
+
+        TriggerFunction Blocks()
+        {
+            var block = new TriggerFunction { Type = TriggerFunctionType.Action, Name = "DoNothing", IsEnabled = true };
+            for (var at = 0; at < depth; at++)
+            {
+                block.Branch = 1;
+                block = new TriggerFunction { Type = TriggerFunctionType.Action, Name = "IfThenElseMultiple", IsEnabled = true, ChildFunctions = { block } };
+            }
+
+            return block;
+        }
     }
 
     // What of the script is made from a damaged file cannot be made again. The rest is.

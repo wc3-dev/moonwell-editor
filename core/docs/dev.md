@@ -806,6 +806,10 @@ all of a map's when one of them is text and `war3map.wct` is missing: the script
 Items of another program's file that share an id each get one of their own as it is read (`TriggerFiles.NumberTwins`), since
 everything goes by the ids.
 
+- **Nothing goes so deep that the stack overflows**, which would end the program. War3Net's readers call themselves for what is in one
+  another, and so does the code that shows and writes triggers. `FileReader` stops before the stack is full, and triggers with more than
+  `Functions.MostInside` functions in one another count as a file that cannot be read; an edit that makes some is refused. JASS is
+  looked through before War3Net's parser gets it (`ScriptCode.IsTooDeep`), and the script keeps what it had when it goes too deep.
 - **An edit makes another `TriggerState`.** Neither a state nor anything in it ever changes, so undo puts the one before back.
   `TriggerEdits` copies a trigger before it changes something in it, and `Edit` keeps the state when nothing differs.
 - **A function is found by its path**, which begins with its number: `#12`, and `#12/p2` is the third parameter of that (`Found`). The
@@ -954,7 +958,7 @@ Arguments are read strictly: a missing one, one of another type, or a `null` whe
 JSON has no infinity and no NaN. One that a map's file has crosses as 0, so that the rest of the answer crosses too
 (`FiniteFloats`).
 
-An answer can be 1000 levels deep, which is a text joined from some 240 pieces in a trigger. .NET code that reads one needs that
+An answer can be 1000 levels deep, which is a text joined from 240 pieces in a trigger (`Functions.MostInside`). .NET code that reads one needs that
 `MaxDepth` too.
 
 ## Tests

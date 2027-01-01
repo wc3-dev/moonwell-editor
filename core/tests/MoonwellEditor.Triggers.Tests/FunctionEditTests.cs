@@ -258,6 +258,31 @@ public sealed class FunctionEditTests
             make => Assert.Equal(TriggersError.BadPlace, trial.Refused(make)));
     }
 
+    // The file would be refused when it is read again.
+    [InstallFact]
+    public void Functions_go_no_deeper_into_each_other_than_is_read_again()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var place = new FunctionPlace();
+        string? half = null;
+        for (var inside = 0; inside < Functions.MostInside; inside++)
+        {
+            var added = trial.AddFunction(id, Action, "IfThenElseMultiple", place);
+            place = new FunctionPlace(added, 1);
+            half = inside == Functions.MostInside / 2 ? added : half;
+        }
+
+        var before = trial.Triggers.State;
+        trial.Triggers.Copy(id, half!);
+
+        Assert.Equal(TriggersError.BadPlace, trial.Refused(edits => edits.AddFunction(id, place, Action, "DoNothing")));
+        Assert.Equal(TriggersError.BadPlace, trial.Refused(edits => edits.Paste(id, new FunctionPlace(half, 1))));
+        Assert.Same(before, trial.Triggers.State);
+        trial.Edit(edits => edits.Paste(id, new FunctionPlace()));
+        Assert.Equal(2, trial.Written(id).Functions.Count);
+    }
+
     [InstallFact]
     public void A_function_moves_to_another_trigger()
     {

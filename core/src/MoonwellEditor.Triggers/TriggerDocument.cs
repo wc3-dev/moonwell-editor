@@ -112,6 +112,12 @@ public sealed class TriggerDocument
 
         var edits = new TriggerEdits(State, _catalog, _copied);
         var result = make(edits);
+        if (Functions.TooDeep(edits.State.Items.Except(State.Items)) is { } deep)
+        {
+            throw new RefusedException(
+                TriggersError.BadPlace, Texts.Get("trigger.tooDeep", ("trigger", deep.Name), ("most", Functions.MostInside)));
+        }
+
         if (edits.State.Renamed != State.Renamed || edits.State.Moved != State.Moved || edits.State.DifferencesFrom(State) > 0)
         {
             State = edits.State;
