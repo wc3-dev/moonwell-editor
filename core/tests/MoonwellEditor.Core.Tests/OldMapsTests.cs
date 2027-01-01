@@ -77,6 +77,22 @@ public sealed class OldMapsTests
         }
     }
 
+    [Fact]
+    public async Task A_thirteenth_player_can_have_units()
+    {
+        using var map = await ScriptedMap.Open();
+        await map.SavedBy(Last12, FirstWithLua);
+
+        await map.Page.Ask("mapSettings.setPlayers", new { players = new[] { new { number = 12, controller = "user" } } });
+        await map.Place("hfoo", 12);
+
+        await map.Save();
+        Assert.Contains("function CreateUnitsForPlayer12()", map.Script);
+        await map.Reopen();
+        Assert.Contains(await map.Page.Things(), thing =>
+            (thing.Look.GetProperty("kind").GetString(), thing.Look.GetProperty("owner").GetInt32()) == ("startLocation", 12));
+    }
+
     // In the file of such a map, 12 to 15 are the neutral players.
     [Theory]
     [InlineData(12)]

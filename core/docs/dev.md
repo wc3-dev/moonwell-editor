@@ -513,8 +513,8 @@ What the page sends bit by bit, as a brush's stroke or things placed in one drag
   the two or three of its boxes. It keeps both when it saves such a map again.
 - **The settings in `war3map.w3i` are the terrain's,** which holds the map's info (`TerrainPart.EditInfo`). So one undo goes over both, and a
   save writes the info once.
-- **A map in an older format of the info gets the latest one** once it is given a setting that its own has no place for (`InfoFormat`). All others
-  keep theirs, where World Editor raises every map it saves.
+- **A map in an older format of the info gets the latest one** once it is given a setting that its own has no place for (`InfoFormat`), or a
+  player above 12 in a map from before 1.29. All others keep theirs, where World Editor raises every map it saves.
 - **A setting that counts for nothing in the map does not show** (`InfoSetting.Counts`), such as the fog's colour in a map without fog. World
   Editor greys those out. The prologue screen, which World Editor's dialogs have no more, is among the loading screen's for a map that has one.
 - **Texts stand in the map's strings** (`SettingStrings`), as World Editor puts them, with `TRIGSTR_` and the number in the file. An entry is

@@ -108,6 +108,22 @@ public sealed class OlderMapTests : IDisposable
         Assert.Equal(before[1..], files[1..].Select(Bytes));
     }
 
+    // The neutral players have the numbers 12 to 15 in the units' file of such a map.
+    [Fact]
+    public void A_thirteenth_player_raises_the_info_of_a_map_for_12()
+    {
+        Older(6059, MapInfoFormatVersion.v25);
+
+        _map.Players.Set([new PlayerChange(11, Controller: MapPlayerController.User)]);
+        Assert.Equal(6059, (int)_map.Info.EditorVersion);
+        _map.Players.Set([new PlayerChange(12, Controller: MapPlayerController.User)]);
+        _map.Save();
+
+        IsRaised();
+        Assert.Equal([0, 11, 12], _map.Info.Players.Select(player => player.Id));
+        Assert.Equal([0, 11, 12], Units().Units.Where(IsStart).Select(unit => unit.OwnerId).Order());
+    }
+
     private void Raise() => _map.Set(SettingSheet.Water, "waterEdge", "40");
 
     // All of it as World Editor 3.0.1 reads it with such an info.
