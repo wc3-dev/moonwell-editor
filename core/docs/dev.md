@@ -183,8 +183,8 @@ name and its game data option, comes with it too (`MapState`); `MapInfo` has wha
 2. Let each part put its files, in the order `EditorCore.PartsOf` lists them. A part sees what the ones before it put. The order
    matters: objects, then strings, then the imported files, then terrain, then the map's settings, then the lights, which put theirs in the same list of
    imports, then the sounds, and the script last, as it is made from the files before it. It is still written first
-   (`SaveFiles.PutAhead`), so that a folder's save that stays half done makes it again the next time. After all of them comes the mark
-   of a melee map (below).
+   (`SaveFiles.PutAhead`), so that a folder's save that stays half done makes it again the next time. The mark of a melee map (below)
+   comes right before the script (`OpenMap.Mark`), which goes by the standard values that the mark decides.
 3. Leave out each file that equals the one on disk. Deleted (`SaveFiles.Remove`) are only an imported file that the user took out or moved, a
    new light's model that was undone, a text file with settings that has none left, and the script in the other language. That is done after
    everything else is written. Only one that stands where a new file has to be goes first, as a folder on disk cannot have the name of a file.

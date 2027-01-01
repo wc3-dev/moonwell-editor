@@ -361,6 +361,12 @@ public sealed class OpenMap
     }
 
     /// <summary>
+    /// Settles in a save whether the map is marked as a melee map (<see cref="MeleeMark"/>). It comes after all the parts, or before what
+    /// one of them makes by the standard values that the mark decides, as the script is.
+    /// </summary>
+    public void Mark(SaveFiles save) => MeleeMark.Write(save, Parts, Store.WriteProblem);
+
+    /// <summary>
     /// What a save would write now, for a copy of the map elsewhere. Nothing is written, and its edits stay unsaved.
     /// </summary>
     /// <exception cref="RefusedException">
@@ -465,7 +471,7 @@ public sealed class OpenMap
             part.Write(save);
         }
 
-        MeleeMark.Write(save, Parts, Store.WriteProblem);
+        Mark(save);
         return save;
     }
 

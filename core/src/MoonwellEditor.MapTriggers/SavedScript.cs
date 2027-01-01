@@ -288,7 +288,7 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds,
 
     // The map's objects and sounds, as a save leaves them.
     private ScriptObjects ObjectsIn(SaveFiles save) => new(
-        map.Part<ObjectsPart>(),
+        ScriptObjects.After(map, game, name => Whole(save, name)),
         sounds,
         new MapSoundFiles(path => save.Changed(path) ? save.Read(path) : map.Store.ReadImport(path), map.ImportsWith));
 

@@ -44,6 +44,9 @@ public sealed class SaveFiles
     /// <summary>Whether it is written elsewhere, for a copy of the map: the map stays as it is, whatever becomes of the copy.</summary>
     public bool Copies { get; init; }
 
+    /// <summary>Whether the mark of a melee map in its info is settled (<see cref="OpenMap.Mark"/>).</summary>
+    internal bool IsMarked { get; set; }
+
     /// <summary>The files outside the map, by their paths.</summary>
     internal IReadOnlyDictionary<string, byte[]> Outside => _outside;
 

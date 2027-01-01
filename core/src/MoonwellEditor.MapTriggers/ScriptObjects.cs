@@ -24,10 +24,20 @@ internal sealed class ScriptObjects(ObjectsPart objects, GameSounds sounds, MapS
     /// <param name="game">The game's standard data.</param>
     /// <param name="sounds">The game's sounds.</param>
     /// <param name="read">Gives a file as it was before the save.</param>
-    public static ScriptObjects Before(OpenMap map, GameData game, GameSounds sounds, Func<string, byte[]?> read)
+    public static ScriptObjects Before(OpenMap map, GameData game, GameSounds sounds, Func<string, byte[]?> read) =>
+        new(ObjectsOf(new MapOfFiles(map.Store, read), game), sounds, new MapSoundFiles(map.Store.ReadImport, map.ImportsWith));
+
+    /// <summary>
+    /// The objects as a save leaves them: the open map's, unless that save gives the map the mark of a melee map or takes it. Then they have
+    /// other standard values, which the open map has only after it.
+    /// </summary>
+    /// <param name="map">The open map.</param>
+    /// <param name="game">The game's standard data.</param>
+    /// <param name="read">Gives a file as the save leaves it.</param>
+    public static ObjectsPart After(OpenMap map, GameData game, Func<string, byte[]?> read)
     {
-        var before = new OpenMap(new MapBefore(map.Store, read), opened => [new ObjectsPart(opened, game), opened.Strings]);
-        return new ScriptObjects(before.Part<ObjectsPart>(), sounds, new MapSoundFiles(map.Store.ReadImport, map.ImportsWith));
+        var after = new MapOfFiles(map.Store, read);
+        return MapOptions.Read(after) == map.Options ? map.Part<ObjectsPart>() : ObjectsOf(after, game);
     }
 
     /// <summary>The script's sources: some map files with these objects.</summary>
@@ -56,6 +66,9 @@ internal sealed class ScriptObjects(ObjectsPart objects, GameSounds sounds, MapS
             return 0;
         }
     }
+
+    private static ObjectsPart ObjectsOf(MapOfFiles files, GameData game) =>
+        new OpenMap(files, map => [new ObjectsPart(map, game), map.Strings]).Part<ObjectsPart>();
 
     private string? BaseOf(string ability) => objects.BaseOf(ObjectKind.Ability, ability) is var standard && standard != ability ? standard : null;
 
@@ -87,8 +100,8 @@ internal sealed class ScriptObjects(ObjectsPart objects, GameSounds sounds, MapS
                 : null);
     }
 
-    // The map as its files were before a save.
-    private sealed class MapBefore(IMapStore store, Func<string, byte[]?> read) : IMapStore
+    // The map with its files as they are before a save or after it.
+    private sealed class MapOfFiles(IMapStore store, Func<string, byte[]?> read) : IMapStore
     {
         public string Path => store.Path;
 

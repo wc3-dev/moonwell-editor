@@ -195,6 +195,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
             save.Put(name, bytes);
         }
 
+        map.Mark(save);
         var edited = triggers is { Problem: null } && (_script.KeepsOthers || !triggers.State.SameTriggers(_saved!));
         var left = switches ? _script.Switch(save, triggers, _saved) : _script.Write(save, edited ? triggers : null, _saved);
         foreach (var (name, bytes) in triggers?.LayoutFor(save.Read, kept, left) ?? [])
