@@ -46,6 +46,7 @@ const shares: { of: MapForceShare; name: string; inset?: boolean }[] = [
                 icon={icons.trash}
                 size={12}
                 class="px-1.5"
+                once
                 onclick={() => void players.removeForce(at)}
               />
             {/if}

@@ -50,7 +50,7 @@ public sealed partial class TerrainPart
                     StartLocations.Add(terrain, info.Players.Select(player => player.Id).Except(before.Players.Select(player => player.Id)));
                 });
                 var after = State.NeedInfo();
-                _map.SetOptions(edit, MapOptions.Of(_map.Store, after));
+                _map.SetOptions(edit, melee => MapOptions.Of(_map.Store, before, melee), melee => MapOptions.Of(_map.Store, after, melee));
                 _map.SetName(edit, after.MapName ?? "");
             },
             joins);

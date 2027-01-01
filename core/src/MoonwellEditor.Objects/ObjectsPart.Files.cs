@@ -22,10 +22,10 @@ public sealed partial class ObjectsPart
         let variations = new Lazy<int>(() => resolver.Variations(data.Object(found.BaseId), found))
         from use in
             (from text in TextsOf(found)
-             let field = data.Field(text.Mod.Field)
+             let field = data.Field(text.Mod.FieldId())
              from file in FilesIn(kind, field, _map.Strings.Shown(text.Value.Value), variations)
              where CanName(field, file)
-             select (File: file, Field: field?.Label ?? text.Mod.Field)).Distinct()
+             select (File: file, Field: field?.Label ?? text.Mod.FieldId())).Distinct()
         select new FileUse(FileUser.Object, use.File, name.Value, use.Field, kind, found.Id) { Follows = follows };
 
     /// <inheritdoc/>
@@ -85,7 +85,7 @@ public sealed partial class ObjectsPart
     // A field's text with the files it names at their new paths; null when it names none that moved.
     private string? Renamed(ObjectKind kind, MapObject found, FieldMod mod, string value, FileChanges files)
     {
-        var field = _game.Kind(kind).Field(mod.Field);
+        var field = _game.Kind(kind).Field(mod.FieldId());
         if (IsOfVariations(kind, field)
             && ResolverOf(kind).Variations(_game.Kind(kind).Object(found.BaseId), found) is > 1 and var count)
         {

@@ -1,5 +1,6 @@
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
+using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
 using MoonwellEditor.Terrain;
@@ -293,6 +294,12 @@ internal sealed class PlayerSettings(OpenMap map)
 
         if (player == null)
         {
+            // In a map from before World Editor 1.29 the next numbers are the neutral players'.
+            if (change.Number >= UnitOwner.Players(info))
+            {
+                InfoFormat.Raise(info, map.Store);
+            }
+
             player = Add(edit, info, change.Number, change.Name ?? NewName(change.Number));
         }
         else if (change.Name is { } name)

@@ -67,7 +67,15 @@ internal sealed partial class Content
     /// A line without the spaces outside its strings, which change nothing in it: World Editor's versions, and the JassHelper it
     /// can send a script through, each have their own.
     /// </summary>
-    public static string Plain(string line) => Space().Replace(line, "${string}");
+    public static string Plain(string line) => Space().Replace(
+        line, found => found.Groups["end"].Success ? found.Value : string.Concat(found.Value.Where(each => !char.IsWhiteSpace(each))));
+
+    /// <summary>Whether a line says the same as one of some others, however both are spaced.</summary>
+    public static Predicate<string> Among(IEnumerable<string> lines)
+    {
+        var others = lines.Select(Plain).Distinct().ToLookup(line => Angle().Replace(line, "#"), StringComparer.Ordinal);
+        return line => Plain(line) is var plain && others[Angle().Replace(plain, "#")].Any(other => plain == other || SameButForAngles(plain, other));
+    }
 
     private static string? Difference(string piece, IReadOnlyList<string> one, IReadOnlyList<string> other)
     {
@@ -97,6 +105,9 @@ internal sealed partial class Content
     [GeneratedRegex(@"-?\d+\.\d{3}(?!\d)")]
     private static partial Regex Angle();
 
-    [GeneratedRegex(@"(?<string>""(?:[^""\\]|\\.)*"")|\s+")]
+    // A string that the line does not end is looked through once: from no other quote in it does one end either.
+    [GeneratedRegex("""
+        "[^"\\]*(?:\\.[^"\\]*)*(?<end>")?|\s+
+        """)]
     private static partial Regex Space();
 }

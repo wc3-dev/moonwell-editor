@@ -1,5 +1,6 @@
 using System.Numerics;
 using MoonwellEditor.Bridge;
+using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Info;
 using War3Net.Build.Widget;
@@ -100,6 +101,51 @@ public sealed class OldLayoutTests
         using var reader = new BinaryReader(File.OpenRead(Path.Combine(made.Folder, MapDoodads.FileName)));
         var saved = reader.ReadMapDoodads();
         Assert.Equal((MapWidgetsFormatVersion.v8, true), (saved.FormatVersion, saved.UseNewFormat));
+    }
+
+    // As a setting does that the info has no place for. The map is from before 1.29, where the neutral hostile player is 12.
+    [Fact]
+    public void What_is_placed_and_edited_once_the_info_is_raised_is_laid_out_as_that_says()
+    {
+        using var made = Map(skins: false);
+        var info = Info(MapInfoFormatVersion.v25);
+        info.EditorVersion = (EditorVersion)6059;
+        made.Put(info);
+        var (terrain, footman) = (made.Terrain, Assert.Single(made.Terrain.State.Things.All).Key);
+        terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([footman], new ThingValues(Owner: PlayerRules.NeutralHostile))));
+        made.Map.Save();
+        Assert.Equal(12, Assert.Single(Saved().Units).OwnerId);
+
+        terrain.EditInfo((_, raised) => (raised.FormatVersion, raised.EditorVersion, raised.GameVersion) =
+            (MapInfoFormatVersion.v39, (EditorVersion)7003, new Version(3, 0, 1, 24371)));
+        terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Unit, "hfoo", PlayerRules.NeutralPassive, [new PlaceSpot(1024, 1024)])));
+        terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([footman], new ThingValues(Skin: "Hpal"))));
+        terrain.Do(edit => { MarkEdits.Set(edit, new SetCameraArgs(Name: "Look", LocalPitch: 10)); });
+        made.Map.Save();
+
+        Assert.Equal(
+            [(PlayerRules.NeutralHostile, "Hpal"), (PlayerRules.NeutralPassive, "hfoo")],
+            Saved().Units.Select(unit => (unit.OwnerId, unit.SkinId.ToRawcode())));
+        using (var cameras = new BinaryReader(File.OpenRead(Path.Combine(made.Folder, MapCameras.FileName))))
+        {
+            Assert.Equal(10, Assert.Single(cameras.ReadMapCameras().Cameras).LocalPitch);
+        }
+
+        // Back to what it was, one after the other.
+        while (made.Map.Undo())
+        {
+        }
+
+        made.Map.Save();
+        Assert.Equal((0, false), (Assert.Single(Saved().Units).OwnerId, Saved().UseNewFormat));
+        Assert.Throws<RefusedException>(
+            () => terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([footman], new ThingValues(Skin: "Hpal")))));
+
+        MapUnits Saved()
+        {
+            using var reader = new BinaryReader(File.OpenRead(Path.Combine(made.Folder, MapUnits.FileName)));
+            return reader.ReadMapUnits();
+        }
     }
 
     private static MadeMap Map(bool skins)

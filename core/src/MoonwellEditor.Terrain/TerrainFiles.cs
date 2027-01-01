@@ -90,6 +90,44 @@ internal sealed record TerrainFiles(
     }
 
     /// <summary>
+    /// The files in the layout that the map's info asks for now (<see cref="PlacedLayout"/>), for one that got a later format than it was read
+    /// with. What they hold is what was read.
+    /// </summary>
+    public TerrainFiles For(MapInfo? now)
+    {
+        if (Info == null || now == null)
+        {
+            return this;
+        }
+
+        var (read, asked) = (PlacedLayout.Of(Info), PlacedLayout.Of(now));
+        if (read == asked)
+        {
+            return this;
+        }
+
+        var skins = asked.Skins && !read.Skins;
+        return this with
+        {
+            Info = now,
+            Doodads = skins && Doodads is { } doodads
+                ? new MapDoodads(WithSkins(doodads.FormatVersion), MapWidgetsSubVersion.v11, useNewFormat: true)
+                {
+                    Doodads = doodads.Doodads,
+                    SpecialDoodads = doodads.SpecialDoodads,
+                    SpecialDoodadVersion = doodads.SpecialDoodadVersion,
+                }
+                : Doodads,
+            Units = skins && Units is { } units
+                ? new MapUnits(WithSkins(units.FormatVersion), units.SubVersion, useNewFormat: true) { Units = units.Units }
+                : Units,
+            Cameras = asked.LocalAngles && !read.LocalAngles && Cameras is { } cameras
+                ? new MapCameras(cameras.FormatVersion, useNewFormat: true) { Cameras = cameras.Cameras }
+                : Cameras,
+        };
+    }
+
+    /// <summary>
     /// Why a file that was read cannot be written: War3Net would not give it back as it was, such as a name in it that is no UTF-8.
     /// Null for one that it would, as all of World Editor's. It takes a while on a large map, so it is asked for only when the file
     /// is first edited.
@@ -243,6 +281,10 @@ internal sealed record TerrainFiles(
         doodads is { Doodads.Count: > 0, FormatVersion: MapWidgetsFormatVersion.v8 } ? doodads.UseNewFormat
         : units is { Units.Count: > 0, FormatVersion: MapWidgetsFormatVersion.v8 } ? units.UseNewFormat
         : info == null || info.FormatVersion >= MapInfoFormatVersion.v31;
+
+    // That of Reign of Chaos becomes that of The Frozen Throne: no World Editor that writes skins writes the older one (some 600 maps).
+    private static MapWidgetsFormatVersion WithSkins(MapWidgetsFormatVersion layout) =>
+        layout < MapWidgetsFormatVersion.v8 ? MapWidgetsFormatVersion.v8 : layout;
 
     // Only the layout of The Frozen Throne has been both without them and with them.
     private static bool HasSkins(MapWidgetsFormatVersion layout, bool skins) =>

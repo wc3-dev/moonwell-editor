@@ -214,6 +214,64 @@ public sealed class GroundUnderThingsTests : IDisposable
         Assert.Equal(2, pasted.Count);
     }
 
+    // World Editor lets a Footman be put on a bridge, and its heights take nothing (3.0.1, 2026-12-30).
+    [InstallTheory]
+    [InlineData(GroundTool.Raise, null)]
+    [InlineData(GroundTool.Lower, null)]
+    [InlineData(GroundTool.Smooth, null)]
+    [InlineData(GroundTool.Paint, Bricks)]
+    [InlineData(GroundTool.DeepWater, null)]
+    [InlineData(GroundTool.CliffDown, null)]
+    public void What_stands_on_a_bridge_stays_when_the_ground_under_it_changes(GroundTool tool, string? tile)
+    {
+        Stroke(1, GroundTool.DeepWater, null, true, Middle);
+        var things = new[]
+        {
+            Place(ThingKind.Destructable, "LT06", Middle), Place(ThingKind.Unit, Footman, Middle), Place(ThingKind.Item, "ratf", Middle + 64),
+        };
+
+        Assert.Empty(Stroke(2, tool, tile, false, Middle));
+        Stroke(2, tool, tile, true);
+
+        Assert.Equal(things, Things);
+    }
+
+    [InstallFact]
+    public void Water_takes_what_stands_beside_a_bridge_and_not_what_stands_on_it()
+    {
+        var (bridge, on) = (Place(ThingKind.Destructable, "LT06", Middle), Place(ThingKind.Unit, Footman, Middle));
+        var beside = Assert.Single(_map.Terrain.Do(edit =>
+            ThingEdits.Place(edit, new PlaceArgs(ThingKind.Unit, Footman, 0, [new PlaceSpot(Middle, Middle + 352)], true))));
+        void Draw(bool last, params MapPoint[] points) => Assert.Equal(
+            last ? [] : [beside], _map.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.DeepWater, points, new Brush(BrushShape.Square, 8, 1), Last: last)));
+
+        Draw(false, new MapPoint(Middle, Middle));
+        Draw(true);
+
+        Assert.Equal([bridge, on], Things);
+        Assert.True(_map.Map.Undo());
+        Assert.Equal([bridge, on, beside], Things);
+        Assert.True(_map.Map.Redo());
+        Assert.Equal([bridge, on], Things);
+    }
+
+    [InstallFact]
+    public void A_piece_of_a_river_is_pasted_on_dry_land_with_what_stands_on_its_bridge()
+    {
+        Stroke(1, GroundTool.DeepWater, null, true, Middle + 2048);
+        var river = new[] { Place(ThingKind.Destructable, "LT06", Middle + 2048), Place(ThingKind.Unit, Footman, Middle + 2048) };
+        var clip = TerrainClip.Of(State, new CopyThingsArgs(river, new CornerArea(40, 24, 52, 36)));
+
+        var pasted = _map.Terrain.Paste(clip, new PasteArgs(Middle - 1024, Middle, new PasteParts(true, true, true, true, true)));
+
+        Assert.Equal(2, pasted.Count);
+        Assert.Equal([.. river, .. pasted], Things);
+        Assert.True(_map.Map.Undo());
+        Assert.Equal(river, Things);
+        Assert.True(_map.Map.Redo());
+        Assert.Equal([.. river, .. pasted], Things);
+    }
+
     [InstallFact]
     public void Pasting_tiles_with_a_doodad_elsewhere_keeps_cells_the_map_opened()
     {

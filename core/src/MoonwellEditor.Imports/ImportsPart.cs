@@ -20,6 +20,9 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     // How many files are in the memory at once when they are looked through.
     private const int AtOnce = 50;
 
+    // One of the map's own files, which this editor listed as an import before 0.5 was finished. World Editor's list never has it.
+    private const string WronglyListed = "war3mapPostProcessing.txt";
+
     private static readonly IReadOnlyDictionary<string, string> NoMoves = ImmutableDictionary<string, string>.Empty;
 
     private readonly Spool _spool = new();
@@ -428,7 +431,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     private static void PutList(SaveFiles save, IEnumerable<string> without, IEnumerable<string> with)
     {
         var list = ImportList.Changed(
-            save.Read(ImportList.FileName), [.. without], [.. with.Order(StringComparer.OrdinalIgnoreCase)]);
+            save.Read(ImportList.FileName), [.. without, WronglyListed], [.. with.Order(StringComparer.OrdinalIgnoreCase)]);
         if (list != null)
         {
             save.Put(ImportList.FileName, list);

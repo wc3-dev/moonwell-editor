@@ -311,6 +311,8 @@ export class MapRenderer {
     if (ground === "all") {
       land.replace(shown.terrain);
       this.ground.setTextures(shown.scene.textures);
+      this.water.look = shown.scene.water;
+      if (this.waterShadows) this.waterShadows.water = shown.scene.water;
     } else {
       land.patch(ground);
       if (ground.tiles) this.ground.fill();

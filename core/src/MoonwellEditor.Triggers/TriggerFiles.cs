@@ -47,7 +47,10 @@ internal sealed class TriggerFiles
         triggers == null ? New()._triggers : Read(triggers, reader =>
         {
             CheckCounts(reader);
-            return reader.ReadMapTriggers(functions);
+            var read = reader.ReadMapTriggers(functions);
+            return Functions.TooDeep(read.TriggerItems) is { } deep
+                ? throw new InvalidDataException(Texts.Get("trigger.tooDeep", ("trigger", deep.Name), ("most", Functions.MostInside)))
+                : read;
         }),
         customText == null ? NewCustomText() : Read(customText, reader => reader.ReadMapCustomTextTriggers()));
 

@@ -59,7 +59,7 @@ async function forget(map: RecentMap): Promise<void> {
           class="absolute top-[7px] right-1.5 rounded-ui p-[3px] text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-normal"
           title={t("start.forget", { name })}
           aria-label={t("start.forget", { name })}
-          onclick={() => forget(map)}
+          onclick={({ detail }) => detail < 2 && forget(map)}
         >
           <icons.x size={14} />
         </button>

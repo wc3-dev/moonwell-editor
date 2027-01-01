@@ -78,7 +78,7 @@ const attributes = [
       onpick={(id) => (id ? values.setAbility(at, { id }) : takeOut())}
     >
       {#if id === ""}
-        <IconButton name={t("terrain.takeOut")} icon={icons.x} size={13} onclick={takeOut} />
+        <IconButton name={t("terrain.takeOut")} icon={icons.x} size={13} once onclick={takeOut} />
       {/if}
     </ObjectValue>
     <NumberValue

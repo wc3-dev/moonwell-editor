@@ -41,6 +41,27 @@ public sealed class SettingsAndWindowTests
         Assert.Null(await First(host));
     }
 
+    // So that it is opened from the list, which says where it is, and not taken off as one that is gone.
+    [Fact]
+    public async Task A_map_counts_as_there_while_a_cut_off_save_has_it_under_another_name()
+    {
+        using var files = TempMap.OfArchive();
+        var host = Page.OfExport;
+        using var page = new Page(host);
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("settings.write", new { file = "settings.json", text = "{ \"editor.reopenLastMap\": true }" });
+        File.Move(files.Map, files.Map + ".replacing");
+
+        var recent = Assert.Single((await page.Ask("settings.recentMaps")).EnumerateArray());
+        Assert.True(recent.GetProperty("found").GetBoolean());
+        Assert.True(recent.GetProperty("archive").GetBoolean());
+        Assert.Equal(files.Map, await First(host));
+
+        File.Delete(files.Map + ".replacing");
+        Assert.False(Assert.Single((await page.Ask("settings.recentMaps")).EnumerateArray()).GetProperty("found").GetBoolean());
+    }
+
     [Fact]
     public async Task A_map_opens_when_it_cannot_be_remembered()
     {

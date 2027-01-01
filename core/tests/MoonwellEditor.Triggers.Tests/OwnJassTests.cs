@@ -50,6 +50,18 @@ public sealed class OwnJassTests
         Assert.Contains("    call InitTrig_Untitled_Trigger_001(  )", Code().Functions);
     }
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("//\n")]
+    public void Many_lines_without_code_are_read_in_a_time_that_grows_with_them(string line)
+    {
+        AddText(string.Concat(Enumerable.Repeat(line, 30_000)));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.DoesNotContain("    call InitTrig_Untitled_Trigger_001(  )", Code().Functions);
+        Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(5));
+    }
+
     // World Editor writes the map's own script as a format, and the custom scripts as they are (seen in 3.0.1).
     [Theory]
     [InlineData(ScriptLanguage.Jass)]
@@ -104,6 +116,50 @@ public sealed class OwnJassTests
 
         AddText(text);
         Assert.Equal(Named("Untitled Trigger 001", why), Problem());
+    }
+
+    // War3Net's parser calls itself for each, and a stack that overflows ends the program.
+    [Theory]
+    [InlineData("    return ", "(", "1", ")", "")]
+    [InlineData("    return 1", " + 1", "", "", "")]
+    [InlineData("", "if true then\n", "", "endif\n", "    return 1")]
+    public void Own_code_with_too_much_inside_each_other_keeps_the_triggers_out(string start, string open, string inner, string close, string end)
+    {
+        string Text(int count) => "function Deep takes nothing returns integer\n" + start + string.Concat(Enumerable.Repeat(open, count)) + inner
+            + string.Concat(Enumerable.Repeat(close, count)) + end + "\nendfunction";
+        var before = _document.State;
+        _document.Edit(edits => edits.SetHeader(null, Text(100)));
+        Assert.Null(Problem());
+
+        _document.Edit(edits => edits.SetHeader(null, Text(30_000)));
+        Assert.Equal(Named(Texts.Get("trigger.mapScript"), Texts.Get("script.tooDeep")), Problem());
+        _document.State = before;
+
+        AddText(Text(30_000));
+        Assert.Equal(Named("Untitled Trigger 001", Texts.Get("script.tooDeep")), Problem());
+    }
+
+    // A value is in the JASS as it was typed, and that is read to be Lua, which itself takes no more than 200.
+    [Theory]
+    [InlineData(ScriptLanguage.Jass, 30_000, true)]
+    [InlineData(ScriptLanguage.Lua, 170, true)]
+    [InlineData(ScriptLanguage.Lua, 190, false)]
+    [InlineData(ScriptLanguage.Lua, 30_000, false)]
+    public void A_value_with_too_much_inside_each_other_keeps_the_triggers_out_of_lua(ScriptLanguage language, int brackets, bool written)
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of("""
+            [TriggerTypes]
+            real=0,1,1,X
+            [TriggerActions]
+            Wait=0,real
+            """, "native Wait takes real r returns nothing\nnative CreateTrigger takes nothing returns trigger"));
+        document.Edit(edits => edits.AddFunction(edits.Add(TriggerItemKind.Trigger, 0), new FunctionPlace(), FunctionKind.Action, "Wait"));
+        document.State.Items.OfType<TriggerDefinition>().Single().Functions[0].Parameters[0] =
+            Functions.Typed(new string('(', brackets) + "1" + new string(')', brackets));
+
+        document.Code(new MapInfo(MapInfoFormatVersion.v31) { ScriptLanguage = language }, out var problem);
+
+        Assert.Equal(written ? null : Named("Untitled Trigger 001", Texts.Get("script.tooDeep")), problem);
     }
 
     [Fact]

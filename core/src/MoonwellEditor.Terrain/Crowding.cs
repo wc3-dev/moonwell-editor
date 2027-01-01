@@ -79,15 +79,15 @@ internal sealed class Crowding
         var placed = _drawn.Of(0, thing);
         return placed.Body == null
             ? []
-            : Near(placed.X, placed.Y, placed.Body).Where(other => Meet(placed, other)).Select(other => other.Number);
+            : Near(placed.X, placed.Y, See(placed.Body)).Where(other => Meet(placed, other)).Select(other => other.Number);
     }
 
     /// <summary>Whether a destructable stands in a texture that would lie at a place.</summary>
     public bool AnyDestructableIn(Vector2 place, Body body)
     {
-        See(body);
+        // Each of the two textures lies on whole cells, up to half of one from where it would.
         var lie = CellsUnder.Lie(place.X, place.Y, body, CellsUnder.Unturned, Terrain);
-        return _squares.Values.SelectMany(things => things)
+        return Near(place.X, place.Y, See(body) + PathingRules.CellSize)
             .Any(thing => thing.Kind == ThingKind.Destructable && Meet(lie, body, Lie(thing), thing.Body!));
     }
 
@@ -96,7 +96,7 @@ internal sealed class Crowding
     {
         See(thing.Body ?? OneCell);
         var at = new Vector2(Terrain.Left, Terrain.Bottom) + ((new Vector2(column, row) + new Vector2(0.5f)) * PathingRules.CellSize);
-        return Near(at.X, at.Y, OneCell).Any(other => other.Kind == ThingKind.Doodad && Covers(Lie(other), other.Body!));
+        return Near(at.X, at.Y, See(OneCell)).Any(other => other.Kind == ThingKind.Doodad && Covers(Lie(other), other.Body!));
 
         bool Covers(PictureLie lie, Body body) =>
             column >= lie.Left && column < lie.Left + lie.Across && row >= lie.Bottom && row < lie.Bottom + lie.Up
@@ -157,10 +157,9 @@ internal sealed class Crowding
         return reach;
     }
 
-    // Those near enough to a place to meet a body there.
-    private IEnumerable<PlacedThing> Near(float x, float y, Body body)
+    // Those no further from a place than that along either axis, and some more.
+    private IEnumerable<PlacedThing> Near(float x, float y, float reach)
     {
-        var reach = See(body);
         var (left, bottom) = SquareOf(x - reach, y - reach);
         var (right, top) = SquareOf(x + reach, y + reach);
         return

@@ -3,6 +3,8 @@
  * (`Textures` there), of 8, 24 or 32 bits a pixel, with or without runs.
  */
 
+import { isTooLarge } from "./pictureSize.ts";
+
 /** Where a TGA's pixels begin, but for the text that can come before them. */
 const headerBytes = 18;
 
@@ -19,7 +21,7 @@ export function decodedTga(
   const view = new DataView(bytes.buffer, bytes.byteOffset, headerBytes);
   const [width, height] = [view.getUint16(12, true), view.getUint16(14, true)];
   const size = view.getUint8(16) / 8;
-  if (![1, 3, 4].includes(size) || !width || !height) return null;
+  if (![1, 3, 4].includes(size) || !width || !height || isTooLarge({ width, height })) return null;
   const inRuns = kind >= 10;
   const stored = bytes.subarray(headerBytes + view.getUint8(0));
   const length = width * height * size;

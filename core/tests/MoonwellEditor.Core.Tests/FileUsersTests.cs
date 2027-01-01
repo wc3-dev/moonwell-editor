@@ -473,6 +473,23 @@ public sealed class FileUsersTests
         Assert.Equal(["file war3mapSkin.txt"], await Uses(map, @"Textures\Hull.blp"));
     }
 
+    [Fact]
+    public async Task A_file_of_settings_that_another_program_changed_follows_nothing_and_that_is_told()
+    {
+        const string Skin = "[CustomSkin]\r\nGoldIcon=war3mapImported\\Hull.blp\r\n";
+        using var map = await ScriptedMap.Open();
+        map.OnDisk.Write([("war3mapSkin.txt", Encoding.UTF8.GetBytes(Skin))]);
+        await map.Reopen();
+        await Import(map, (@"war3mapImported\Hull.blp", "x"));
+        Assert.Equal(["file war3mapSkin.txt"], await Uses(map, @"war3mapImported\Hull.blp"));
+
+        map.OnDisk.Write([("war3mapSkin.txt", Encoding.UTF8.GetBytes(Skin + "DefeatMusic=Lost\r\n"))]);
+
+        Assert.Equal(["file war3mapSkin.txt"], await Move(map, (@"war3mapImported\Hull.blp", @"Textures\Hull.blp")));
+        await map.Save();
+        Assert.Equal(Skin + "DefeatMusic=Lost\r\n", Encoding.UTF8.GetString(map.OnDisk.Read("war3mapSkin.txt")!));
+    }
+
     // As in a protected map. World Editor's own lines for sounds and lights are told by those, which are in files of their own.
     [Theory]
     [InlineData(@"war3mapImported\Fire.mdx", "\n")]

@@ -36,6 +36,14 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - A save of a map folder leaves a file alone whose name is that of another with `.writing` behind it, such as `foo.blp.writing`.
 - Triggers go into a Lua script right where its `config` function comes before them: with a trigger that waits for a variable, the save broke the script.
 - What you type in the box of an icon or a model after going there with Tab takes the place of its path, and is no longer added after it.
+- "Chance to Miss" of Curse shows the value that the map has, and can be changed, reset and undone.
+- Units and items on a bridge stay when the ground under it is raised, lowered or painted, and when a piece of the map is pasted with its bridge.
+- A double click on the × of something in a list takes out that one alone, and no longer the next one too.
+- When a save was cut off, as by a crash, the editor says so when you open the map, and where the files are that it left.
+- A map that opens just as the graphics card stops is drawn once the card is back, and no longer stays at "Drawing the map…".
+- A map with triggers or code nested very deeply no longer closes the editor.
+- A map opens and saves at once whose strings file or script has texts without an end, or thousands of empty lines. It took minutes.
+- A map with huge pictures no longer takes all the memory: pictures of more than 4096 by 4096 pixels are not shown.
 
 ## 0.4.2 (2026-12-31)
 

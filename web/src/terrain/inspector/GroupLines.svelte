@@ -57,6 +57,7 @@ const others: Record<GroupPosition, readonly Listed[]> = {
         name={t("terrain.takeOut")}
         icon={icons.x}
         size={13}
+        once
         disabled={positions.length === 1}
         onclick={() => onremove(at)}
       />
@@ -87,6 +88,7 @@ const others: Record<GroupPosition, readonly Listed[]> = {
             name={t("terrain.takeOut")}
             icon={icons.x}
             size={13}
+            once
             onclick={() => onset({ lines: lines.toSpliced(row, 1) })}
           />
         </div>

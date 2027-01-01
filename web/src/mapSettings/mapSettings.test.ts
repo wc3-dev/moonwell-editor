@@ -48,6 +48,13 @@ describe("the map's settings", () => {
     expect(within(section).getByRole("textbox", { name: "Description" }).tagName).toBe("TEXTAREA");
   });
 
+  it("is off while another map opens, which would get what is set", () => {
+    const { settings, subject } = showSettings();
+    expect(subject.settings?.ready?.()).toBe(true);
+    Object.assign(settings.shell, { opening: true });
+    expect(subject.settings?.ready?.()).toBe(false);
+  });
+
   it("sets a value, and chooses from the lists of the section", async () => {
     const { settings } = showSettings();
     await type("Name", "Yours");
