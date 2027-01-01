@@ -121,6 +121,8 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
   the subject touches no map.
 - **Each shell is read on a thread of its own.** What it prints (`terminal.output`) can reach the page before the answer that it
   has started; its end (`terminal.exit`) comes after all it printed.
+- **Each gets what is typed in a turn of its own** (`RunningShells.Then`), as a console takes a long text only as fast as it reads. Nothing waits
+  for that but what is typed in the same shell later: not the other shells, nor the end of a tab or of the window.
 - **No shell outlives what shows it.** A page that starts sends `terminal.closeAll`, as it has no tabs for the shells of the page
   before it. The rest end with the core.
 - **The page is told the build of Windows** with each shell that starts, as the console of Windows 10 ends the rows of a long line
