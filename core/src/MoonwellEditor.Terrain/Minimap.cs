@@ -91,7 +91,7 @@ internal static class Minimap
         from unit in state.Things.All.Values.OfType<UnitData>()
         let kind = KindOf(state, unit)
         where kind != null
-        let color = kind == PreviewIconType.PlayerStartLocation && unit.OwnerId < PlayerRules.Colors.Count
+        let color = kind == PreviewIconType.PlayerStartLocation && unit.OwnerId >= 0 && unit.OwnerId < PlayerRules.Colors.Count
             ? PlayerRules.Colors[unit.OwnerId]
             : White
         select new MinimapMark(kind.Value, color, new Vector2(unit.Position.X, unit.Position.Y));

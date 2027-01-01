@@ -273,6 +273,102 @@ public sealed class EditTests
     }
 
     [InstallFact]
+    public void A_field_whose_id_has_three_letters_is_set_and_put_back_as_any_other()
+    {
+        // Curse's chance to miss is Crs in the game's data, and a file has the id with a zero behind it.
+        using var files = TempMap.Of("we-3.0");
+        var map = OpenedMap.Open(files.Map);
+        var id = map.Objects.Create(ObjectKind.Ability, "Acrs");
+        map.Save();
+        map.Set(ObjectKind.Ability, id, "Crs", 1, "0.5");
+        map.Set(ObjectKind.Ability, id, "Crs", 1, "0.6");
+
+        var shown = map.Field(ObjectKind.Ability, id, "Crs", 1);
+        Assert.Equal(("0.6", "0.33", true), (shown.Value, shown.Base, shown.Changed));
+        Assert.Equal(1, map.Objects.Changes());
+        map.Save();
+        map = map.Reopened();
+        Assert.Equal("0.6", map.Field(ObjectKind.Ability, id, "Crs", 1).Value);
+        var mod = Assert.Single(Curse().Mods);
+        Assert.Equal(("Crs\0", 1, 1, new FieldValue.Unreal(0.6f)), (mod.Field, mod.Level, mod.Pointer, mod.Value));
+
+        map.Set(ObjectKind.Ability, id, "Crs", 1, null);
+        Assert.Empty(Curse().Mods);
+        Assert.False(map.Field(ObjectKind.Ability, id, "Crs", 1).Changed);
+        Assert.Equal(1, map.Objects.Changes());
+        Assert.True(map.Undo());
+        Assert.Equal(1, map.Objects.Reset(ObjectKind.Ability, id));
+        Assert.Equal("0.33", map.Field(ObjectKind.Ability, id, "Crs", 1).Value);
+
+        ObjectEntry Curse() => map.FileOf(ObjectKind.Ability, false)!.Custom.Single(entry => entry.Id == id);
+    }
+
+    [InstallFact]
+    public void A_field_whose_id_has_three_letters_can_be_in_a_file_twice()
+    {
+        using var files = TempMap.Of(null);
+        var abilities = ObjectFile.Empty(ObjectKind.Ability);
+        var curse = abilities.AddOriginal("Acrs");
+        curse.Set("Crs", 1, 1, new FieldValue.Unreal(0.5f));
+        var other = ObjectFile.Empty(ObjectKind.Ability).AddOriginal("Acrs");
+        var second = other.Set("Crs", 1, 1, new FieldValue.Unreal(0.75f));
+        other.Remove(second);
+        curse.Insert(1, second);
+        File.WriteAllBytes(Path.Combine(files.Folder, "war3map.w3a"), abilities.ToBytes());
+        var map = OpenedMap.Open(files.Map);
+
+        Assert.Equal("0.75", map.Field(ObjectKind.Ability, "Acrs", "Crs", 1).Value);
+        map.Set(ObjectKind.Ability, "Acrs", "Crs", 1, null);
+
+        Assert.Equal("0.33", map.Field(ObjectKind.Ability, "Acrs", "Crs", 1).Value);
+        Assert.Empty(map.FileOf(ObjectKind.Ability, false)!.Original);
+    }
+
+    [InstallTheory]
+    [InlineData("hfoo")]
+    [InlineData("h000")]
+    public void A_reset_takes_what_every_record_of_an_object_has(string id)
+    {
+        using var files = TempMap.Of(null);
+        foreach (var (name, points) in new[] { ("war3map.w3u", 500), ("war3mapSkin.w3u", 700) })
+        {
+            var units = ObjectFile.Empty(ObjectKind.Unit);
+            Record(units).Set("uhpm", 0, 0, new FieldValue.Int(points));
+            var second = Record(units);
+            second.Set("uhpm", 0, 0, new FieldValue.Int(points + 100));
+            second.Set("udef", 0, 0, new FieldValue.Int(9));
+            File.WriteAllBytes(Path.Combine(files.Folder, name), units.ToBytes());
+        }
+
+        var map = OpenedMap.Open(files.Map);
+        var before = map.Snapshot();
+        Assert.Equal("500", map.Field(ObjectKind.Unit, id, "uhpm").Value);
+
+        map.Set(ObjectKind.Unit, id, "uhpm", 0, null);
+        Assert.False(map.Field(ObjectKind.Unit, id, "uhpm").Changed);
+        Assert.Equal(2, Left("udef"));
+        map.Undo();
+        map.Set(ObjectKind.Unit, id, "uhpm", 0, "420");
+        Assert.False(map.Field(ObjectKind.Unit, id, "uhpm").Changed);
+        map.Undo();
+        Assert.Equal(before, map.Snapshot());
+
+        Assert.Equal(2, map.Objects.Reset(ObjectKind.Unit, id));
+        Assert.Equal(0, Left("uhpm") + Left("udef"));
+        Assert.All(map.Object(ObjectKind.Unit, id).Fields, field => Assert.False(field.Changed));
+        var after = map.Snapshot();
+        map.Undo();
+        Assert.Equal(before, map.Snapshot());
+        map.Redo();
+        Assert.Equal(after, map.Snapshot());
+
+        ObjectEntry Record(ObjectFile file) => id == "hfoo" ? file.AddOriginal(id) : file.AddCustom("hfoo", id);
+
+        int Left(string field) => new[] { false, true }.Select(skin => map.FileOf(ObjectKind.Unit, skin)!)
+            .SelectMany(file => file.Original.Concat(file.Custom)).SelectMany(entry => entry.Mods).Count(mod => mod.Field == field);
+    }
+
+    [InstallFact]
     public void Past_limit_warns_not_fails()
     {
         using var map = TempMap.Of("we-3.0");

@@ -177,4 +177,21 @@ public class WtsFileTests
 
         Assert.InRange(watch.Elapsed.TotalSeconds, 0, 5);
     }
+
+    // Each start was looked for its end through the rest of the file, which took minutes for a damaged file of 3 MB.
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("STRING 7\n{\nSeven\n}\n", "Seven")]
+    public void Entries_that_never_end_are_passed_over_quickly(string before, string? seven)
+    {
+        var bytes = Utf8(before + string.Concat(Enumerable.Repeat("STRING 1\n{\nOne\n", 100_000)));
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var file = WtsFile.Read(bytes);
+
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 5);
+        Assert.Null(file.Get(1));
+        Assert.Equal(seven, file.Get(7));
+        Assert.Equal(bytes, file.ToBytes());
+    }
 }

@@ -67,9 +67,11 @@ describe("a graphics card that is lost", () => {
   it("is said until it is back, and changes nothing else the first time", () => {
     tell("lost");
     expect(said()).toEqual([lost]);
+    const back = vi.spyOn(desk.editor.drawn, "cardBack");
     tell("restored");
     expect(said()).toEqual([]);
     expect(settings.graphicsMode).toBe("de");
+    expect(back).toHaveBeenCalledOnce();
   });
 
   it("has the map show in Classic the second time, until the user chooses another mode", () => {

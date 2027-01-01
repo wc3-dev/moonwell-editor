@@ -52,6 +52,14 @@ describe("a key", () => {
     expect(keysOfPress({ ...press("Enter"), code: "Enter" })).toEqual(["Enter"]);
   });
 
+  it("of a comma, a point or a backquote goes by its place where a Russian keyboard has a letter there", () => {
+    const placed = (key: string, code: string) =>
+      keysOfPress({ ...press(key, { ctrl: true }), code });
+    expect(placed("б", "Comma")).toContain("Ctrl+,");
+    expect(placed("ю", "Period")).toContain("Ctrl+.");
+    expect(placed("ё", "Backquote")).toContain("Ctrl+`");
+  });
+
   it("is none for a modifier, a dead key, an input method's or Caps Lock alone", () => {
     for (const key of ["Shift", "AltGraph", "Dead", "Process", "Unidentified", "CapsLock"]) {
       expect(keyOf(press(key, { ctrl: true, alt: true }))).toBeNull();

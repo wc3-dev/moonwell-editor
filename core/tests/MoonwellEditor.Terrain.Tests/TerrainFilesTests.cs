@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 using War3Net.Build.Extensions;
 using War3Net.Build.Widget;
@@ -23,6 +24,25 @@ public sealed class TerrainFilesTests
         Assert.Equal(160 * 4 * 160 * 4, files.Shadows!.Length); // a byte a quarter tile
         Assert.Contains(files.Shadows, value => value == 255);
         Assert.Empty(files.Problems);
+    }
+
+    // In the file it is a byte of its own, as it is no letter in UTF-8 with those after it.
+    [Fact]
+    public void An_id_can_begin_with_any_byte()
+    {
+        const string Type = "\u00E4bcd";
+        using var map = new MadeMap(TestGame.Export, "small-terrain") { GameFiles = new NoGameFiles() };
+        map.Put(new UnitData { TypeId = Type.FromRawcode(), Scale = Vector3.One, HeroLevel = 1, RandomData = new RandomUnitAny() });
+        map.Put(new DoodadData { TypeId = Type.FromRawcode(), SkinId = Type.FromRawcode(), Scale = Vector3.One });
+
+        Assert.Equal([Type, Type], map.Terrain.State.Things.All.Values.Select(thing => thing.TypeId.ToRawcode()));
+
+        map.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Unit, "hfoo", 0, [new PlaceSpot(0, 0)], true)));
+        map.Map.Save();
+        var files = TerrainFiles.Read(MapStore.Open(map.Folder));
+        Assert.Empty(files.Unreadable);
+        Assert.Equal([Type, "hfoo"], files.Units!.Units.Select(unit => unit.TypeId.ToRawcode()));
+        Assert.Equal(Type, Assert.Single(files.Doodads!.Doodads).TypeId.ToRawcode());
     }
 
     [Fact]

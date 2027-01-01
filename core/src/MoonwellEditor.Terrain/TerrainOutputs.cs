@@ -25,6 +25,8 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
     // The files an edit, an undo or a redo changed since the last save, with their bytes once those were asked for.
     private readonly Dictionary<string, byte[]?> _changed = state.Mended ? new() { [MapDoodads.FileName] = null } : [];
 
+    private TerrainFiles Files => state.Files;
+
     /// <summary>
     /// Whether a file on disk is still the one known. Which destructables the script makes is no matter: a save marks them anew
     /// in their file for the triggers that name them. Neither is the mark of a melee map, which a save works out from the whole map.
@@ -55,6 +57,13 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
         Note(MapUnits.FileName, step.Things.Values.Any(thing => (thing.Before ?? thing.After) is UnitData));
         Note(MapRegions.FileName, step.Regions.Count > 0);
         Note(MapCameras.FileName, step.Cameras.Count > 0);
+        if (step.Info is var (before, after))
+        {
+            foreach (var name in PlacedLayout.Of(before).Differing(PlacedLayout.Of(after)))
+            {
+                Note(name, true);
+            }
+        }
 
         void Note(string name, bool changed)
         {
@@ -65,11 +74,8 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
         }
     }
 
-    /// <summary>Whether a file holds something else than on disk.</summary>
-    public bool Differ() => Differing().Any();
-
-    /// <summary>Whether the map's info does, which has the map's settings too.</summary>
-    public bool InfoDiffers() => Differing().Contains(MapInfo.FileName);
+    /// <summary>Whether a file holds something else than on disk, but for the map's info, which has the map's settings too.</summary>
+    public bool Differ() => Differing().Any(name => name != MapInfo.FileName);
 
     /// <summary>Whether the ground or what is placed on it, which the minimap shows, is not as on disk.</summary>
     public bool ShownDiffer() => Differing().Any(Shown.Contains);
@@ -134,7 +140,7 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
         TerrainFiles.MinimapName => state.Minimap?.Picture,
         MapPreviewIcons.FileName => state.Minimap?.Marks,
         MapDoodads.FileName => Bytes(
-            files.Doodads ?? new MapDoodads(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, files.Skins),
+            Files.Doodads ?? new MapDoodads(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, Files.Skins),
             file => file.Doodads,
             state.Things.All.Values.OfType<DoodadData>(),
             name,
@@ -145,13 +151,13 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
                 writer.Write(Fitted(file));
             }),
         MapUnits.FileName => Bytes(
-            files.Units ?? new MapUnits(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, files.Skins),
+            Files.Units ?? new MapUnits(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, Files.Skins),
             file => file.Units,
-            state.Things.All.Values.OfType<UnitData>().Select(files.InFile),
+            state.Things.All.Values.OfType<UnitData>().Select(Files.InFile),
             name,
             (writer, file) => writer.Write(Fitted(file))),
         MapRegions.FileName => Bytes(
-            files.Regions ?? new MapRegions(MapRegionsFormatVersion.v5),
+            Files.Regions ?? new MapRegions(MapRegionsFormatVersion.v5),
             file => file.Regions,
             state.Regions.All.Values,
             name,
@@ -162,7 +168,7 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
                 writer.Write(file);
             }),
         MapCameras.FileName => Bytes(
-            files.Cameras ?? new MapCameras(MapCamerasFormatVersion.v0, files.LocalAngles),
+            Files.Cameras ?? new MapCameras(MapCamerasFormatVersion.v0, Files.LocalAngles),
             file => file.Cameras,
             state.Cameras.All.Values,
             name,
@@ -188,7 +194,7 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
         if (file.FormatVersion < MapWidgetsFormatVersion.v8 && file.Doodads.Any(doodad => doodad.Drops()))
         {
             (file.FormatVersion, file.SubVersion, file.UseNewFormat) =
-                (MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, files.Skins);
+                (MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, Files.Skins);
         }
 
         return file;
@@ -200,7 +206,7 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
         {
             if (file.FormatVersion < MapWidgetsFormatVersion.v8)
             {
-                (file.FormatVersion, file.UseNewFormat) = (MapWidgetsFormatVersion.v8, files.Skins);
+                (file.FormatVersion, file.UseNewFormat) = (MapWidgetsFormatVersion.v8, Files.Skins);
             }
 
             file.SubVersion = MapWidgetsSubVersion.v11;
@@ -227,7 +233,7 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
     {
         try
         {
-            using var reader = new BinaryReader(new MemoryStream(file));
+            using var reader = new FileReader(new MemoryStream(file));
             var placed = reader.ReadMapDoodads();
             placed.Doodads.ForEach(each => ScriptMade.Set(each, made: true));
             return Bytes(writer => writer.Write(placed));

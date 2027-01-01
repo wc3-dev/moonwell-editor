@@ -121,6 +121,8 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
   the subject touches no map.
 - **Each shell is read on a thread of its own.** What it prints (`terminal.output`) can reach the page before the answer that it
   has started; its end (`terminal.exit`) comes after all it printed.
+- **Each gets what is typed in a turn of its own** (`RunningShells.Then`), as a console takes a long text only as fast as it reads. Nothing waits
+  for that but what is typed in the same shell later: not the other shells, nor the end of a tab or of the window.
 - **No shell outlives what shows it.** A page that starts sends `terminal.closeAll`, as it has no tabs for the shells of the page
   before it. The rest end with the core.
 - **The page is told the build of Windows** with each shell that starts, as the console of Windows 10 ends the rows of a long line
@@ -151,7 +153,8 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
 - It changes what they hold inside `OpenMap.Do`, and adds each step it took with how to take it back. An edit that throws is
   taken back whole. There is one history for all parts.
 - `Changes()` counts what differs from the last save. An edit that was changed back leaves nothing unsaved. To count takes long in
-  a map with much object data, and a brush asks at each step: so a part is asked again only when it or the map's strings changed.
+  a map with much object data, and a brush asks at each step: so a part is asked again only when it or the map's strings changed, or
+  the part that holds some of what it counts (`CountsWith`).
 - `Now` gives one of its files with the edits that are not saved, for another part that shows something of it: the lists for a
   trigger's parameter have the regions as they are now (`OpenMap.Now`). Such a list is made for each answer and never kept.
 - `Follow` hears of the things that an edit of another part gave other names in the script (`OpenMap.Renamed`), and adds its
@@ -180,11 +183,11 @@ name and its game data option, comes with it too (`MapState`); `MapInfo` has wha
 2. Let each part put its files, in the order `EditorCore.PartsOf` lists them. A part sees what the ones before it put. The order
    matters: objects, then strings, then the imported files, then terrain, then the map's settings, then the lights, which put theirs in the same list of
    imports, then the sounds, and the script last, as it is made from the files before it. It is still written first
-   (`SaveFiles.PutAhead`), so that a folder's save that stays half done makes it again the next time. After all of them comes the mark
-   of a melee map (below).
-3. Leave out each file that equals the one on disk. Only an imported file that the user took out or moved, or a new light's model that
-   was undone, is deleted (`SaveFiles.Remove`), after everything else is written. Only one that stands where a new file has to be goes
-   first, as a folder on disk cannot have the name of a file.
+   (`SaveFiles.PutAhead`), so that a folder's save that stays half done makes it again the next time. The mark of a melee map (below)
+   comes right before the script (`OpenMap.Mark`), which goes by the standard values that the mark decides.
+3. Leave out each file that equals the one on disk. Deleted (`SaveFiles.Remove`) are only an imported file that the user took out or moved, a
+   new light's model that was undone, a text file with settings that has none left, and the script in the other language. That is done after
+   everything else is written. Only one that stands where a new file has to be goes first, as a folder on disk cannot have the name of a file.
 4. Write, all of it or nothing. A folder's files are all written beside their places first, as `.<name>.writing`, and then put in place one by
    one; when one cannot be, those before it are put back as they were (`FolderWrite`). An archive is written whole, checked, then put in
    place. No older copy of the map is kept (mdlsvensson, 2026-12-29). 0.3.0 left one of each save in `<map>.backup` beside the
@@ -227,6 +230,13 @@ map stay half saved: the message names those files, and the next save writes the
 `OpenMap.PartlySaved` says that a save stayed half done, `ImportsPart` goes over every path again that it changed in it, also over those
 that are as they were.
 
+**A save that is cut off,** as when the editor is killed or the computer goes off, cannot put anything back. A folder can then have files from
+before and after it, with `.<name>.writing` for those that were not put in place. Beside an archive there is `<map>.saving`, the new one, or
+`<map>.replacing`, the old one. A program that is killed right while the one takes the place of the other leaves both and no map at all.
+Whoever opens the map is told what is there and where (`CutOffSave`), also when the map itself is gone, which the list of recent maps still
+counts as there then. Opening deletes nothing and puts nothing back: only the user knows which one they want. The next save of an
+archive deletes both, and the text says so. That of a folder goes over those of the files it writes.
+
 **The mark of a melee map** is in the map's info, and under the data set Default the game reads other tables for a map that has it
 (`MapOptions`). World Editor works it out at each save, and so does the editor (`MeleeMark`): it takes the mark off a map that gets
 content of its own, gives it back to one that has none any more, and says so in the save's note. What counts, each asked of World Editor
@@ -244,7 +254,8 @@ content of its own, gives it back to one that has none any more, and says so in 
 
 Each part answers for its own (`IMapPart.AgainstMelee`); the info and the two text files are in `MeleeInfo`. The mark stays as it is when
 something cannot be read, as the triggers of a protected map, and in a save that has nothing else to write. All 472 maps of the install have
-the mark that this gives them. The page hears that the standard values may be others (`ObjectsPart.ChangedBySave`).
+the mark that this gives them. The page hears that the standard values may be others (`ObjectsPart.ChangedBySave`). An edit of the info, its undo
+and its redo leave the mark as the last save did, whatever that info says (`OpenMap.SetOptions`).
 
 [archives.md](archives.md) says what War3Net does with real archives, and what a save must do so that none loses anything.
 
@@ -257,8 +268,8 @@ A value goes to the skin file when the game keeps the field there. A value equal
 unless the standard one differs between graphics modes. A text kept as `TRIGSTR_n` changes that entry of `war3map.wts`, unless
 something else uses the entry too: another object, the map's info, its triggers, its interface texts or its script. `objects.set`
 takes several values of an object as one edit, and `null` for a standard one. It can add levels and give their values at once.
-`objects.reset` takes away all that the map changes of an object, also at levels that it no longer has: fewer
-levels leave the values of the others in the file, which show again once the object has as many.
+`objects.reset` takes away all that the map changes of an object, in each record of it that a file has, also at levels that it
+no longer has: fewer levels leave the values of the others in the file, which show again once the object has as many.
 
 An object can be given `ObjectRules.MostLevels` levels or variations. Of one that has more in its file, only so many are shown.
 Past the last level that the game's data has, a value is the one the game goes on with there (`StandardObjects.ValueAt`).
@@ -308,6 +319,10 @@ A map may not have the mode asked for: its options list those it has. `MapModes`
 `scene.mode` says which that is. The things and the files that are asked for next go by that one.
 
 Textures and models come from `/assets/file`: the map's own file first, then the game's in the mode.
+
+No picture of more than 4096 by 4096 pixels is decoded, here (`Textures.MostPixels`) or in the page (`gl/pictureSize.ts`): a JPEG of any size
+can be a small file, and would take all the memory. That is twice the game's largest, by the picture's own header. Icons of large pictures
+are made two at once. A DDS that the graphics card takes as it is may be larger.
 
 How the game does it was read from its files and seen in the game (3.0.1), and the comments say which. `Cliffs`, `TileLayers`
 and `Ramps` say what covers a tile and which corners take whose texture, `DayLights` what light falls on it at an hour, `Water`
@@ -407,9 +422,10 @@ once the edit ends. This rule too is in `terrain/room.ts`.
 The ground can also change under a thing. A stroke of a brush takes all things off the map that stand on ground barred to them as the
 stroke left it, and so does a paste, in the same edit (`BarredGround.On`): nothing is moved or turned instead, and one undo brings back
 both. That is World Editor's rule too (3.0.1, 2026-12-30). What counts is the stroke's end: a thing that a cliff went through and that
-stands on its top by then stays. So the page says which part of a stroke is the last (`StrokeArgs.Last`), and `terrain.stroke` answers what
-would go as the ground is by now, which the page shows in red. "Replace Tiles" takes nothing, here and there. On World Editor's own ground
-after some 30 strokes and a paste, our rule took 331 of the 332 things that stood well before and went there. Ours differs on purpose in this:
+stands on its top by then stays. What is on a bridge stands on that, so the ground under it does not count, as where something is placed
+there. The page says which part of a stroke is the last (`StrokeArgs.Last`), and `terrain.stroke` answers what would go as the ground is
+by now, which the page shows in red. "Replace Tiles" takes nothing, here and there. On World Editor's own ground after some 30 strokes and a
+paste, our rule took 331 of the 332 things that stood well before and went there. Ours differs on purpose in this:
 
 - It goes by the tiles whose pathing the stroke changed. World Editor looks at all that is around the brush, so it also takes what stood
   badly before, on ground that the stroke left alone.
@@ -448,6 +464,10 @@ doodads right when the terrain is read, and the next save writes them, whatever 
 
 In a map from before World Editor 1.29 the neutral players have lower numbers. Only its file of units has those (`TerrainFiles`):
 the edits and the page know the ones of `PlayerRules`.
+
+What those numbers are, and whether what is placed has a skin and a camera local angles, goes by the map's info (`PlacedLayout`), and World
+Editor misreads a file that is laid out otherwise. So an info that gets a later format takes the files of the units, the doodads and the
+cameras along in the same edit, and back with its undo (`TerrainFiles.For`). When one of them cannot be written, the edit is refused.
 
 A file that cannot be read, or that this map cannot be written, is never edited: `TerrainError.TerrainFile`. It still shows, if it
 can be read. One that War3Net would not write back as it was counts as one that cannot be written (`TerrainFiles.Lossy`), such as one
@@ -500,9 +520,10 @@ What the page sends bit by bit, as a brush's stroke or things placed in one drag
 - **World Editor's limits are told and not kept to,** as with an object's fields: the game takes other values too. So are more decimals than
   the two or three of its boxes. It keeps both when it saves such a map again.
 - **The settings in `war3map.w3i` are the terrain's,** which holds the map's info (`TerrainPart.EditInfo`). So one undo goes over both, and a
-  save writes the info once.
-- **A map in an older format of the info gets the latest one** once it is given a setting that its own has no place for (`InfoFormat`). All others
-  keep theirs, where World Editor raises every map it saves.
+  save writes the info once. In what is not saved each of the two parts counts its own: the terrain the bounds, the tileset, the random
+  groups and item tables and where the players start, the settings all the rest (`TerrainPart.SettingsDiffer`).
+- **A map in an older format of the info gets the latest one** once it is given a setting that its own has no place for (`InfoFormat`), or a
+  player above 12 in a map from before 1.29. All others keep theirs, where World Editor raises every map it saves.
 - **A setting that counts for nothing in the map does not show** (`InfoSetting.Counts`), such as the fog's colour in a map without fog. World
   Editor greys those out. The prologue screen, which World Editor's dialogs have no more, is among the loading screen's for a map that has one.
 - **Texts stand in the map's strings** (`SettingStrings`), as World Editor puts them, with `TRIGSTR_` and the number in the file. An entry is
@@ -511,9 +532,12 @@ What the page sends bit by bit, as a brush's stroke or things placed in one drag
 - **The text files are written as World Editor writes them** (`SettingsText`): UTF-8 without a mark, a line feed after each line, sections and
   keys in the order of their small letters, so `_` comes before letters, and a blank line after each section. What nobody knows stays, but for
   comments, which World Editor drops too. A file with nothing in it is taken out.
-- **A file that is as it was stays to the last byte,** and one that is no text in UTF-8 is shown as unreadable and not edited.
+- **A file that is as it was stays to the last byte,** and one that is no text in UTF-8 is shown as unreadable and neither edited nor written.
+- **All four are held from the first edit of one on,** also when that is a path which follows a moved file. So a save is refused once another
+  program has changed any of them.
 - **Players are added, named and removed one by one,** and a player who is in no force goes into the first. A player who is new gets a
-  start location where a town can be (`StartLocations`, Terrain). World Editor puts it anywhere.
+  start location where a town can be (`StartLocations`, Terrain), or where no other one is when there is no room for a town. World Editor
+  puts it anywhere.
 - **Technology is what a player does not have** (`Unavailable`), **upgrades also what they have from the start.** Several players with the same are one
   entry in the info, and so are several levels, as World Editor writes them.
 - **Weather that War3Net does not know is not offered** (`SettingChoices`), as it would write it and not read the map's info again. It knows all
@@ -601,6 +625,9 @@ folder; its save drops them from an archive, so an edit lists them, and so does 
   is found by a path with another picture's extension too, as the game finds it.
 - **A path is refused when the game or Windows could not have it** (`ImportPath`), and so is one of the map's own names. World Editor
   takes `war3map.w3i` without a word.
+- **A file with one of the map's own names is no import, listed or not** (`ImportPath.IsOwn`). Lists have some: Blizzard's campaign maps
+  have `conversation.json` there, and older maps a `war3mapMisc.txt` that was imported. A save leaves such a line as it is, but for that of
+  `war3mapPostProcessing.txt`, which only this editor put there.
 - A file for one graphics mode, for teenagers or for a language is in a folder of its own, such as `_HD.w3mod\`. `ImportPath` takes
   a path apart and puts it together again.
 - A browser does not say where a file that is dropped on the page is. So the page sends what is in it, piece by piece
@@ -621,10 +648,10 @@ Every part says which files it names (`IMapPart.FileUses`), and `FileUsers` has 
   `.ogg` and `.flac`. It follows only that one, and none while the map has the very file for a language or a graphics mode.
 - **A model with variations** is a file for each, with its number before the extension, and the object's field names none of them
   (`ModelVariations`). The field follows when all of them moved alike, and is told otherwise.
-- **What follows a moved file** is the object data, the lights, the loading screens, the sounds, and the values and variables of
-  triggers. All of it is one step to undo.
-- **What only is told:** the user's own code, in triggers and in the script; other models, whose textures are paths in them; and
-  `war3mapSkin.txt`, `war3mapMisc.txt` and `war3mapExtra.txt`, which no part edits. `FileUse.Follows` says so.
+- **What follows a moved file** is the object data, the lights, the loading screens, the sounds, the map's text files with settings, and the
+  values and variables of triggers. All of it is one step to undo.
+- **What only is told:** the user's own code, in triggers and in the script; other models, whose textures are paths in them; a value of the
+  text files with more than the one path in it; and whatever another program has changed on disk. `FileUse.Follows` says the first three.
 - **Several files can have one path** in the object data, such as one for each graphics mode. The data only follow once none has it
   any more (`ImportsPart.Move`).
 - **What the script names is told too, but for what others say of themselves:** the triggers, and the map's sounds and lights, as they
@@ -654,7 +681,8 @@ happens when the first sound is asked for, once for each game folder.
   length that the game and World Editor work out from its first frame, which can be far from how long it plays. Some files have something
   else before it, so a frame that is not at the beginning counts only when another one follows it. What the script
   says already stays while the file is the same, as other versions measured other lengths. A file that is not there gets World
-  Editor's 4 seconds, or none in a script that has none for it, as before 1.31.
+  Editor's 4 seconds, or none in a script that has none for it, as before 1.31. So does one of the game's that cannot be read: the save
+  says which, and the next one measures it again.
 - **The game keeps sounds under the name of another kind**: a path that ends in `.ogg` often is a FLAC file. So a path is compared
   without its extension, and what a file is comes from its first bytes.
 - **A map's file comes before the game's of the same path,** and there the extension does not count either (`MapSoundFiles`), as
@@ -774,6 +802,7 @@ saved all the same. More kinds of code stay out:
   told by its own words, and all else is parsed, with the line in the note. War3Net's parser takes a `local` anywhere and a value from a
   function that returns nothing, which the game does not, and does not know the operator `%`, which it does.
 - The user's own JASS that calls a function which neither the script nor the game has (`TriggerCode.Calls`).
+- Two triggers whose names are one in the script, such as "Kill it" and "Kill_it", which World Editor allows (`TriggerScript.Of`).
 - Code that names a region, a camera or a sound the script does not have (`TriggerCode.Needed`), as when that part stayed behind
   before the map was opened: the game would not start the map. In JASS that goes for every variable the code uses and nothing
   declares, such as one that was renamed (`TriggersPut.Undeclared`). Lua takes such a name for nothing, and Blizzard's own maps go by
@@ -787,9 +816,14 @@ saved all the same. More kinds of code stay out:
   `// INLINED!!` behind them, and the save puts those calls back. What it made of a library cannot be told from other code.
 
 **A map whose info says the other language gets a script in that one** (`SavedScript.Switch`): that of a blank map, with all parts and the
-triggers written into it, and the script it had is taken out. World Editor does so only for a map without scripts of its own, and so does
-the setting: a map with a script in its triggers, or a protected one, says why it cannot (`TriggersPart`). A script that cannot be written is
-said in the save's note, as the game does not start such a map.
+triggers written into it, and the script it had is taken out. One that lies there in the new language was not the map's: the new one takes
+its place, and the save says so. World Editor does so only for a map without scripts of its own, and so does
+the setting: a map with a script in its triggers, or a protected one, says why it cannot (`TriggersPart`). So does a map with code in a
+custom script action that is on: it would be in the other script as it is, and the game cannot read that.
+
+What of a script is in none of the map's other files is what `PlacedScript.Alone` finds: each line of code that neither its parts, nor its
+triggers, nor a blank map's script have. The save looks for it too, as another program can have changed the info. A script that has such
+code, or cannot be written, stays as it is, and the save's note says so, as the game does not start such a map.
 
 A folder's save that fails can leave the script ahead of its files. `SavedScript` keeps the script and what it was made from as
 they were before that save, and the next one starts from those, as if none had failed.
@@ -804,6 +838,10 @@ all of a map's when one of them is text and `war3map.wct` is missing: the script
 Items of another program's file that share an id each get one of their own as it is read (`TriggerFiles.NumberTwins`), since
 everything goes by the ids.
 
+- **Nothing goes so deep that the stack overflows**, which would end the program. War3Net's readers call themselves for what is in one
+  another, and so does the code that shows and writes triggers. `FileReader` stops before the stack is full, and triggers with more than
+  `Functions.MostInside` functions in one another count as a file that cannot be read; an edit that makes some is refused. JASS is
+  looked through before War3Net's parser gets it (`ScriptCode.IsTooDeep`), and the script keeps what it had when it goes too deep.
 - **An edit makes another `TriggerState`.** Neither a state nor anything in it ever changes, so undo puts the one before back.
   `TriggerEdits` copies a trigger before it changes something in it, and `Edit` keeps the state when nothing differs.
 - **A function is found by its path**, which begins with its number: `#12`, and `#12/p2` is the third parameter of that (`Found`). The
@@ -952,7 +990,7 @@ Arguments are read strictly: a missing one, one of another type, or a `null` whe
 JSON has no infinity and no NaN. One that a map's file has crosses as 0, so that the rest of the answer crosses too
 (`FiniteFloats`).
 
-An answer can be 1000 levels deep, which is a text joined from some 240 pieces in a trigger. .NET code that reads one needs that
+An answer can be 1000 levels deep, which is a text joined from 240 pieces in a trigger (`Functions.MostInside`). .NET code that reads one needs that
 `MaxDepth` too.
 
 ## Tests

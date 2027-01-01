@@ -20,8 +20,9 @@ public sealed class MapArchive : IMapStore
         "war3map.w3i", "war3map.w3e", "war3map.wpm", "war3map.doo", "war3mapUnits.doo", "war3map.shd",
         "war3map.mmp", "war3map.w3l", "war3map.w3r", "war3map.w3c", "war3map.w3s", "war3map.wtg", "war3map.wct", "war3map.j",
         "scripts\\war3map.j", "war3map.lua", "scripts\\war3map.lua", "war3map.imp", "war3mapMap.blp", "war3mapMap.tga",
-        "war3mapPreview.tga", "war3mapPath.tga", "war3mapMisc.txt", "war3mapSkin.txt", "war3mapExtra.txt", "war3map.w3o", "war3map.w3grp",
-        "war3map.triggerlayout.json", "conversation.json", "(listfile)", "(attributes)", "(signature)",
+        "war3mapPreview.tga", "war3mapPath.tga", "war3mapMisc.txt", "war3mapSkin.txt", "war3mapExtra.txt",
+        "war3mapPostProcessing.txt", "war3map.w3o", "war3map.w3grp", "war3map.triggerlayout.json", "conversation.json",
+        "(listfile)", "(attributes)", "(signature)",
     ];
 
     private ArchiveContents _contents;
@@ -140,8 +141,9 @@ public sealed class MapArchive : IMapStore
     /// <c>&lt;archive&gt;.saving</c> beside the map, opened again and checked against the old
     /// one, and only then replaces the map (the old one kept as <c>&lt;archive&gt;.replacing</c> until that is done).
     /// A failure leaves the map as it was, deletes the new file and throws <see cref="MapArchiveException"/> saying
-    /// why; when the replace fails half way, the map's path is never left empty, and the message says whether the old
-    /// map or the new one is there (<see cref="MapArchiveException.Saved"/> is true for the new one). A
+    /// why; when the replace fails half way, the map's path is not left empty, and the message says whether the old
+    /// map or the new one is there (<see cref="MapArchiveException.Saved"/> is true for the new one). Only a program that is
+    /// killed right then leaves it empty, with both beside it (<see cref="CutOffSave"/>). A
     /// <c>&lt;archive&gt;.replacing</c> left by an earlier save cut short that cannot be deleted refuses the save
     /// before anything is written. A file with null bytes is not carried over. An archive with a file that is damaged gets no
     /// <c>(attributes)</c>, whose checksums are of the unpacked files. With
@@ -150,8 +152,8 @@ public sealed class MapArchive : IMapStore
     /// </summary>
     public void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null)
     {
-        var saving = Path + ".saving";
-        var replacing = Path + ".replacing";
+        var saving = Path + CutOffSave.Saving;
+        var replacing = Path + CutOffSave.Replacing;
         DeleteStaleBackup(replacing);
         WriteNew(ArchiveChanges.Of(files), saving, stamp);
 
@@ -230,7 +232,7 @@ public sealed class MapArchive : IMapStore
 
     // File.Replace can fail half way (Win32 error 1177: the map moved to the backup name, the new archive not moved
     // in; or, as without a backup, the map gone and the new archive still under its own name). The map's path is
-    // never left empty. Only then are the leftovers deleted. The exception says which of the two the map now is.
+    // filled again, and only then are the leftovers deleted. The exception says which of the two the map now is.
     private MapArchiveException AfterFailedReplace(Exception e, string saving, string replacing)
     {
         bool? saved;

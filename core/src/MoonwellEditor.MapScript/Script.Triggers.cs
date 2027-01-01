@@ -202,7 +202,7 @@ internal sealed partial class Script
     // The custom script items.
     private IReadOnlyList<string> ItemLines(TriggerCode code) => Lua
         ? [.. code.Scripts.SelectMany(item => item.Lines)]
-        : [.. code.Scripts.SelectMany(item => (IEnumerable<string>)[Rule, TitleStart + item.Name, .. item.Lines]), ""];
+        : [.. code.Scripts.SelectMany(item => (IEnumerable<string>)[Rule, TitleStart + ScriptCode.OneLine(item.Name), .. item.Lines]), ""];
 
     private (LineRange Items, LineRange Triggers)? JassTriggerPlaces()
     {

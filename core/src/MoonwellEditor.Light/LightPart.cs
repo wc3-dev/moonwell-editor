@@ -341,13 +341,13 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
         lights.Of(kind).Path is var path && EndsWith(path, Text) && IsOwn(lights, kind) ? path : Guid.NewGuid() + Text;
 
     // Whether the file of a light can be written over. It cannot when it is also the other light's, be that on or off, or is not in the
-    // map's own folder, where it can be there for something else, nor when nobody could read what is in it.
+    // map's own folder, where it can be there for something else, nor when nobody could read what is in it or a folder can have no such file.
     private bool IsOwn(MapLights lights, LightKind kind)
     {
         var light = lights.Of(kind);
         var other = lights.Of(kind == LightKind.Terrain ? LightKind.Units : LightKind.Terrain);
         return light.Path.Length > 0 && IsInRoot(light.Path) && !light.Path.Equals(other.Path, StringComparison.OrdinalIgnoreCase)
-            && (light.Model != null || !map.Store.Has(light.Path));
+            && (light.Model != null || (!map.Store.Has(light.Path) && (map.Store.IsArchive || MapFolder.CanHold(light.Path))));
     }
 
     private static bool EndsWith(string path, string extension) => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase);

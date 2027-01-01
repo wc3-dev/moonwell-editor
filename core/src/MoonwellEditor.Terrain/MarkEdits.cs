@@ -247,15 +247,12 @@ internal static class MarkEdits
     private static Region NewRegion(TerrainState state)
     {
         var all = state.Regions.All.Values;
+        var numbers = all.Select(region => region.CreationNumber).ToHashSet();
 
         // A map can have a waygate whose region is gone. It would lead to a new one with that number.
         var led = state.Things.All.Values.Select(LedTo).ToHashSet();
-        var number = all.Select(region => region.CreationNumber).DefaultIfEmpty(-1).Max() + 1;
-        while (led.Contains(number))
-        {
-            number++;
-        }
-
+        var number = TerrainState.NumberAfter(
+            numbers.DefaultIfEmpty(-1).Max(), next => numbers.Contains(next) || led.Contains(next));
         return new Region
         {
             Name = FreeName(all.Select(region => region.Name), "Region {0:000}", 0, TriggerNames.Region),

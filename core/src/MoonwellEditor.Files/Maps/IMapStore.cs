@@ -133,7 +133,7 @@ public static class MapStore
             return MapArchive.Open(full);
         }
 
-        throw new FileNotFoundException(Texts.Get("map.nothingAt", ("path", full)), full);
+        throw new FileNotFoundException(CutOffSave.NothingAt(full), full);
     }
 
     // A folder that is no map itself but holds one where a Moonwell project keeps it: map.w3x/ (Moonwell 0.20.1 on),

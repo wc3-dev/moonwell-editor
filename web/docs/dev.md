@@ -88,8 +88,8 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   the tool in hand, and those that go to one part of what another command shows, such as a section of the map's settings. What changes
   the whole map counts on every page (`Subject.everywhere`): what is done to it is in the Tools menu, and what it is, in its settings.
 - **While another map opens** (`Shell.opening`), the core does what it is asked with that one, though the old one shows still. So the
-  areas and the pages' dialogs take no key and no click then, and no command of a page can run (`EditorShell.canRun`). What was typed
-  goes before.
+  areas and the pages' dialogs take no key and no click then, no command of a page can run (`EditorShell.canRun`), and the window of the
+  settings shows the preferences alone (`SettingsTab.ready`). What was typed goes before.
 - **A dialog of the system's** takes a moment to come, and the core does nothing else to the map before it is closed. A message that
   opens one is sent in `inSystemDialog`, so that no second one waits behind it. The map that the program was started with waits for it to
   close (`noSystemDialog`).
@@ -273,10 +273,11 @@ the page asks the development host for few at a time.
   their rows (`gl/land.ts`). So are the copies of the models (`gl/batches.ts`, `gl/copies.ts`), and the light of the cliffs
   (`gl/seams.ts`). So nothing blinks, and a step of the brush takes some 20 ms on a map with 45,000 things (measured 2026-12-24).
 - **The renderer can be made again at any time.** The graphics card may take the canvas's context away, and a map that is read
-  again, or looks another way, needs another. `GlHost` then makes a new `MapRenderer` from the view's `Shown`, so everything it
-  draws has to be in there.
+  again, or needs other files for its ground or its water, needs another. `GlHost` then makes a new `MapRenderer` from the view's
+  `Shown`, so everything it draws has to be in there.
 - **A graphics card that is lost twice within two minutes** has too much to do. The terrain page then sets the graphics mode to Classic, in the
-  user's settings too, and says so over the map (`terrain/card.svelte.ts`). The browser itself would give the page no WebGL any more
+  user's settings too, and says so over the map (`terrain/card.svelte.ts`). A map that could not be put on the card because that was just
+  going is asked for again once it is back (`DrawnMap.cardBack`). The browser itself would give the page no WebGL any more
   from the second time on: the window has it not do that (`PageView` in the app).
 - **It lives as long as the page does.** `attach` puts its canvas in an element, and it draws only while it is in one. What it
   has loaded stays, so coming back from another page shows the map at once.

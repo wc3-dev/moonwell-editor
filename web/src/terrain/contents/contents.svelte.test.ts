@@ -347,6 +347,25 @@ describe("the contents", () => {
     expect(desk.editor.chosen.numbers).toEqual([]);
   });
 
+  it("show the item tables of a map that has two with one number", async () => {
+    const tables = {
+      items: [
+        { number: 1, name: "Boss", sets: [] },
+        { number: 1, name: "Chest", sets: [] },
+      ],
+      groups: [],
+    };
+    desk = await openTerrain({
+      things: six,
+      answers: { "terrain.tables": () => answered(tables) },
+    });
+    showAreas(desk);
+    desk.editor.showTables("itemTable");
+    flushSync();
+    expect(row(/^Boss/)).toBeDefined();
+    expect(row(/^Chest/)).toBeDefined();
+  });
+
   it("have the menu of the things on the map", async () => {
     const editor = await open();
     await fireEvent.click(row(/^Knight/), { ctrlKey: true });

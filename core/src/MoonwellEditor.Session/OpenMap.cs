@@ -25,6 +25,9 @@ public sealed class OpenMap
     // The map's name as its info has it, a TRIGSTR_n for most maps; null when it has no info file the editor can read.
     private string? _name;
 
+    // Whether the map is marked as a melee map, which its options go by too. Only a save changes that, and no edit, undo or redo.
+    private bool _melee;
+
     // Whether a save that failed wrote files outside the map before that: what the edits left of those is unsaved again once the
     // edits are undone.
     private bool _wroteOutside;
@@ -44,7 +47,7 @@ public sealed class OpenMap
         _nextVersion = nextVersion ?? (() => ++own);
         _files = new MapFiles(store);
         Store = store;
-        Options = MapFiles.OnDisk(() => MapOptions.Read(store));
+        (Options, _melee) = MapFiles.OnDisk(() => (MapOptions.Read(store), MapOptions.IsMelee(store)));
         var header = MapFiles.OnDisk(() => MapOptions.Header(store));
         _name = header?.Name;
         Expansion = header?.Expansion;
@@ -53,6 +56,7 @@ public sealed class OpenMap
         Problems =
         [
             .. IsMoonwellBuildOutput(store.Path) ? [Texts.Get("map.buildOutput")] : Array.Empty<string>(),
+            .. MapFiles.OnDisk(() => CutOffSave.Problem(store)) is { } cutOff ? [cutOff] : Array.Empty<string>(),
             .. Parts.SelectMany(part => part.Problems),
         ];
         NewVersions(Parts);
@@ -193,13 +197,16 @@ public sealed class OpenMap
         TellFound(edit.Empty ? [] : edit.Parts);
     }
 
-    /// <summary>Has each part follow, in the same edit, the game data option that the edit gives the map.</summary>
+    /// <summary>
+    /// Has each part follow, in the same edit, the game data option that the edit gives the map. Each is asked for by whether the map is marked
+    /// as a melee map, as a save between the edit and its undo can change that (<see cref="MeleeMark"/>).
+    /// </summary>
     /// <param name="edit">The edit that is being made.</param>
-    /// <param name="after">The option now, which can be the same.</param>
-    public void SetOptions(Edit edit, MapOptions after)
+    /// <param name="before">Gives the option before.</param>
+    /// <param name="after">Gives the option now, which can be the same.</param>
+    public void SetOptions(Edit edit, Func<bool, MapOptions> before, Func<bool, MapOptions> after)
     {
-        var before = Options;
-        if (before == after)
+        if (before(_melee) == after(_melee))
         {
             return;
         }
@@ -207,9 +214,9 @@ public sealed class OpenMap
         Put(after);
         edit.Did(() => Put(after), () => Put(before));
 
-        void Put(MapOptions? options)
+        void Put(Func<bool, MapOptions> options)
         {
-            Options = options;
+            Options = options(_melee);
             foreach (var part in Parts.Where(part => part.OptionsChanged()))
             {
                 edit.Touch(part);
@@ -292,8 +299,8 @@ public sealed class OpenMap
     public bool Redo() => Walked(_history.Redo());
 
     /// <summary>
-    /// Saves the edits: writes each file the parts put that differs from the map's, and takes away only the imported ones that
-    /// the user took out. Afterwards nothing is unsaved, and undo still works.
+    /// Saves the edits: writes each file the parts put that differs from the map's, and takes away those
+    /// that they removed (<see cref="SaveFiles.Remove"/>). Afterwards nothing is unsaved, and undo still works.
     /// </summary>
     /// <exception cref="RefusedException">
     /// <see cref="MapError.ChangedOnDisk"/>: a file a part read is another one on disk; nothing was written.
@@ -338,7 +345,9 @@ public sealed class OpenMap
         _history.Saved();
         if (report.Written.Contains(MeleeInfo.FileName, StringComparer.OrdinalIgnoreCase))
         {
-            Options = MapFiles.OnDisk(() => MapOptions.Read(Store));
+            // From what was written: another program can have the map open by now, though the save is done.
+            var info = MeleeInfo.Read(save.Read(MeleeInfo.FileName));
+            (Options, _melee) = (info?.OptionsOf(Store), info?.Marked == true);
         }
 
         foreach (var part in Parts)
@@ -350,6 +359,12 @@ public sealed class OpenMap
 
         return report with { Written = [.. report.Written, .. outside], Note = NoteOf(save.Notes.Prepend(report.Note)) };
     }
+
+    /// <summary>
+    /// Settles in a save whether the map is marked as a melee map (<see cref="MeleeMark"/>). It comes after all the parts, or before what
+    /// one of them makes by the standard values that the mark decides, as the script is.
+    /// </summary>
+    public void Mark(SaveFiles save) => MeleeMark.Write(save, Parts, Store.WriteProblem);
 
     /// <summary>
     /// What a save would write now, for a copy of the map elsewhere. Nothing is written, and its edits stay unsaved.
@@ -456,13 +471,13 @@ public sealed class OpenMap
             part.Write(save);
         }
 
-        MeleeMark.Write(save, Parts, Store.WriteProblem);
+        Mark(save);
         return save;
     }
 
     private int ChangesOf(IMapPart part)
     {
-        var (version, strings) = (_versions[part], _versions[Strings]);
+        var (version, strings) = (Math.Max(_versions[part], part.CountsWith is { } other ? _versions[other] : 0), _versions[Strings]);
         if (!_counted.TryGetValue(part, out var known) || (known.Version, known.Strings) != (version, strings))
         {
             _counted[part] = known = (version, strings, part.Changes());

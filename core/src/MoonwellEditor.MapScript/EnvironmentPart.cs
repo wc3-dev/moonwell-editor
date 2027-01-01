@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MoonwellEditor.Files;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
@@ -11,7 +12,7 @@ namespace MoonwellEditor.MapScript;
 /// <c>main</c>'s fog, water, weather and echo. Which lines there are goes by the info file: each but the last, the echo's, only when the
 /// map has it. The weather needs a local variable too.
 /// </summary>
-internal sealed class EnvironmentPart : PlacedPart
+internal sealed partial class EnvironmentPart : PlacedPart
 {
     private const string Weather = "we";
     private const string Echo = "NewSoundEnvironment";
@@ -98,13 +99,15 @@ internal sealed class EnvironmentPart : PlacedPart
     /// <inheritdoc/>
     public override Content Cut(Script script)
     {
-        var content = base.Cut(script);
-        return new Content { Lines = content.Lines, Locals = LocalAt(script) is >= 0 and var at ? [script.Lines[at]] : [] };
+        var lines = base.Cut(script).Lines;
+        var at = LocalAt(script);
+        var isOfWeather = at >= 0 && (lines.Any(line => Variable().IsMatch(line)) || !IsUsed(script, at));
+        return new Content { Lines = lines, Locals = isOfWeather ? [script.Lines[at]] : [] };
     }
 
     /// <summary>
-    /// The variable of the weather comes first in <c>main</c>, in Lua with a blank line after it. One that is there for something else,
-    /// as the script still uses it, stays.
+    /// The variable of the weather comes first in <c>main</c>, in Lua with a blank line after it. It stays without weather while a line that
+    /// somebody wrote there uses it.
     /// </summary>
     /// <inheritdoc/>
     protected override bool PutLocals(Script script, IReadOnlyList<string> written)
@@ -117,6 +120,11 @@ internal sealed class EnvironmentPart : PlacedPart
 
         if (at >= 0)
         {
+            if (IsUsed(script, at))
+            {
+                return true;
+            }
+
             script.Lines.RemoveRange(at, script.Lua && script.Lines[at + 1].Length == 0 ? 2 : 1);
         }
         else if (script.Function("main") is { } main)
@@ -132,4 +140,11 @@ internal sealed class EnvironmentPart : PlacedPart
     private static int LocalAt(Script script) => script.Function("main") is { } main
         ? script.Lines.FindIndex(main.From, main.To - main.From, line => Content.Plain(line) == Content.Plain(LocalIn(script.Lua)))
         : -1;
+
+    // Whether main has the variable in another line than the one that declares it.
+    private static bool IsUsed(Script script, int local) => script.Function("main") is { } main
+        && Variable().IsMatch(ScriptCode.Of(script.Lines.Take(main.To).Skip(local + 1), script.Lua));
+
+    [GeneratedRegex($@"(?<![\w.:]){Weather}(?!\w)")]
+    private static partial Regex Variable();
 }

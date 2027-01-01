@@ -82,7 +82,11 @@ export class EditedFile {
       (text, [key, value]) => setKey(text, key, value),
       before,
     );
-    if (after === before) return;
+    if (after === before) {
+      // The text says so already, but one that the core has yet to answer may not: it is made again when that is refused.
+      Object.assign(this.#sent.at(-1)?.changes ?? {}, all);
+      return;
+    }
     this.#text = after;
     this.#ours.push(after);
     void this.#send({ changes: all, text: after, from });

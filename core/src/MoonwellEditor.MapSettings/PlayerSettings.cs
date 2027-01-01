@@ -1,5 +1,6 @@
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
+using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
 using MoonwellEditor.Terrain;
@@ -19,6 +20,9 @@ internal sealed class PlayerSettings(OpenMap map)
     // Everybody, also players that the map does not have.
     private const int Everybody = -1;
 
+    // How many a mask of players has room for.
+    private const int MaskSize = 32;
+
     // The races that World Editor gives new players, by their numbers in turn.
     private static readonly PlayerRace[] NewRaces = [PlayerRace.Human, PlayerRace.Orc, PlayerRace.Undead, PlayerRace.NightElf];
 
@@ -34,6 +38,9 @@ internal sealed class PlayerSettings(OpenMap map)
 
     private readonly TerrainPart _terrain = map.Part<TerrainPart>();
 
+    /// <summary>The players of a map, without those of a damaged one whose numbers no force has room for.</summary>
+    public static IEnumerable<PlayerData> PlayersOf(MapInfo info) => info.Players.Where(player => player.Id is >= 0 and < MaskSize);
+
     /// <summary>All of it as the page shows it.</summary>
     public PlayersView View()
     {
@@ -43,7 +50,7 @@ internal sealed class PlayerSettings(OpenMap map)
         }
 
         return new PlayersView(
-            map.Store.WriteProblem(MapInfo.FileName),
+            _terrain.InfoProblem,
             info.MapFlags.HasFlag(MapFlags.UseCustomForces),
             info.MapFlags.HasFlag(MapFlags.FixedPlayerSettingsForCustomForces),
             [
@@ -63,7 +70,7 @@ internal sealed class PlayerSettings(OpenMap map)
             [
                 .. info.Forces.Select(force => new MapForce(
                     map.Strings.Shown(force.Name ?? ""),
-                    [.. info.Players.Select(player => player.Id).Where(number => force.Players[number]).Order()],
+                    [.. PlayersOf(info).Select(player => player.Id).Where(number => force.Players[number]).Order()],
                     [.. Shares.Where(share => force.Flags.HasFlag(share.Flag)).Select(share => share.Share)])),
             ],
             AllyPrioritiesOf(info),
@@ -229,9 +236,9 @@ internal sealed class PlayerSettings(OpenMap map)
 
     private static List<StartPriority> PrioritiesOf(MapInfo info, Func<PlayerData, (Bitmask32 Low, Bitmask32 High)> flags) =>
     [
-        .. from player in info.Players
+        .. from player in PlayersOf(info)
            let masks = flags(player)
-           from other in info.Players
+           from other in PlayersOf(info)
            where other.Id != player.Id
            let priority = masks.Low[other.Id] ? MapPriority.Low : masks.High[other.Id] ? MapPriority.High : MapPriority.None
            where priority != MapPriority.None
@@ -293,6 +300,12 @@ internal sealed class PlayerSettings(OpenMap map)
 
         if (player == null)
         {
+            // In a map from before World Editor 1.29 the next numbers are the neutral players'.
+            if (change.Number >= UnitOwner.Players(info))
+            {
+                InfoFormat.Raise(info, map.Store);
+            }
+
             player = Add(edit, info, change.Number, change.Name ?? NewName(change.Number));
         }
         else if (change.Name is { } name)

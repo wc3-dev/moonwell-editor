@@ -6,6 +6,7 @@
  */
 import { type DdsFormat, decodeDds } from "dds-parser";
 import { blp, decodeBLP, getBLPImageData } from "war3-model";
+import { blpSize, isTooLarge } from "./pictureSize.ts";
 import { decodedTga } from "./tga.ts";
 
 /** The textures that were dropped. The card says of none that it is gone without waiting for all it has been given to do. */
@@ -59,7 +60,11 @@ export function ddsInfo(bytes: Uint8Array): DdsInfo | null {
   // The core leaves out the largest, and the others move up (`side` of its files): the file is as much shorter.
   const missing = offset + length - bytes.length;
   const first = images.findIndex((image) => image.offset - 128 === missing);
-  if (first <= 0) return { width, height, format, images, short: false };
+  if (first <= 0) {
+    // One whose header counts more than it has, as one that was cut off: a card shows nothing of it unless the others are left out.
+    const whole = images.filter((image) => image.offset + image.length <= bytes.length);
+    return whole.length > 0 ? { width, height, format, images: whole, short: false } : null;
+  }
   const kept = images.slice(first).map((image) => ({ ...image, offset: image.offset - missing }));
   return { width, height, format, images: kept, short: true };
 }
@@ -163,6 +168,8 @@ export function makeGroundTexture(
 ): WebGLTexture | null {
   const info = ddsInfo(bytes);
   const format = info && cardFormat(gl, info.format, srgb);
+  // Its pieces take as much memory as the header says, whatever is in the file.
+  if (info && isTooLarge(info)) return null;
   if (info && format) {
     const extended = info.width === info.height * 2;
     const layers = extended ? 32 : 16;
@@ -233,8 +240,8 @@ export function plainArray(
 
 /**
  * The largest image of a DDS, a BLP or a TGA, as pixels, for a texture the graphics card cannot take compressed; null when
- * it reads as none of them. An ATI2 normal map comes as a card samples one, red and green with blue 0: war3-model's HD
- * shader turns the normal round, so a full blue would light it from inside.
+ * it reads as none of them or is too large (`isTooLarge`). An ATI2 normal map comes as a card samples one, red and green
+ * with blue 0: war3-model's HD shader turns the normal round, so a full blue would light it from inside.
  */
 export function decodedImage(
   bytes: Uint8Array,
@@ -243,6 +250,7 @@ export function decodedImage(
     const info = ddsInfo(bytes);
     const top = info?.images[0];
     if (info && top) {
+      if (isTooLarge(top)) return null;
       const pixels = new Uint8Array(
         decodeDds(
           bytes.subarray(top.offset, top.offset + top.length),
@@ -254,6 +262,8 @@ export function decodedImage(
       return { width: top.width, height: top.height, data: pixels };
     }
     if (lettersAt(bytes, 0).startsWith("BLP")) {
+      const size = blpSize(bytes);
+      if (!size || isTooLarge(size)) return null;
       const file = decodeBLP(bytes.slice().buffer);
       const { width, height, data } = getBLPImageData(file, 0);
       const pixels = new Uint8Array(data.buffer);

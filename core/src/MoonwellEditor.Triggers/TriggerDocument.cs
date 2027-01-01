@@ -112,6 +112,12 @@ public sealed class TriggerDocument
 
         var edits = new TriggerEdits(State, _catalog, _copied);
         var result = make(edits);
+        if (Functions.TooDeep(edits.State.Items.Except(State.Items)) is { } deep)
+        {
+            throw new RefusedException(
+                TriggersError.BadPlace, Texts.Get("trigger.tooDeep", ("trigger", deep.Name), ("most", Functions.MostInside)));
+        }
+
         if (edits.State.Renamed != State.Renamed || edits.State.Moved != State.Moved || edits.State.DifferencesFrom(State) > 0)
         {
             State = edits.State;
@@ -184,11 +190,6 @@ public sealed class TriggerDocument
     /// <exception cref="RefusedException"><see cref="TriggersError.NotThere"/>.</exception>
     public TriggerView Trigger(int id, IMapNames names) => new ViewMaker(_catalog, State, names).Trigger(TriggerOf(id));
 
-    /// <summary>A variable.</summary>
-    /// <exception cref="RefusedException"><see cref="TriggersError.NotThere"/>.</exception>
-    public VariableView Variable(int id, IMapNames names) =>
-        new ViewMaker(_catalog, State, names).Variable(id) ?? throw Found.Missing();
-
     /// <summary>What a parameter of a trigger can be set to.</summary>
     /// <exception cref="RefusedException"><see cref="TriggersError.NotThere"/>.</exception>
     public ParameterChoices Choices(int trigger, string path, IMapNames names) =>
@@ -231,6 +232,36 @@ public sealed class TriggerDocument
                     : Own([_opened, State]) with { Whole = false, Functions = before.Functions }),
         };
 
+    /// <summary>What the triggers as they were at a time put in the map's script.</summary>
+    /// <inheritdoc cref="Code(MapInfo, out string?, KeptTriggers?)"/>
+    public TriggerCode? Code(TriggerState state, MapInfo info, out string? problem)
+    {
+        try
+        {
+            problem = null;
+            return TriggerScript.Of(_catalog, state, info.ScriptLanguage);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // What a file can hold is not always what World Editor would have written, and is met only here.
+            problem = exception.Message;
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Why the triggers cannot go into a script in another language than they had at a time: they still have code of the user's from then,
+    /// which stays in the language that it is written in. Null when they have none that goes into the script.
+    /// </summary>
+    /// <param name="then">What they were then. Code that was switched off counts when it is on now.</param>
+    public string? CodeFrom(TriggerState then)
+    {
+        var had = Own([then]).Texts.ToHashSet(StringComparer.Ordinal);
+        return State.OwnCode.Where(own => had.Contains(own.Code))
+            .Select(own => Texts.Get("trigger.ownCode", ("trigger", own.Name), ("code", own.Code.Trim().Split('\n')[0].Trim())))
+            .FirstOrDefault();
+    }
+
     /// <summary>What is known of the triggers in a script that was made from these as they were at a time.</summary>
     /// <param name="state">What they were then.</param>
     /// <param name="info">The map's own info; null when it cannot be read.</param>
@@ -262,21 +293,6 @@ public sealed class TriggerDocument
                select text,
         ],
         states.SelectMany(state => state.Variables).Select(TriggerScript.NameOf).ToHashSet(StringComparer.Ordinal));
-
-    private TriggerCode? Code(TriggerState state, MapInfo info, out string? problem)
-    {
-        try
-        {
-            problem = null;
-            return TriggerScript.Of(_catalog, state, info.ScriptLanguage);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            // What a file can hold is not always what World Editor would have written, and is met only here.
-            problem = exception.Message;
-            return null;
-        }
-    }
 
     /// <summary>
     /// The trigger files the map has to have for what the triggers are now. None for a file the map can do without: one it does

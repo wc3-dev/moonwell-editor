@@ -6,7 +6,7 @@
 import { type Body, type PlacedThing, pathingRules } from "../bridge/index.ts";
 import { type Land, quartersOf } from "./limits.ts";
 
-const { cellSize, cliff, notFlyable, notFloatable, notSwimmable, water } = pathingRules;
+const { blighted, cellSize, cliff, notFlyable, notFloatable, notSwimmable, water } = pathingRules;
 
 /** What counts of a thing. */
 export type Standing = Pick<PlacedThing, "kind" | "x" | "y" | "facing" | "body">;
@@ -224,10 +224,10 @@ function* cellsUnder(thing: Standing): Generator<Cell> {
   }
 }
 
-/** A cell's own bits, and whether it is a cliff or water (BarredGround.cs). */
+/** A cell's own bits, and whether it is a cliff or water (BarredGround.cs). A bridge's has none of its own, or only blight. */
 function bitsOf(cell: number): number {
   const isCliff = (cell & (notSwimmable | notFlyable)) === notSwimmable;
-  const isWater = cell !== 0 && (cell & notFloatable) === 0;
+  const isWater = (cell & ~blighted) !== 0 && (cell & notFloatable) === 0;
   return cell | (isCliff ? cliff : 0) | (isWater ? water : 0);
 }
 

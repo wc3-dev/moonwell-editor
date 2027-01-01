@@ -100,8 +100,9 @@ const flat = (change: Partial<Scene> = {}) =>
     cliffs: [],
     regions: [],
     cameras: [],
+    water: {},
     ...change,
-  }) as Scene;
+  }) as unknown as Scene;
 const start = (player: number, x: number, y: number) =>
   footman({ kind: "startLocation", player, x, y });
 /** What `terrain.changes` says when only these things are others. */
@@ -121,6 +122,8 @@ function drawer(): Drawer {
   if (!last) throw new Error("Nothing draws.");
   return last;
 }
+
+type Point4 = [x: number, y: number, z: number, w: number];
 
 describe("the camera", () => {
   it("starts over player 1's start location, else the map's middle", () => {
@@ -257,6 +260,23 @@ describe("the camera", () => {
     view.move(view.camera);
     expect(view.over).toBe(0);
   });
+
+  it.each([0, 100])(
+    "looks through a camera that is where it looks, %i up, and goes away from there again",
+    (over) => {
+      view.show("A", flat(), ground, []);
+      view.look({ x: 300, y: 200, z: 0, distance: 0, yaw: 0, pitch: -0.5 }, over);
+      // What lies on its line of sight, 200 ahead and up, is in the middle of the picture.
+      const ahead = vec4.fromValues(300, 400, over + 200 * Math.tan(0.5), 1);
+      const matrix = viewProjection(view.camera, 100, 100);
+      const [x, y, , away] = vec4.transformMat4(vec4.create(), ahead, matrix) as Point4;
+      expect([x / away, y / away]).toEqual([expect.closeTo(0), expect.closeTo(0)]);
+      for (let notch = 0; notch < 40; notch++) {
+        view.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 100 }));
+      }
+      expect(view.camera.distance).toBeGreaterThan(50);
+    },
+  );
 
   it("comes back to how it was, also in the air, but not on another map", () => {
     view.show("A", flat(), ground, []);
@@ -529,21 +549,32 @@ describe("what is drawn", () => {
     expect(drawer().shown.marked).toEqual([]);
   });
 
-  it("is loaded anew when the map was read again, or has another water", () => {
-    const water = { tint: -1 } as Scene["water"];
+  it("is loaded anew when the map was read again, or has the water of other files", () => {
+    const water = { texture: "Water", tint: -1 } as Scene["water"];
     const lights = { sky: "" } as Scene["lights"];
     view.show("A", flat({ water, lights }), ground, []);
     view.mark([{ kind: "region", number: 1 }]);
     view.move({ ...view.camera, x: 40 });
     view.show("A", flat({ water: { ...water }, lights: { ...lights } }), ground, []);
     expect(drawers).toHaveLength(1);
-    const blue = { ...water, tint: 0xff0000ff };
-    view.show("A", flat({ water: blue, lights }), ground, []);
+    const lava = { ...water, texture: "Lava" };
+    view.show("A", flat({ water: lava, lights }), ground, []);
     expect(drawers).toHaveLength(2);
-    view.show("A", flat({ water: blue, lights }), ground, [], true);
+    view.show("A", flat({ water: lava, lights }), ground, [], true);
     expect(drawers).toHaveLength(3);
     expect(drawer().shown.marked).toEqual([{ kind: "region", number: 1 }]);
     expect(at()).toEqual([40, 256]);
+  });
+
+  it("gets another look of its water with all that is loaded kept", () => {
+    const water = { texture: "Water", tint: -1, hd: null } as Scene["water"];
+    view.show("A", flat({ water }), ground, []);
+    const hd = { minOpacity: 0.5 } as NonNullable<Scene["water"]["hd"]>;
+    for (const look of [{ tint: 0xff0000ff }, { hd }, { lit: true }]) {
+      view.show("A", flat({ water: { ...water, ...look } }), ground, []);
+      expect(drawer().shown.scene.water).toMatchObject(look);
+    }
+    expect(drawers).toHaveLength(1);
   });
 
   it("gets another light with all that is loaded kept", () => {

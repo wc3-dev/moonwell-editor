@@ -110,7 +110,7 @@ public sealed class BuildingBlightTests : IDisposable
         _map.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.BlightRemove, [new MapPoint(4096, 4096)], new Brush(BrushShape.Square, 8, 1)));
         Assert.Empty(Blight());
 
-        _map.Terrain.Do(edit => ThingEdits.Own(edit, new OwnArgs([ziggurat], 15)));
+        _map.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([ziggurat], new ThingValues(Owner: 15))));
         _map.Terrain.Do(edit => ThingEdits.Move(edit, new MoveArgs([new ThingSpot(ziggurat, 4032, 4032)])));
 
         Assert.Empty(Blight());

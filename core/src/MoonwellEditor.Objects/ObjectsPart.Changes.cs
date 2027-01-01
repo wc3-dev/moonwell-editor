@@ -53,7 +53,7 @@ public sealed partial class ObjectsPart
     private static string CustomKey(ObjectKind kind, string id) => $"{kind} custom {id}";
 
     private string Describe(IEnumerable<FieldMod> mods) => string.Join(" | ", mods
-        .Select(mod => $"{mod.Field} {mod.Level} {mod.Pointer} {Describe(mod.Value)}")
+        .Select(mod => $"{mod.FieldId()} {mod.Level} {mod.Pointer} {Describe(mod.Value)}")
         .Order(StringComparer.Ordinal));
 
     // A value with its type. A real number is written as its bits, so only an equal number is equal; a text is written as

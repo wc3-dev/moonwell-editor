@@ -113,8 +113,10 @@ public sealed class Pathing(
                     var index = (y * _across) + x;
                     var cell = Cell(x, y, marks.GetValueOrDefault(index));
 
-                    // In the boundary a cell keeps its blight too. One that nothing goes on for another reason has the same value.
-                    var blight = IsBoundary(column, row) ? cells[index] & Blight : Nearest(x, y).IsBlighted ? Blight : 0;
+                    // In the boundary a cell keeps its blight too, and only a new one, which is 0, has that of its corner. One that nothing
+                    // goes on for another reason has the same value.
+                    var keeps = cells[index] != 0 && IsBoundary(column, row);
+                    var blight = keeps ? cells[index] & Blight : Nearest(x, y).IsBlighted ? Blight : 0;
                     cells[index] = (byte)(cell | blight | (cells[index] & Unused));
                 }
             }
@@ -152,6 +154,14 @@ public sealed class Pathing(
     /// <param name="x">Its column.</param>
     /// <param name="y">Its row.</param>
     public byte Bare(int x, int y) => Cell(x, y, 0);
+
+    /// <summary>What the cells of some tiles are with the pictures on them and without their blight, by their columns and rows.</summary>
+    /// <param name="tiles">The tiles, by column and row.</param>
+    public Func<int, int, byte> Over(IReadOnlyCollection<(int Column, int Row)> tiles)
+    {
+        var marks = Marks(tiles);
+        return (x, y) => Cell(x, y, marks.GetValueOrDefault((y * _across) + x));
+    }
 
     /// <summary>All the cells of the map, worked out from nothing.</summary>
     public byte[] All()

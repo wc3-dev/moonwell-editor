@@ -82,4 +82,31 @@ public sealed class MapOptionsTests
             Directory.Delete(folder, true);
         }
     }
+
+    [Fact]
+    public void An_info_file_with_a_broken_count_is_one_that_cannot_be_read()
+    {
+        const int Number = 0x11223344;
+        using var files = TempMap.Of("map-info");
+        var path = Path.Combine(files.Folder, "war3map.w3i");
+        MapInfo info;
+        using (var reader = new BinaryReader(File.OpenRead(path)))
+        {
+            info = reader.ReadMapInfo();
+        }
+
+        info.RandomUnitTables!.Add(new RandomUnitTable { Index = Number, Name = "x", UnitSets = { new RandomUnitSet { Chance = 100, UnitIds = [] } } });
+        using (var writer = new BinaryWriter(File.Create(path)))
+        {
+            writer.Write(info);
+        }
+
+        // After the table's number and its name comes how many columns it has.
+        var bytes = File.ReadAllBytes(path);
+        BitConverter.GetBytes(-1).CopyTo(bytes, bytes.AsSpan().LastIndexOf(BitConverter.GetBytes(Number)) + sizeof(int) + "x\0".Length);
+        File.WriteAllBytes(path, bytes);
+
+        Assert.Null(MapOptions.Read(MapStore.Open(files.Map)));
+        Assert.Null(MapOptions.Header(MapStore.Open(files.Map)));
+    }
 }

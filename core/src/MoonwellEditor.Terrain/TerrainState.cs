@@ -25,6 +25,9 @@ internal sealed class TerrainState
     private readonly Func<string, string?> _readOnly;
     private readonly Func<IReadOnlyList<string>> _sounds;
     private readonly Lazy<IReadOnlySet<int>> _named;
+
+    // The creation numbers that the map's files had when they were read, and whether each is a doodad's.
+    private readonly Lazy<HashSet<(bool Doodad, int Number)>> _first;
     private readonly Dictionary<GraphicsMode, CliffModels> _cliffModels = [];
     private readonly Dictionary<GraphicsMode, (IReadOnlyList<CliffPiece> Pieces, CliffTiles Tiles)> _cliffs = [];
     private readonly Dictionary<GraphicsMode, TerrainTextures> _textures = [];
@@ -67,6 +70,11 @@ internal sealed class TerrainState
         _readOnly = readOnly;
         _sounds = sounds;
         _named = new Lazy<IReadOnlySet<int>>(named);
+        _first = new Lazy<HashSet<(bool, int)>>(() =>
+        [
+            .. (files.Doodads?.Doodads ?? []).Select(doodad => (true, doodad.CreationNumber)),
+            .. (files.Units?.Units ?? []).Select(unit => (false, unit.CreationNumber)),
+        ]);
         Types = new GameTypes(game);
         Info = files.Info;
         Things = new Numbered<WidgetData>((files.Doodads?.Doodads ?? []).Concat<WidgetData>(files.Units?.Units ?? []));
@@ -134,11 +142,14 @@ internal sealed class TerrainState
     /// <summary>The cameras.</summary>
     public Numbered<Camera> Cameras { get; }
 
+    /// <summary>The map's files as they were read, in the layout that its info asks for now.</summary>
+    public TerrainFiles Files => _files.For(Info);
+
     /// <summary>Whether the doodads' file has room for a pitch and a roll.</summary>
     public bool Tilts => _files.Tilts;
 
     /// <summary>Whether the cameras' file has room for a local pitch, yaw and roll.</summary>
-    public bool LocalAngles => _files.LocalAngles;
+    public bool LocalAngles => Files.LocalAngles;
 
     /// <summary>The ground's heights; null without a ground.</summary>
     public TerrainGrid? Grid => Ground == null ? null : _grid ??= TerrainGrid.From(Ground.Terrain, MapWater.Height, Info);
@@ -194,6 +205,16 @@ internal sealed class TerrainState
         if (_readOnly(name) is { } why)
         {
             throw new RefusedException(TerrainError.TerrainFile, why);
+        }
+    }
+
+    /// <summary>Refuses an info with which a file gets another layout, when a save could not write that.</summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.TerrainFile"/>.</exception>
+    public void NeedRaised(string name)
+    {
+        if (_readOnly(name) is { } why)
+        {
+            throw new RefusedException(TerrainError.TerrainFile, Texts.Get("terrain.notRaised", ("reason", why)));
         }
     }
 
@@ -276,7 +297,7 @@ internal sealed class TerrainState
         ?? throw new RefusedException(TerrainError.NoThing, Texts.Get("terrain.noThing", ("number", thing)));
 
     /// <inheritdoc cref="TerrainFiles.KeepsSkin"/>
-    public bool KeepsSkin(WidgetData thing) => _files.KeepsSkin(thing);
+    public bool KeepsSkin(WidgetData thing) => Files.KeepsSkin(thing);
 
     /// <summary>What placing things goes by.</summary>
     public ThingTypes Placing => new(LooksIn(GraphicsMode.Sd));
@@ -293,11 +314,17 @@ internal sealed class TerrainState
     public int NextCreation(bool doodad)
     {
         ref var last = ref doodad ? ref _lastDoodad : ref _lastUnit;
+        return last = NumberAfter(last, number => _named.Value.Contains(number) || _first.Value.Contains((doodad, number)));
+    }
+
+    /// <summary>The first number after another one that is not taken. After the highest there is come those from 0 on.</summary>
+    public static int NumberAfter(int last, Func<int, bool> isTaken)
+    {
         do
         {
-            last++;
+            last = last == int.MaxValue ? 0 : last + 1;
         }
-        while (_named.Value.Contains(last));
+        while (isTaken(last));
 
         return last;
     }

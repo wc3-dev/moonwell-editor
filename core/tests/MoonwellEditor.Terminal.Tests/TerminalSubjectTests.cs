@@ -65,7 +65,7 @@ public sealed class TerminalSubjectTests : IDisposable
         Tell("write", new { id, text = "dir" });
         Tell("resize", new { id, columns = 100, rows = 20 });
         Tell("write", new { id, text = "é\r" });
-        await _runner.Idle();
+        await Until(() => console.Heard.Count == 3);
         Assert.Equal(["dir", "100 x 20", "é\r"], console.Heard);
 
         Tell("close", new { id });
@@ -114,8 +114,25 @@ public sealed class TerminalSubjectTests : IDisposable
         Tell("close", new { id = first });
 
         Assert.Equal((first, 1), await Exited());
-        Assert.Equal(["two"], _consoles[1].Heard);
+        await Until(() => _consoles[1].Heard is ["two"]);
         Assert.False(_consoles[1].Ended);
+    }
+
+    [Fact]
+    public async Task A_text_that_a_shell_does_not_take_holds_up_no_other_and_not_its_own_end()
+    {
+        var busy = await Start();
+        var other = await Start("cmd");
+        _consoles[0].Reads.Reset();
+
+        Tell("write", new { id = busy, text = "long" });
+        Tell("write", new { id = other, text = "two" });
+        await Until(() => _consoles[1].Heard is ["two"]);
+
+        Tell("close", new { id = busy });
+        Assert.Equal((busy, 1), await Exited());
+        Assert.Empty(_consoles[0].Heard);
+        _consoles[0].Reads.Set();
     }
 
     [Fact]

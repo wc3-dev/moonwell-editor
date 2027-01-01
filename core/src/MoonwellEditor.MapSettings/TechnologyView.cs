@@ -53,10 +53,9 @@ public sealed record UnavailableTech(string Id, IReadOnlyList<int> Players);
 /// <param name="Players">For whom.</param>
 public sealed record UpgradeLevel(string Id, int Level, UpgradeState State, IReadOnlyList<int> Players);
 
-/// <summary>What <c>mapSettings.useTechnology</c> takes.</summary>
+/// <summary>What <c>mapSettings.resetTechnology</c> takes.</summary>
 /// <param name="Kind">What of the technology.</param>
-/// <param name="Custom">Whether the map changes it. When not, all that it changed is as in the game again.</param>
-public sealed record UseTechnologyArgs(TechnologyKind Kind, bool Custom);
+public sealed record ResetTechnologyArgs(TechnologyKind Kind);
 
 /// <summary>What <c>mapSettings.setTech</c> takes.</summary>
 /// <param name="Kind">Whether they are abilities, else units, buildings and items.</param>

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
-import { refused } from "../bridge/testing.ts";
+import type { PlayersView } from "../bridge/index.ts";
+import { answered, refused } from "../bridge/testing.ts";
 import { sendTyped } from "../controls/index.ts";
 import { groups, sectionLooks, sections } from "./sections.ts";
 import { FakeSettings, showSettings } from "./testing.ts";
@@ -46,6 +47,13 @@ describe("the map's settings", () => {
     await within(section).findByText("Map Version: 7 · 1 field changed");
     expect(within(section).getByRole("textbox", { name: "Name" })).toHaveProperty("value", "Mine");
     expect(within(section).getByRole("textbox", { name: "Description" }).tagName).toBe("TEXTAREA");
+  });
+
+  it("is off while another map opens, which would get what is set", () => {
+    const { settings, subject } = showSettings();
+    expect(subject.settings?.ready?.()).toBe(true);
+    Object.assign(settings.shell, { opening: true });
+    expect(subject.settings?.ready?.()).toBe(false);
   });
 
   it("sets a value, and chooses from the lists of the section", async () => {
@@ -199,6 +207,28 @@ describe("the forces", () => {
     await waitFor(() => expect(settings.asked("addForce")).toHaveLength(1));
   });
 
+  it("shares both of two things that are switched on one right after the other", async () => {
+    const { settings } = showSettings();
+    settings.answers.setForce = () => {
+      settings.change(() => {
+        const [us, them] = settings.players.forces;
+        const forces = [us, { ...them, shares: ["allied"] }] as PlayersView["forces"];
+        settings.players = { ...settings.players, forces };
+      });
+      return answered();
+    };
+    await show("Forces");
+    const them = await screen.findByRole("region", { name: "Them" });
+    within(them).getByRole("button", { name: "Allied" }).click();
+    within(them).getByRole("button", { name: "Allied Victory" }).click();
+    await waitFor(() =>
+      expect(settings.asked("setForce")).toEqual([
+        { force: 1, shares: ["allied"] },
+        { force: 1, shares: ["allied", "alliedVictory"] },
+      ]),
+    );
+  });
+
   it("shows none for a map without its own", async () => {
     const settings = new FakeSettings();
     settings.players = { ...settings.players, customForces: false };
@@ -225,6 +255,29 @@ describe("the start priorities", () => {
       expect(settings.asked("setPriorities")).toEqual([
         { enemies: false, priorities: [{ player: 0, other: 1, priority: "high" }] },
         { enemies: true, priorities: [{ player: 1, other: 0, priority: "low" }] },
+      ]),
+    );
+  });
+
+  it("goes on from the first of two quick presses", async () => {
+    const { settings } = showSettings();
+    settings.answers.setPriorities = () => {
+      settings.change(() => {
+        settings.players = {
+          ...settings.players,
+          allyPriorities: [{ player: 1, other: 0, priority: "low" }],
+        };
+      });
+      return answered();
+    };
+    await show("Start Priorities");
+    const near = await screen.findByRole("button", { name: "Player 2 near Player 1: None" });
+    near.click();
+    near.click();
+    await waitFor(() =>
+      expect(settings.asked("setPriorities")).toEqual([
+        { enemies: false, priorities: [{ player: 1, other: 0, priority: "low" }] },
+        { enemies: false, priorities: [{ player: 1, other: 0, priority: "high" }] },
       ]),
     );
   });
@@ -342,6 +395,30 @@ describe("the technology", () => {
     );
   });
 
+  it("makes what was pressed also when another section shows by then", async () => {
+    const { settings } = showSettings();
+    settings.answers.setTech = () => {
+      settings.change(() => {
+        settings.technology = {
+          ...settings.technology,
+          unavailable: [{ id: "AHhb", players: [0, 1] }],
+        };
+      });
+      return answered();
+    };
+    const tree = await shown("Abilities");
+    await fireEvent.keyDown(tree, { key: "ArrowDown" });
+    void fireEvent.keyDown(tree, { key: " " });
+    void fireEvent.keyDown(tree, { key: " " });
+    await show("Techtree");
+    await waitFor(() =>
+      expect(settings.asked("setTech")).toEqual([
+        { kind: "abilities", ids: ["AHhb"], players: [0, 1], available: false },
+        { kind: "abilities", ids: ["AHhb"], players: [0, 1], available: true },
+      ]),
+    );
+  });
+
   it("shows only what the map changes, and what the filter leaves", async () => {
     const { run } = showSettings();
     await shown("Techtree");
@@ -362,8 +439,6 @@ describe("the technology", () => {
     expect(reset().disabled).toBe(true);
     await shown("Upgrades");
     await fireEvent.click(reset());
-    await waitFor(() =>
-      expect(settings.asked("useTechnology")).toEqual([{ kind: "upgrades", custom: false }]),
-    );
+    await waitFor(() => expect(settings.asked("resetTechnology")).toEqual([{ kind: "upgrades" }]));
   });
 });

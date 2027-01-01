@@ -115,6 +115,13 @@ describe("a text", () => {
     expect(last()).toBe("a b Hello");
   });
 
+  it("stays as it is at a drop without text, whose HTML would count as its own", async () => {
+    const { box } = show("Hello");
+    await drop(box, `<span data-color="ff123;background-image:url(a.png)">Red</span>`, "text/html");
+    expect(box.innerHTML).not.toContain("a.png");
+    expect(box.textContent).toBe("Hello");
+  });
+
   it("stays as it is at a paste without text, such as an image", async () => {
     const { box } = show("Hello world");
     await selectAll(box);

@@ -14,9 +14,13 @@ public interface IMapPart
 
     /// <summary>
     /// How many of its things differ from the map as it was opened or last saved. An edit that was undone or changed back
-    /// counts for nothing. It is asked again only when the part or the map's strings were changed, and after a save.
+    /// counts for nothing. It is asked again only when the part, the one that it <see cref="CountsWith"/> or the map's strings were
+    /// changed, and after a save.
     /// </summary>
     int Changes();
+
+    /// <summary>Another part that holds some of what <see cref="Changes"/> counts; null for none.</summary>
+    IMapPart? CountsWith => null;
 
     /// <summary>
     /// Puts its files into a save, each as it is now; one that equals the map's is not written. The parts before it in the

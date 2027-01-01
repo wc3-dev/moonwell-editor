@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using MoonwellEditor.Files;
 using War3Net.CodeAnalysis.Jass;
 using War3Net.CodeAnalysis.Jass.Syntax;
 
@@ -28,8 +29,14 @@ public sealed partial class JassToLua(ScriptTypes types)
     public IReadOnlySet<string> Watched { get; init; } = new HashSet<string>();
 
     /// <summary>The Lua lines of <paramref name="jass"/>, lines of JASS as World Editor writes them.</summary>
-    public List<string> Lines(IEnumerable<string> jass)
+    /// <exception cref="InvalidDataException">It has too much in one another: a value is in it as it was typed.</exception>
+    public List<string> Lines(IReadOnlyList<string> jass)
     {
+        if (ScriptCode.IsTooDeep(string.Join('\n', jass.Where(line => !line.Contains(UserCode, StringComparison.Ordinal))), MostInside))
+        {
+            throw new InvalidDataException(Texts.Get("script.tooDeep"));
+        }
+
         var lines = new List<string>();
         var returned = false;
         foreach (var line in jass.Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)))
@@ -51,6 +58,9 @@ public sealed partial class JassToLua(ScriptTypes types)
     }
 
     private const string Return = "return ";
+
+    // Lua takes up to 200 in one another, with some of its own among them.
+    private const int MostInside = 180;
 
     [GeneratedRegex(@"^function (\w+) takes (.+) returns (\w+)$")]
     private static partial Regex Declarator();

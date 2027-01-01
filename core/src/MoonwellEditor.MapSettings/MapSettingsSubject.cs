@@ -27,7 +27,7 @@ public sealed class MapSettingsSubject(MapSubject map) : Subject("mapSettings")
         Command.Do<MovePlayersArgs>("movePlayers", args => new PlayerSettings(map.Need()).Move(args.Players, args.Force)),
         Command.Do<SetPrioritiesArgs>("setPriorities", args => new PlayerSettings(map.Need()).Set(args)),
         Command.Of("technology", () => new TechnologySettings(map.Need()).View()),
-        Command.Do<UseTechnologyArgs>("useTechnology", args => new TechnologySettings(map.Need()).Use(args)),
+        Command.Do<ResetTechnologyArgs>("resetTechnology", args => new TechnologySettings(map.Need()).Reset(args.Kind)),
         Command.Do<SetTechArgs>("setTech", args => new TechnologySettings(map.Need()).Set(args)),
         Command.Do<SetUpgradesArgs>("setUpgrades", args => new TechnologySettings(map.Need()).Set(args)),
     ];

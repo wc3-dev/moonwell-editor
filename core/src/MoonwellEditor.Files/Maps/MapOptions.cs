@@ -1,5 +1,4 @@
 using Moonwell.GameData;
-using War3Net.Build.Extensions;
 using War3Net.Build.Info;
 
 namespace MoonwellEditor.Files;
@@ -14,8 +13,6 @@ namespace MoonwellEditor.Files;
 /// <param name="Objects">The tables that decide which standard objects exist, named the same way.</param>
 public sealed record MapOptions(string DataSet, string DataVersion, string Values, string Objects)
 {
-    private const string InfoFile = "war3map.w3i";
-
     // The first format of the info file that has the data version.
     private const MapInfoFormatVersion WithDataVersion = MapInfoFormatVersion.v31;
 
@@ -23,11 +20,16 @@ public sealed record MapOptions(string DataSet, string DataVersion, string Value
     /// The map's option from its <c>war3map.w3i</c>; null when the map has none or it cannot be read. One from before patch 1.32 does
     /// not say its data version: that is Frozen Throne for an expansion map, and Reign of Chaos for any other.
     /// </summary>
-    public static MapOptions? Read(IMapStore store) => Info(store) is { } info ? Of(store, info) : null;
+    public static MapOptions? Read(IMapStore store) => Info(store) is { } info ? Of(store, info, IsMelee(info)) : null;
 
     /// <summary>The option of a map that has another info than on disk.</summary>
-    public static MapOptions Of(IMapStore store, MapInfo info) => Of(
-        info.GameDataSet, VersionOf(store, info), info.MapFlags.HasFlag(MapFlags.MeleeMap));
+    /// <param name="store">The map.</param>
+    /// <param name="info">The info.</param>
+    /// <param name="melee">Whether the map is marked as a melee map, whatever this info says.</param>
+    public static MapOptions Of(IMapStore store, MapInfo info, bool melee) => Of(info.GameDataSet, VersionOf(store, info), melee);
+
+    /// <summary>Whether the map is marked as a melee map; false when its info is missing or cannot be read.</summary>
+    public static bool IsMelee(IMapStore store) => Info(store) is { } info && IsMelee(info);
 
     /// <summary>The data version of a map, also where its info does not say it.</summary>
     public static GameDataVersion VersionOf(IMapStore store, MapInfo info) =>
@@ -50,6 +52,8 @@ public sealed record MapOptions(string DataSet, string DataVersion, string Value
     public static string ExtensionOf(IMapStore store) =>
         Info(store) is { FormatVersion: < WithDataVersion } info && !IsExpansion(store, info) ? ".w3m" : ".w3x";
 
+    private static bool IsMelee(MapInfo info) => info.MapFlags.HasFlag(MapFlags.MeleeMap);
+
     private static bool IsExpansion(IMapStore store, MapInfo info) => store.IsArchive
         ? !string.Equals(System.IO.Path.GetExtension(store.Path), ".w3m", StringComparison.OrdinalIgnoreCase)
         : info.FormatVersion >= MapInfoFormatVersion.v25;
@@ -58,23 +62,9 @@ public sealed record MapOptions(string DataSet, string DataVersion, string Value
     {
         try
         {
-            return store.Read(InfoFile) is { } bytes ? Parsed(bytes) : null;
+            return InfoFile.Read(store.Read(MapInfo.FileName));
         }
         catch (MapArchiveException exception) when (exception.OfFile)
-        {
-            return null;
-        }
-    }
-
-    private static MapInfo? Parsed(byte[] bytes)
-    {
-        try
-        {
-            using var reader = new BinaryReader(new MemoryStream(bytes));
-            return reader.ReadMapInfo();
-        }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or NotSupportedException
-                                              or ArgumentException or EndOfStreamException)
         {
             return null;
         }

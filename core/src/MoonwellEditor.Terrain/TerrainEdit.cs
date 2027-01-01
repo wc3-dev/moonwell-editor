@@ -222,10 +222,19 @@ internal sealed class TerrainEdit
         SetInfo(info);
     }
 
-    /// <summary>Puts another info in the place of the map's.</summary>
+    /// <summary>
+    /// Puts another info in the place of the map's. The files whose layout goes by it are written again with it (<see cref="PlacedLayout"/>).
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.TerrainFile"/>: one of those cannot be written.</exception>
     public void SetInfo(MapInfo info)
     {
-        _step.Info = new Swap<MapInfo>(_step.Info?.Before ?? _state.NeedInfo(), info);
+        var before = _state.NeedInfo();
+        foreach (var name in PlacedLayout.Of(before).Differing(PlacedLayout.Of(info)))
+        {
+            _state.NeedRaised(name);
+        }
+
+        _step.Info = new Swap<MapInfo>(_step.Info?.Before ?? before, info);
         _state.Info = info;
         _state.HeightsChanged();
     }

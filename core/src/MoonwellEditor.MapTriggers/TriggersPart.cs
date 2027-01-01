@@ -124,14 +124,15 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
         Join(edit, () => IsNamed(names, InTriggers), edits => edits.Forget(names));
 
     /// <summary>
-    /// Why the map cannot have its script in the other language: it has code of its own, or its triggers cannot be written again. Null when
-    /// it can. World Editor (3.0.1) goes by the former too.
+    /// Why the map cannot have its script in the other language: it has code of its own, be it in its script alone, or its triggers cannot be
+    /// written again. Null when it can. World Editor (3.0.1) goes by the former too.
     /// </summary>
     public string? AgainstOtherLanguage() =>
         Document is { Problem: { } problem } ? problem
         : Document.State.HasOwnCode ? Texts.Get("trigger.ownScript")
-        : InfoIn(map.Now) is not { } info || Document.Code(InOther(info), out var reason) != null ? null
-        : reason;
+        : Document.CodeFrom(Document.State) is { } reason ? reason
+        : InfoIn(map.Now) is { } info && Document.Code(InOther(info), out reason) == null ? reason
+        : _script.AgainstAnew(name => MissingFiles.OrNull(() => map.Store.Read(name)), Document, _saved!);
 
     /// <summary>Which triggers use things that are on the map, and in which it would be missed.</summary>
     /// <param name="names">The names in the script.</param>
@@ -194,8 +195,9 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
             save.Put(name, bytes);
         }
 
+        map.Mark(save);
         var edited = triggers is { Problem: null } && (_script.KeepsOthers || !triggers.State.SameTriggers(_saved!));
-        var left = switches ? _script.Switch(save, triggers) : _script.Write(save, edited ? triggers : null, _saved);
+        var left = switches ? _script.Switch(save, triggers, _saved) : _script.Write(save, edited ? triggers : null, _saved);
         foreach (var (name, bytes) in triggers?.LayoutFor(save.Read, kept, left) ?? [])
         {
             // The map works without this file, so its list of imports can stay without it, also a damaged one.
@@ -264,7 +266,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     }
 
     // The triggers, read for now alone when nobody has looked at them: a save would hold their files if they were kept. Null while the
-    // game has not been read, and when they cannot be read.
+    // game has not been read, and when they or its list of functions cannot be read.
     private TriggerDocument? AnyDocument()
     {
         try
@@ -273,7 +275,8 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
                 name => name == TriggerDocument.LayoutFile ? MissingFiles.OrNull(() => map.Store.Read(name)) : map.Store.Read(name),
                 functions.Need());
         }
-        catch (Exception exception) when (exception is RefusedException or IOException or UnauthorizedAccessException or MapArchiveException)
+        catch (Exception exception) when (exception
+            is RefusedException or IOException or InvalidDataException or UnauthorizedAccessException or MapArchiveException)
         {
             return null;
         }

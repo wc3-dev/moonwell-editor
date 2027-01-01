@@ -214,13 +214,13 @@ export class DecalLayer {
 
   /**
    * @param strength How much of its pictures' alpha counts.
-   * @param water The water its pictures lie on; null for the ground.
+   * @param water The water its pictures lie on, which may get another look later; null for the ground.
    */
   constructor(
     private readonly gl: WebGL2RenderingContext,
     private readonly land: Land,
     private readonly strength = 1,
-    private readonly water: WaterLook | null = null,
+    public water: WaterLook | null = null,
   ) {
     this.program = program(gl, sources);
     this.uniforms = uniformsOf(gl, this.program, decalUniforms);

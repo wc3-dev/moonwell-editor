@@ -86,6 +86,8 @@ export type Graphics = "card" | "software" | "none";
 
 /** The game's own camera looks down 56 degrees from 1650 away (angle of attack 304). */
 const game = { distance: 1650, yaw: 0, pitch: (56 * Math.PI) / 180, roll: 0 };
+/** How near it is to what it looks at, at least: with no way between them it would look nowhere. A camera of a map can have none. */
+const nearest = 1;
 /** The same for all the paths that a model or a texture is asked for by. */
 const fileKey = (path: string): string =>
   path
@@ -187,7 +189,7 @@ export class MapView {
   /**
    * Shows a map as the core has it now. The camera starts over player 1's start location, else the map's middle, and stays
    * where it is when the map is the one it is over already. What is chosen on that one stays too, and what has been loaded
-   * of it, unless it was read from disk again, or has another mode, tileset or water now.
+   * of it, unless it was read from disk again, or has another mode, tileset or files for its water now.
    * @param map Which map it is.
    * @param ground The scene's ground, as the core gives its bytes.
    * @param again Whether it was read from disk since it was shown last: its own files may be others.
@@ -208,7 +210,8 @@ export class MapView {
     const looks = ({
       scene: { mode, tileset, water },
       terrain: { columns },
-    }: Pick<Shown, "scene" | "terrain">) => JSON.stringify([mode, tileset, columns > 0, water]);
+    }: Pick<Shown, "scene" | "terrain">) =>
+      JSON.stringify([mode, tileset, columns > 0, water.texture, water.frames, water.shore]);
     const kept = before !== null && !again && looks(before) === looks(now);
     const sameSize =
       before?.terrain.columns === terrain.columns && before.terrain.rows === terrain.rows;
@@ -387,7 +390,7 @@ export class MapView {
    * @param over How high over the ground the point is that it looks at.
    */
   look(to: View, over = 0): void {
-    const kept = this.#kept(to);
+    const kept = this.#kept(to.distance >= nearest ? to : { ...to, distance: nearest });
     this.#aloft = over !== 0;
     this.#goTo(this.#shown ? { ...kept, z: this.groundAt(kept.x, kept.y) + over } : kept);
   }

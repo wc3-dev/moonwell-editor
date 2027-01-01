@@ -40,6 +40,9 @@ export type Making = {
 
 /** What the actions need of the object editor. */
 export type ObjectsHost = {
+  /** The kind whose tree shows, and the id of the object picked in it, also of one that cannot be shown; null for none. */
+  readonly kind: Kind;
+  readonly id: string | null;
   /** The object picked, which shows once it is there; null for none. */
   readonly picked: Asked | null;
   open(kind: Kind, id: string): void;
@@ -233,7 +236,7 @@ export class ObjectActions {
     });
   };
 
-  /** Deletes an object, and shows its base when it was the one picked. */
+  /** Deletes an object, and shows its base when it was the one picked, and the user has not picked another meanwhile. */
   readonly delete = async ({ kind, id, name }: Named): Promise<void> => {
     this.closeDialog();
     const { picked } = this.#host;
@@ -244,7 +247,9 @@ export class ObjectActions {
       if (copied?.kind === kind && copied.id === id) this.#copied = null;
       // The game may not have the base, as in a map that another tool made.
       const lost = baseId !== null && this.#lists.of(kind) && !this.#lists.find(kind, baseId);
-      if (isPicked && baseId !== null && !lost) this.#host.open(kind, baseId);
+      const host = this.#host;
+      const stays = isPicked && host.kind === kind && (host.id === id || host.id === baseId);
+      if (stays && baseId !== null && !lost) host.open(kind, baseId);
       const key = this.#shell.keyOf("undo");
       this.#say(
         key ? t("objects.deleted", { name, id, key }) : t("objects.deletedOnly", { name, id }),

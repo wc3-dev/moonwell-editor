@@ -160,3 +160,11 @@ internal sealed class Trial : IMapNames
 
     public static string Sentence(FunctionView function) => string.Concat(function.Sentence.Select(part => part.Text));
 }
+
+/// <summary>What the page has of the triggers.</summary>
+internal static class PageViews
+{
+    /// <summary>A variable, from the cards of the category it is in.</summary>
+    public static VariableView Variable(this TriggerDocument document, int id, IMapNames names) =>
+        document.Cards(document.Tree.Single(item => item.Id == id).Parent ?? 0, names).Single(card => card.Id == id).Variable!;
+}

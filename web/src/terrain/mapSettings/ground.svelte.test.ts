@@ -198,8 +198,8 @@ describe("the tileset", () => {
     screen
       .getAllByRole("listitem")
       .map((each) => each.textContent?.trim().replace(/\s+/g, " ") ?? "");
-  const takeOut = (at: number) =>
-    fireEvent.click(screen.getAllByRole("button", { name: "Take out" })[at] as Element);
+  const takeOut = (at: number, detail = 1) =>
+    fireEvent.click(screen.getAllByRole("button", { name: "Take out" })[at] as Element, { detail });
 
   it("marks the textures that Classic graphics do not have", async () => {
     await open("tileset", { answers: hasTileset });
@@ -221,6 +221,14 @@ describe("the tileset", () => {
       ["setTileset", { ...plan, replaceTiles: { Ldrt: "Lgrs" }, replaceCliffs: {} }],
     ]);
     await waitFor(() => expect(button("Apply").disabled).toBe(true));
+  });
+
+  it("loses one tile to a double click on its cross, and not the next, which is under the mouse by then", async () => {
+    await open("tileset", { answers: hasTileset });
+    await screen.findByText("Dirt");
+    await takeOut(1);
+    await takeOut(1, 2);
+    expect(listed()).toEqual(["Dirt 5", "Dirt Cliff DE 1", "Grass Cliff 0"]);
   });
 
   it("waits while another part shows, until it is discarded", async () => {

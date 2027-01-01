@@ -41,8 +41,37 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 
 - Things pasted together with their ground stand where the new ground allows it, and the preview shows so: a farm pasted with grass onto bricks is no longer left out, and a unit no longer lands on a cliff or in deep water that was there already.
 - A save of a map folder leaves a file alone whose name is that of another with `.writing` behind it, such as `foo.blp.writing`.
+- A map folder with a link back to a folder that it is in, such as a junction to the map itself, can be saved as another map, and a folder with one can be imported. That failed, or went on without an end.
 - Triggers go into a Lua script right where its `config` function comes before them: with a trigger that waits for a variable, the save broke the script.
 - What you type in the box of an icon or a model after going there with Tab takes the place of its path, and is no longer added after it.
+- "Chance to Miss" of Curse shows the value that the map has, and can be changed, reset and undone.
+- Units and items on a bridge stay when the ground under it is raised, lowered or painted, and when a piece of the map is pasted with its bridge.
+- A double click on the × of something in a list takes out that one alone, and no longer the next one too.
+- When a save was cut off, as by a crash, the editor says so when you open the map, and where the files are that it left.
+- A map that opens just as the graphics card stops is drawn once the card is back, and no longer stays at "Drawing the map…".
+- A map with triggers or code nested very deeply no longer closes the editor.
+- A map opens and saves at once whose strings file or script has texts without an end, or thousands of empty lines. It took minutes.
+- A map with huge pictures no longer takes all the memory: pictures of more than 4096 by 4096 pixels are not shown.
+- A file in a map that unpacks to more than 256 MB is named as damaged and left as it is, so that it cannot use up the computer's memory.
+- Units and items placed in a map with Frozen Throne data that stopped being a melee map are in the game.
+- A map can be saved when a file of the game cannot be read, as after an update of the game beside the editor.
+- A save is no longer told as failed when another program, such as a virus scanner, opens the map right after it.
+- The model of a map's own light is no longer lost after undo, save, redo and save.
+- Two triggers whose names are the same in the script, such as "Kill it" and "Kill_it", no longer break the map's script: it stays as it was, and the save names both.
+- A line break in the name of a trigger, a script or a random group no longer breaks the map's script.
+- Maps open that did not, or only in part: with a broken number in the random groups, with a start location of a player that does not exist, with two item tables of one number, and with a unit or doodad whose type id begins with a letter such as ä.
+- Typed lines such as "show boss", "stop boss" and "set game time 12" are read as what they say.
+- An object that names its model or icon without an extension finds it also when the file gets a new name with a dot in it.
+- Replacing many imported files at once is faster.
+- Doodads can be placed on a bridge over blighted ground.
+- What you choose while the editor still deletes an object, draws a region or makes a camera stays chosen.
+- A model is no longer black when its DDS texture has fewer images than it says.
+- The map no longer stands still for a unit with a huge selection scale, a model whose animation lasts for days, or hundreds of missing models.
+- Looking through a camera with a distance of 0 shows what it sees.
+- Preferences and the console open by their keys also on a keyboard with other letters there, such as a Russian one.
+- A setting put back to its default stays so when another program saves the file at that moment.
+- Half a letter in a settings file no longer keeps the editor from starting.
+- A very long paste in one shell no longer holds up the others, nor closing a tab or the window.
 
 ## 0.4.2 (2026-12-31)
 

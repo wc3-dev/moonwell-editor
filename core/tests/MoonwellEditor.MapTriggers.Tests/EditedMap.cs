@@ -34,10 +34,10 @@ internal sealed class EditedMap : IDisposable
     private readonly GameSounds _sounds;
     private readonly Func<GameFunctions> _functions;
 
-    private EditedMap(string name, Action<string> make, bool install = true, Func<string, byte[]?>? functions = null)
+    private EditedMap(string name, Action<string> make, bool install = true, Func<string, byte[]?>? functions = null, GameSounds? sounds = null)
     {
         _game = install ? TestGame.Install : TestGame.Export;
-        _sounds = install ? InstallSounds.Value : new GameSounds(new NoGameFiles());
+        _sounds = sounds ?? (install ? InstallSounds.Value : new GameSounds(new NoGameFiles()));
         _functions = install
             ? () => Functions
             : () => new GameFunctions(
@@ -84,13 +84,15 @@ internal sealed class EditedMap : IDisposable
 
     /// <summary>
     /// A folder with a small Lua map that World Editor saved: with its trigger files, or without, as a protected map is. It
-    /// needs no install, and has the game's trigger functions only with one, else those of the files given.
+    /// needs no install, and has the game's trigger functions and sounds only with one, else those of the files given.
     /// </summary>
-    public static EditedMap Small(bool triggers = true, bool install = false, Func<string, byte[]?>? functions = null) => new(
+    public static EditedMap Small(
+        bool triggers = true, bool install = false, Func<string, byte[]?>? functions = null, GameSounds? sounds = null) => new(
         "map",
         path => Unpack(Fixtures.PathOf("we-heavy-archive/ObjectEditorTest.w3x"), path, triggers ? TriggerDocument.SourceFiles : []),
         install,
-        functions);
+        functions,
+        sounds);
 
     /// <summary>The small Lua map as a protected one: its trigger, <c>Kill</c>, is in its script alone.</summary>
     public static EditedMap Protected()

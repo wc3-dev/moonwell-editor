@@ -44,6 +44,55 @@ public static class MissingFiles
     /// <summary>What an archive has a file's name as; null for a name that none in it can have.</summary>
     internal static ulong? HashOf(string name) => CanArchiveHold(name) ? MpqHash.GetHashedFileName(name) : null;
 
+    /// <summary>
+    /// The files below a folder whose names do not start with a dot, following directory links while skipping any link that leads back
+    /// to a folder already above it.
+    /// </summary>
+    /// <param name="folder">The root folder.</param>
+    public static IEnumerable<(FileInfo File, string Name)> FilesIn(string folder)
+    {
+        var root = new DirectoryInfo(folder);
+        var above = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { RealPath(root) };
+        return Walk(root, "", above);
+
+        static IEnumerable<(FileInfo, string)> Walk(DirectoryInfo from, string inside, HashSet<string> above)
+        {
+            foreach (var entry in from.EnumerateFileSystemInfos().Where(entry => !entry.Name.StartsWith('.')))
+            {
+                var name = inside + entry.Name;
+                if (entry is FileInfo file)
+                {
+                    yield return (file, name);
+                }
+                else if (entry is DirectoryInfo sub)
+                {
+                    var real = RealPath(sub);
+                    if (!above.Add(real))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        foreach (var found in Walk(sub, name + '\\', above))
+                        {
+                            yield return found;
+                        }
+                    }
+                    finally
+                    {
+                        above.Remove(real);
+                    }
+                }
+            }
+        }
+
+        static string RealPath(DirectoryInfo directory) =>
+            Path.TrimEndingDirectorySeparator(
+                (directory.LinkTarget != null ? directory.ResolveLinkTarget(returnFinalTarget: true)?.FullName : null)
+                ?? directory.FullName);
+    }
+
     /// <summary>The full path of a file below a folder; null for a name that no file there can have, or that leads out of it.</summary>
     internal static string? PathIn(string folder, string name)
     {

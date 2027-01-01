@@ -114,7 +114,8 @@ public static class FilePaths
 
     /// <summary>
     /// A file's new path as a text that named it by its old one would have it: with the same slashes, and with no extension or
-    /// another one than the file's where the text has that.
+    /// another one than the file's where the text has that. A name with a dot in it keeps the file's: without one, what is behind the dot
+    /// would be taken for it.
     /// </summary>
     /// <param name="text">What the text has.</param>
     /// <param name="before">The path before.</param>
@@ -123,7 +124,8 @@ public static class FilePaths
     {
         var (written, was, extension) = (Path.GetExtension(text), Path.GetExtension(before), Path.GetExtension(now));
         var kept = written.Equals(was, StringComparison.OrdinalIgnoreCase) || !was.Equals(extension, StringComparison.OrdinalIgnoreCase);
-        var path = kept && written.Length > 0 ? now : now[..^extension.Length] + written;
+        var bare = now[..^extension.Length];
+        var path = (written.Length == 0 ? Path.HasExtension(bare) : kept) ? now : bare + written;
         return text.Contains('/') && !text.Contains('\\') ? path.Replace('\\', '/') : path;
     }
 }

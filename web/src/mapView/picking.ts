@@ -5,11 +5,6 @@
  */
 import type { RegionMark } from "../bridge/index.ts";
 
-/** A number from 1 to 2^24 - 1 as the colour the pick pass draws it in, red, green, blue and alpha bytes. */
-export function numberToColor(n: number): [number, number, number, number] {
-  return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, 255];
-}
-
 /** The number a pick pass's colour names; 0 for nothing (the pass clears to no alpha). */
 export function colorToNumber(r: number, g: number, b: number, a: number): number {
   return a === 255 ? r | (g << 8) | (b << 16) : 0;

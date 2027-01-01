@@ -6,6 +6,7 @@ import { allLayers } from "../layers.ts";
 import type { Shown } from "../shown.ts";
 import { readTerrain, wholeOf } from "../terrain.ts";
 import { footman, terrainBytes } from "../testing.ts";
+import { DecalLayer } from "./decals.ts";
 import { FlatPass } from "./flat.ts";
 import { FogPass } from "./fogPass.ts";
 import { GroundLayer } from "./ground.ts";
@@ -102,6 +103,35 @@ it.each([
     // They are there now.
     await paint(6);
     expect(await frames()).toEqual(wanted);
+  },
+);
+
+it.each(["sd", "hd", "de"] as const)(
+  "has the water take another look with the pictures it has, in %s",
+  async (mode) => {
+    const shown = dry(mode);
+    shown.terrain.tiles[5] = water;
+    const read = async (path: string) => {
+      asked.push(path);
+      return null;
+    };
+    const renderer = new MapRenderer(
+      anyGl().gl,
+      shown,
+      { read, redraw: () => {}, changed: () => {} },
+      [0, 0],
+    );
+    await renderer.allLoaded();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    asked = [];
+    const blue = { ...shown.scene.water, tint: 0xff0000ff };
+    shown.scene = { ...shown.scene, water: blue };
+    const all = { ground: "all", cliffs: true, things: true, marks: true, pathing: true } as const;
+    await renderer.take(all, [0, 0]);
+    const layers = renderer as unknown as { water: WaterLayer; waterShadows: DecalLayer | null };
+    expect(layers.water.look).toBe(blue);
+    expect(layers.waterShadows?.water).toBe(mode === "sd" ? blue : undefined);
+    expect(asked).toEqual([]);
   },
 );
 
@@ -312,4 +342,21 @@ it("says once all is there that it was asked to draw, also what an edit brought"
   expect(all).not.toHaveBeenCalled();
   await comes("Tree.mdl");
   await vi.waitFor(() => expect(all).toHaveBeenCalledOnce());
+});
+
+it("goes over the things on the map once for all models that were missing since the last frame", async () => {
+  const lay = vi.spyOn(DecalLayer.prototype, "lay");
+  const shown = dry("sd");
+  const types = Array.from({ length: 40 }, (_, at) => at + 1);
+  shown.things = new Map(
+    types.map((number) => [number, footman({ number, model: `War3mapImported\\${number}.mdx` })]),
+  );
+  const renderer = new MapRenderer(anyGl().gl, shown, nobody, [0, 0]);
+  const before = lay.mock.calls.length;
+  await renderer.allLoaded();
+  const view = { x: 0, y: 0, z: 0, distance: 1000, yaw: 0, pitch: 1 };
+  renderer.draw(view, 100, 100);
+  renderer.draw(view, 100, 100);
+  // The shadows on the ground and those on the water.
+  expect(lay.mock.calls.length - before).toBe(2);
 });

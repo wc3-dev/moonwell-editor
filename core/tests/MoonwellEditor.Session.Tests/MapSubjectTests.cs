@@ -123,6 +123,42 @@ public sealed class MapSubjectTests
     }
 
     [Fact]
+    public void A_folder_whose_save_was_cut_off_says_so_until_what_it_left_is_gone()
+    {
+        using var files = TextMap.Folder("a");
+        File.WriteAllText(files.File(".a.writing"), "new");
+        var (subject, _) = Subject();
+
+        Assert.Contains(": .a.writing.", Assert.Single(subject.Open(files.Map, false).Problems), StringComparison.Ordinal);
+        Assert.Equal("old", subject.Need().Text("a").Text);
+        Assert.Equal("new", File.ReadAllText(files.File(".a.writing")));
+
+        File.Delete(files.File(".a.writing"));
+        Assert.Empty(subject.Reload(false).Problems);
+    }
+
+    [Fact]
+    public void An_archive_that_a_cut_off_save_left_under_another_name_is_told_by_it()
+    {
+        using var files = TempMap.OfArchive();
+        var (subject, _) = Subject();
+        subject.Open(files.Map, false);
+        subject.Need().Text("a").Set("new");
+        var left = files.Map + ".replacing";
+        File.Move(files.Map, left);
+
+        Assert.Throws<RefusedException>(() => subject.Need().Save());
+        foreach (var read in new Action[] { () => subject.Reload(true), () => subject.Open(files.Map, true) })
+        {
+            var refused = Assert.Throws<RefusedException>(read);
+            Assert.Equal(MapError.MapFile, refused.Code);
+            Assert.Contains(left, refused.Message, StringComparison.Ordinal);
+        }
+
+        Assert.True(File.Exists(left));
+    }
+
+    [Fact]
     public void A_build_whose_project_is_gone_is_not_read_again()
     {
         using var files = TempMap.Of(null, "project/build/map");

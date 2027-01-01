@@ -37,11 +37,12 @@ internal sealed class ScriptedMap : IDisposable
     public Task Reopen() => Page.Ask("map.open", new { path = _files.Map, discard = true });
 
     /// <summary>Opens the map again as one that a build of World Editor saved, and drops what was not saved.</summary>
-    public Task SavedBy(EditorVersion editor)
+    public Task SavedBy(EditorVersion editor, MapInfoFormatVersion? format = null)
     {
         using var reader = new BinaryReader(new MemoryStream(OnDisk.Read(MapInfo.FileName)!));
         var info = reader.ReadMapInfo();
         info.EditorVersion = editor;
+        info.FormatVersion = format ?? info.FormatVersion;
         using var changed = new MemoryStream();
         using (var writer = new BinaryWriter(changed))
         {

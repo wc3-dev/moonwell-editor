@@ -98,7 +98,7 @@ export class MapSettingsEditor implements FieldsHost {
     const { sheet, section } = this;
     const kind = technologyOf(section);
     try {
-      if (kind) await messages.useTechnology({ kind, custom: false });
+      if (kind) await messages.resetTechnology({ kind });
       else if (sheet) {
         await messages.reset({ sheet });
         await this.#sheets.caughtUp({ sheet });

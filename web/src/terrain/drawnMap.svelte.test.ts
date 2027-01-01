@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { connect, type MapInfo, type MapState, on, part, type Scene } from "../bridge/index.ts";
 import { answered, editTheTerrain, type FakeCore } from "../bridge/testing.ts";
 import { MapView } from "../mapView/index.ts";
+import { anyGl } from "../mapView/testing.ts";
 import { DrawnMap, noon, type Wanted } from "./drawnMap.svelte.ts";
 
 const path = "C:\\Maps\\Sample";
@@ -24,7 +25,9 @@ beforeEach(async () => {
   view = new MapView({
     read: async () => null,
     moved: () => {},
-    lost: () => {},
+    lost: (is) => {
+      if (!is) drawn.cardBack();
+    },
     changed: () => {},
     touchpad: () => false,
     flySpeed: () => 1000,
@@ -215,6 +218,62 @@ describe("the map drawn", () => {
     show();
     await vi.waitFor(() => expect(drawn.ready).toBe(true));
     expect(drawn.problem).toBe("");
+  });
+});
+
+describe("a graphics card that goes away and comes back", () => {
+  let gone: boolean;
+  let name: string;
+
+  beforeEach(() => {
+    [gone, name] = [false, "A graphics card"];
+    const answers: Record<string, () => unknown> = {
+      // Its calls fail a moment before it says that it is lost.
+      isContextLost: () => false,
+      getProgramParameter: () => !gone,
+      getParameter: () => name,
+    };
+    const { gl } = anyGl();
+    const card = new Proxy(gl, {
+      get: (all, call: string) => answers[call] ?? all[call as "flush"],
+    });
+    view.canvas.getContext = (() => card) as never;
+  });
+
+  const lose = () => {
+    gone = true;
+    view.canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
+  };
+  /** As after the end of Chrome's graphics process, which then draws without the card. */
+  const comeBack = async () => {
+    [gone, name] = [false, "SwiftShader"];
+    view.canvas.dispatchEvent(new Event("webglcontextrestored"));
+    await quiet();
+  };
+
+  it("has the map that was put on it just then drawn after all", async () => {
+    gone = true;
+    show();
+    await vi.waitFor(() => expect(drawn.isBehind).toBe(false));
+    expect(drawn.ready).toBe(false);
+    lose();
+    await comeBack();
+    expect([view.map, drawn.ready, drawn.graphics]).toEqual([String(id), true, "software"]);
+  });
+
+  it("is known not to draw any more when the browser draws without it", async () => {
+    show();
+    await vi.waitFor(() => expect(drawn.ready).toBe(true));
+    expect(drawn.graphics).toBe("card");
+    lose();
+    await comeBack();
+    expect([drawn.ready, drawn.graphics, asked("terrain.scene")]).toEqual([true, "software", 1]);
+  });
+
+  it("asks for nothing when no map is open", async () => {
+    lose();
+    await comeBack();
+    expect([drawn.ready, asked("terrain.scene")]).toEqual([false, 0]);
   });
 });
 

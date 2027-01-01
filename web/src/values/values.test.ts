@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { createRawSnippet } from "svelte";
-import { afterEach, expect, it, vi } from "vitest";
-import { Folding, NumberValue, SwitchValue, sharedBy, ValueSection } from "./index.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ObjectLists } from "../lists/index.ts";
+import { Folding, NumberValue, ObjectsBox, SwitchValue, sharedBy, ValueSection } from "./index.ts";
 
 afterEach(cleanup);
 
@@ -80,4 +81,25 @@ it("leaves a section as the user left it for the next one with its key", async (
   expect(screen.queryByText("What is in it")).toBeNull();
   folding.openAll();
   await vi.waitFor(() => expect(screen.getAllByText("What is in it")).toHaveLength(2));
+});
+
+describe("the objects of a value", () => {
+  const entry = { id: "Ahea", name: "Heal", suffix: "" };
+  const lists = { find: () => entry } as unknown as ObjectLists;
+  const ids = ["Adef", "Ahea", "Ainv"];
+  const given = { lists, label: "Abilities", kinds: ["ability" as const], ids };
+
+  it("have one taken out by a double click on its cross, and not the next, which is under the mouse by then", async () => {
+    const onset = vi.fn(() => new Promise<void>(() => {}));
+    const onopen = vi.fn();
+    render(ObjectsBox, { ...given, onset, onopen });
+    const first = (name: RegExp) => screen.getAllByRole("button", { name })[0] as HTMLElement;
+    await fireEvent.click(first(/^Take /), { detail: 1 });
+    await fireEvent.click(first(/^Take /), { detail: 2 });
+    await fireEvent.click(first(/^Heal/), { detail: 2 });
+    expect(onset.mock.calls).toEqual([[["Ahea", "Ainv"]]]);
+    expect(onopen).not.toHaveBeenCalled();
+    await fireEvent.click(first(/^Heal/), { detail: 1 });
+    expect(onopen).toHaveBeenCalledWith("ability", "Ahea");
+  });
 });

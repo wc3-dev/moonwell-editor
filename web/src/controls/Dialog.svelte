@@ -12,7 +12,7 @@
 import { Dialog } from "bits-ui";
 import type { Component, Snippet } from "svelte";
 import DialogButton from "./DialogButton.svelte";
-import { dialogOpens } from "./dialogs.ts";
+import { dialogHeld, dialogOpens } from "./dialogs.ts";
 import { icons } from "./icons.ts";
 import { t } from "./text.ts";
 
@@ -88,6 +88,8 @@ const size = $derived.by(() => {
     : "top-[120px] max-h-[calc(100%-150px)] w-[460px]";
 });
 
+const isHeld = dialogHeld();
+
 $effect(() => dialogOpens(commands));
 
 function onOpenChange(next: boolean): void {
@@ -127,6 +129,7 @@ function focusFirst(event: Event): void {
     <Dialog.Content
       bind:ref={box}
       tabindex={-1}
+      inert={isHeld() || undefined}
       onOpenAutoFocus={focusFirst}
       {onInteractOutside}
       class="fixed left-1/2 z-30 flex -translate-x-1/2 flex-col overflow-hidden {size} max-w-[calc(100%-32px)] rounded-ui border border-line bg-panel outline-none"

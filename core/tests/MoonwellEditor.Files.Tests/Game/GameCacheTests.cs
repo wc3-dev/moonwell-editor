@@ -56,6 +56,33 @@ public sealed class GameCacheTests
         }
     }
 
+    // It is JSON still, but something in it is gone.
+    [Theory]
+    [InlineData("unit")]
+    [InlineData("unit", "Fields")]
+    [InlineData("unit", "Objects")]
+    [InlineData("upgrade", "Effects")]
+    public void A_damaged_cache_is_not_used(string kind, string? part = null)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Tests", "gamedata-tests", Guid.NewGuid().ToString("N"));
+        var data = TestGame.Export;
+        var path = Cache.PathOf(data.Source, folder);
+        try
+        {
+            Cache.Write(path, data, "stamp");
+            var cache = JsonNode.Parse(File.ReadAllText(path))!;
+            var kinds = cache["Kinds"]!;
+            (part == null ? kinds : kinds[kind]!)[part ?? kind] = null;
+            File.WriteAllText(path, cache.ToJsonString());
+
+            Assert.Null(Cache.Read(path, data.Source, "stamp"));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
     // Those of other builds of the editor, of which only so many stay, and of another install, which all do.
     [Fact]
     public void Each_build_of_the_editor_has_a_file_and_those_used_last_stay()
@@ -128,10 +155,11 @@ public sealed class GameCacheTests
             data.Kind(kind).LevelField,
             data.Kind(kind).Fields,
             data.Kind(kind).Objects,
+            data.Kind(kind).Effects,
         });
         return source
-            ? JsonSerializer.Serialize(new { data.Source, data.Choices, Kinds = kinds })
-            : JsonSerializer.Serialize(new { data.Choices, Kinds = kinds });
+            ? JsonSerializer.Serialize(new { data.Source, data.GameVersion, data.Choices, data.Settings, Kinds = kinds })
+            : JsonSerializer.Serialize(new { data.Choices, data.Settings, Kinds = kinds });
     }
 }
 

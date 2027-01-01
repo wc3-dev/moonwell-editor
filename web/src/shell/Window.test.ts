@@ -54,7 +54,7 @@ const withSettings = (shell: Shell, ...commands: Command[]): Subject => ({
   settings: {
     id: "water",
     name: "Map Settings",
-    ready: () => shell.map !== null,
+    ready: () => shell.map !== null && !shell.opening,
     groups: [{ entries: [{ id: "depth", name: "Depth", icon: icons.water }] }],
     shown: "depth",
     show: vi.fn(),
@@ -748,6 +748,48 @@ describe("while another map opens", () => {
     expect(remove.run).toHaveBeenCalledOnce();
   });
 
+  it("the settings show the preferences alone, and then what showed before", async () => {
+    const { shell } = await showWindow({}, undefined, (shell) => [
+      aSubject("showTerrain", "Terrain Editor"),
+      withSettings(shell),
+    ]);
+    await shell.session.open("A");
+    shell.showSettings("water");
+    await screen.findByText("Deep water");
+    const opening = shell.session.open("B");
+    await isOpening(shell);
+    flushSync();
+    expect([tab("Map Settings").disabled, screen.queryByText("Deep water")]).toEqual([true, null]);
+    await opening;
+    flushSync();
+    expect(tab("Map Settings").disabled).toBe(false);
+    screen.getByText("Deep water");
+  });
+
+  it.each(["dialogs", "stage"])(
+    "a page's dialog takes no click, also one of its %s",
+    async (part) => {
+      const children = createRawSnippet(() => ({ render: () => "<button>Delete them</button>" }));
+      const dialog = view(
+        Dialog as never,
+        { title: "Files", oncancel: () => {}, children } as never,
+      );
+      const subject = aSubject("showTerrain", "Terrain Editor");
+      const { shell } = await showWindow({}, undefined, [
+        part === "stage"
+          ? { ...subject, page: { ...subject.page, stage: dialog } }
+          : { ...subject, dialogs: dialog },
+      ]);
+      await shell.session.open("A");
+      const opening = shell.session.open("B");
+      flushSync();
+      expect(button("Delete them").closest("[inert]")).not.toBeNull();
+      await opening;
+      flushSync();
+      expect(button("Delete them").closest("[inert]")).toBeNull();
+    },
+  );
+
   it("what had the focus gets it back", async () => {
     const { shell } = await showWindow({ "map.saveAs": saved });
     await shell.session.open("A");
@@ -909,6 +951,27 @@ describe("the menus", () => {
 
   const menu = () => document.querySelector("[role='menu']");
   const menuHasFocus = () => waitFor(() => expect(document.activeElement).toBe(menu()));
+
+  it("ask nothing of what they hung from once they are closed, as by a double click beside them", async () => {
+    const beside = { button: 0, clientX: 500, clientY: 500 };
+    const faults: string[] = [];
+    const onerror = (event: ErrorEvent) => {
+      faults.push(event.message);
+      event.preventDefault();
+    };
+    window.addEventListener("error", onerror);
+    await showWindow();
+    for (let between = 0; between < 24; between += 2) {
+      await fireEvent.click(button("File"));
+      await menuHasFocus();
+      await fireEvent.pointerDown(document.body, beside);
+      await new Promise((go) => setTimeout(go, between));
+      await fireEvent.pointerDown(document.body, beside);
+      await waitFor(() => expect(menu()).toBeNull());
+    }
+    window.removeEventListener("error", onerror);
+    expect(faults).toEqual([]);
+  });
 
   it("change under the mouse, and the click that comes with it leaves the new one open", async () => {
     await showWindow();

@@ -8,6 +8,9 @@ public sealed class OldMapsTests
     private const EditorVersion Last12 = (EditorVersion)6059;
     private const EditorVersion First24 = (EditorVersion)6060;
 
+    // The first format that says that a script is Lua, as this map's is.
+    private const MapInfoFormatVersion FirstWithLua = MapInfoFormatVersion.v28;
+
     [Theory]
     [InlineData(Last12, 24)]
     [InlineData(Last12, 27)]
@@ -43,6 +46,51 @@ public sealed class OldMapsTests
         var pasted = await map.Paste();
 
         Assert.Equal(24, (await map.Properties(pasted)).GetProperty("owner").GetInt32());
+    }
+
+    // The water's edge came with 3.0, so the info gets the format of that and names its World Editor.
+    [Fact]
+    public async Task A_creep_stays_one_when_a_setting_raises_the_info()
+    {
+        using var map = await ScriptedMap.Open();
+        await map.SavedBy(Last12, FirstWithLua);
+        var creep = await map.Place("hfoo", 24);
+        Assert.Equal("", await map.Save());
+        Assert.Contains("function CreateNeutralHostile()", map.Script);
+
+        await map.Page.Ask(
+            "mapSettings.set", new { sheet = "water", values = new[] { new { field = "waterEdge", level = 0, value = "40" } } });
+        await map.Copy(creep);
+        await map.Paste();
+
+        for (var times = 0; times < 2; times++)
+        {
+            // What the note says is of other parts of the script, which a newer World Editor wrote.
+            await map.Save();
+            Assert.Contains("function CreateNeutralHostile()", map.Script);
+            Assert.DoesNotContain("ForPlayer12", map.Script);
+            await map.Reopen();
+            var owners = (await map.Page.Things()).Where(thing => thing.Look.GetProperty("typeId").GetString() == "hfoo")
+                .Select(thing => thing.Look.GetProperty("owner").GetInt32());
+            Assert.Equal(Enumerable.Repeat(24, 2 + times), owners);
+            await map.Place("hfoo", 24, x: 512 + (256 * times));
+        }
+    }
+
+    [Fact]
+    public async Task A_thirteenth_player_can_have_units()
+    {
+        using var map = await ScriptedMap.Open();
+        await map.SavedBy(Last12, FirstWithLua);
+
+        await map.Page.Ask("mapSettings.setPlayers", new { players = new[] { new { number = 12, controller = "user" } } });
+        await map.Place("hfoo", 12);
+
+        await map.Save();
+        Assert.Contains("function CreateUnitsForPlayer12()", map.Script);
+        await map.Reopen();
+        Assert.Contains(await map.Page.Things(), thing =>
+            (thing.Look.GetProperty("kind").GetString(), thing.Look.GetProperty("owner").GetInt32()) == ("startLocation", 12));
     }
 
     // In the file of such a map, 12 to 15 are the neutral players.

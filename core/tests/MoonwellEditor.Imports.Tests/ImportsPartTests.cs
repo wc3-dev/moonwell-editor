@@ -137,6 +137,21 @@ public sealed class ImportsPartTests : IDisposable
         Assert.Equal([1], OnDisk(Sword));
     }
 
+    // It counts bytes, as the time depends on the machine.
+    [Fact]
+    public void To_replace_many_files_does_not_grow_with_the_square_of_their_number()
+    {
+        var (map, imports) = Open();
+        var paths = Enumerable.Range(0, 1000).Select(number => $@"war3mapImported\BTN{number}.blp").ToList();
+        map.Do(imports, edit => paths.ForEach(path => imports.Put(edit, path, [1])));
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        map.Do(imports, edit => paths.ForEach(path => imports.Put(edit, path, [2], replace: true)));
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 50_000_000);
+        Assert.All(paths, path => Assert.Equal([2], imports.ReadImport(path)));
+    }
+
     [Fact]
     public void A_path_that_no_file_can_have_is_refused_and_nothing_is_moved()
     {
@@ -201,6 +216,34 @@ public sealed class ImportsPartTests : IDisposable
 
         (string, ImportMode, bool, string, ImportKind) PartsOf(string path) =>
             files[path] is var file ? (file.Name, file.Mode, file.Teen, file.Locale, file.Kind) : default;
+    }
+
+    // This editor wrote such a list before 0.5 was finished. World Editor's can have the other one, when a user imported it once.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_post_processing_file_is_no_import_and_goes_from_the_list(bool archive)
+    {
+        const string PostProcessing = "war3mapPostProcessing.txt";
+        Open(archive);
+        MapStore.Open(_files.Map).Write(
+            [(ImportList.FileName, ListOf("war3mapMisc.txt", Shield, PostProcessing)), (Shield, [4]), (PostProcessing, [5]), ("war3mapMisc.txt", [6])]);
+        var (map, imports) = Open(MapStore.Open(_files.Map));
+        Assert.Contains(Shield, Paths(imports));
+        Assert.DoesNotContain(PostProcessing, Paths(imports));
+        Assert.Equal(ImportsError.NoFile, Refused(() => map.Do(imports, edit => imports.Remove(edit, [PostProcessing]))));
+        Assert.Empty(map.Save().Written);
+
+        // The archive has one more file, which was not in the list.
+        string[] others = archive ? [@"Moonwell\hello.txt"] : [];
+        Put(map, imports, Sword, [1]);
+        map.Save();
+
+        Assert.Equal(["war3mapMisc.txt", Shield, .. others, Sword], Listed());
+        map.Undo();
+        map.Save();
+        Assert.Equal(["war3mapMisc.txt", Shield, .. others], Listed());
+        Assert.Equal([5], OnDisk(PostProcessing));
     }
 
     [Theory]

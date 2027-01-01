@@ -27,11 +27,8 @@ internal sealed partial class Script
         var author = Lines.FindIndex(line => line.StartsWith(AuthorStart, StringComparison.Ordinal));
         if (author > NameLine && author < end)
         {
-            Lines[NameLine] = $"// {OneLine(heading.Name)}";
-            Lines[author] = AuthorStart + OneLine(heading.Author);
+            Lines[NameLine] = $"// {ScriptCode.OneLine(heading.Name)}";
+            Lines[author] = AuthorStart + ScriptCode.OneLine(heading.Author);
         }
     }
-
-    // The rest of a text with a line break would be code.
-    private static string OneLine(string text) => text.ReplaceLineEndings(" ");
 }

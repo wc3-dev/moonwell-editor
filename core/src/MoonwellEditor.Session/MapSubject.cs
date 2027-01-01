@@ -255,7 +255,7 @@ public sealed class MapSubject(
         // A map can lack any file, so a folder that is gone would be read as a map with nothing in it.
         if (!IsThere(map.Store))
         {
-            throw new RefusedException(MapError.MapFile, Texts.Get("map.nothingAt", ("path", map.Store.Path)));
+            throw new RefusedException(MapError.MapFile, CutOffSave.NothingAt(map.Store.Path));
         }
 
         var read = Read(map.Store);

@@ -10,20 +10,21 @@ namespace MoonwellEditor.Session;
 internal static class MeleeMark
 {
     /// <summary>
-    /// Puts the info with the right mark into a save that writes anything, after all the parts have put theirs: a part that puts the
-    /// info itself has the mark of when the map was opened. The mark stays as it is on disk when something that counts cannot be read,
-    /// and all of the info does when it cannot be written.
+    /// Puts the info with the right mark into a save that writes anything, once, after all the parts that count have put theirs: a part that
+    /// puts the info itself has the mark of when the map was opened. The mark stays as it is on disk when something that counts cannot be
+    /// read, and all of the info does when it cannot be written.
     /// </summary>
     /// <param name="save">The save.</param>
     /// <param name="parts">The map's parts, each of which says what it has that counts (<see cref="IMapPart.AgainstMelee"/>).</param>
     /// <param name="writeProblem">Why a file of the map cannot be written, by its name; null when it can.</param>
     public static void Write(SaveFiles save, IReadOnlyList<IMapPart> parts, Func<string, string?> writeProblem)
     {
-        if (save.Written.Count == 0 || MeleeInfo.Read(save.Read(MeleeInfo.FileName)) is not { } info)
+        if (save.IsMarked || save.Written.Count == 0 || MeleeInfo.Read(save.Read(MeleeInfo.FileName)) is not { } info)
         {
             return;
         }
 
+        save.IsMarked = true;
         var was = (MeleeInfo.Read(save.Before(MeleeInfo.FileName)) ?? info).Marked;
         var against = Against(save, info, parts, onlyWhether: !was);
         var isMelee = against == null ? was : against.Count == 0;

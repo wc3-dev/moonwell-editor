@@ -121,6 +121,35 @@ public sealed class UndoTests
         Assert.Empty(map.Save().Written);
     }
 
+    [InstallFact]
+    public void Undo_and_redo_of_a_field_whose_id_has_three_letters()
+    {
+        using var files = TempMap.Of("we-3.0");
+        var map = OpenedMap.Open(files.Map);
+        var states = new List<List<string>> { map.Snapshot() };
+        foreach (var value in new[] { "0.5", "0.6", null })
+        {
+            map.Set(ObjectKind.Ability, "Acrs", "Crs", 1, value);
+            states.Add(map.Snapshot());
+        }
+
+        Assert.Equal(states[0], states[3]);
+        for (var i = 0; i < 2; i++)
+        {
+            foreach (var state in Enumerable.Reverse(states).Skip(1))
+            {
+                Assert.True(map.Undo());
+                Assert.Equal(state, map.Snapshot());
+            }
+
+            foreach (var state in states.Skip(1))
+            {
+                Assert.True(map.Redo());
+                Assert.Equal(state, map.Snapshot());
+            }
+        }
+    }
+
     [Fact]
     public void Undo_of_a_modification_taken_away_keeps_a_duplicate()
     {

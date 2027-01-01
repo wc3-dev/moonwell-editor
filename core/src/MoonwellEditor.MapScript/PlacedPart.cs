@@ -37,6 +37,11 @@ internal abstract class PlacedPart
     /// </summary>
     protected virtual int Block => 0;
 
+    /// <summary>
+    /// The native whose call its own lines follow after a blank line, for a part that can have none at all; null for any other.
+    /// </summary>
+    protected virtual string? Before => null;
+
     /// <summary>What World Editor writes for the files; nothing when they make nothing.</summary>
     /// <param name="files">The files.</param>
     /// <param name="names">The placed things that have a variable.</param>
@@ -99,14 +104,22 @@ internal abstract class PlacedPart
         var places = script.CallsIn(function, natives);
         if (places.Count != written.Count)
         {
-            if (places.Count <= Block || written.Count <= Block || places[^1] - places[Block] != places.Count - 1 - Block)
+            var count = places.Count - Block;
+            var before = Before == null ? [] : script.CallsIn(function, [Before]);
+            if (before.Count == 0 && (count <= 0 || written.Count <= Block))
             {
                 return false;
             }
 
-            var indent = IndentOf(script.Lines[places[Block]]);
-            script.Lines.RemoveRange(places[Block], places.Count - Block);
-            script.Lines.InsertRange(places[Block], written.Skip(Block).Select(line => indent + line.TrimStart()));
+            var from = count > 0 ? places[Block] : before[^1] + (script.Lines[before[^1] + 1].Length == 0 ? 2 : 1);
+            if (count > 0 && places[^1] - from != count - 1)
+            {
+                return false;
+            }
+
+            var indent = IndentOf(script.Lines[count > 0 ? from : before[^1]]);
+            script.Lines.RemoveRange(from, count);
+            script.Lines.InsertRange(from, written.Skip(Block).Select(line => indent + line.TrimStart()));
             (places, written) = ([.. places.Take(Block)], [.. written.Take(Block)]);
         }
 
