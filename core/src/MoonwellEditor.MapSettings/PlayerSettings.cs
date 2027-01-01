@@ -50,7 +50,7 @@ internal sealed class PlayerSettings(OpenMap map)
         }
 
         return new PlayersView(
-            map.Store.WriteProblem(MapInfo.FileName),
+            _terrain.InfoProblem,
             info.MapFlags.HasFlag(MapFlags.UseCustomForces),
             info.MapFlags.HasFlag(MapFlags.FixedPlayerSettingsForCustomForces),
             [

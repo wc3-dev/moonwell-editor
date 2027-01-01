@@ -13,6 +13,15 @@ public sealed partial class TerrainPart
     /// </summary>
     public MapInfo? Info => InfoNow();
 
+    /// <summary>
+    /// Why it cannot be edited; null when it can. Like the info itself, it does not take the rest of the terrain.
+    /// </summary>
+    public string? InfoProblem =>
+        _files.IsValueCreated ? ReadOnly(MapInfo.FileName)
+        : _map.Store.WriteProblem(MapInfo.FileName) ?? (Info is { } info && !FileBytes.Same(BytesOf(info), _map.Store.Read(MapInfo.FileName))
+            ? Texts.Get("terrain.notExact", ("name", MapInfo.FileName))
+            : null);
+
     /// <summary>Whether it is another one than on disk.</summary>
     public bool InfoDiffers => _held && _outputs.Value.InfoDiffers();
 

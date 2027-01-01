@@ -182,6 +182,22 @@ public sealed class InfoSheetTests : IDisposable
     }
 
     [Fact]
+    public void An_info_that_cannot_be_written_back_says_so_before_an_edit_and_after_it()
+    {
+        _map.PutInfo(info => info.MapAuthor = "ABCDEF");
+        var bytes = MapStore.Open(_map.Location).Read("war3map.w3i")!;
+        bytes[bytes.AsSpan().IndexOf("ABCDEF"u8)] = 0xE9;
+        _map.Put("war3map.w3i", bytes);
+
+        string?[] before = [_map.Sheets.View(SettingSheet.Description).ReadOnly, _map.Players.View().ReadOnly, _map.Technology.View().ReadOnly];
+        var refused = Assert.Throws<RefusedException>(() => _map.Set(SettingSheet.Description, "name", "Another"));
+
+        Assert.All(before, why => Assert.Equal(refused.Message, why));
+        Assert.Equal(refused.Message, _map.Sheets.View(SettingSheet.Description).ReadOnly);
+        Assert.Null(_map.Sheets.View(SettingSheet.Constants).ReadOnly);
+    }
+
+    [Fact]
     public void A_text_that_is_emptied_names_no_entry()
     {
         _map.Put("war3map.wts", "STRING 7\r\n{\r\nBefore\r\n}\r\n");

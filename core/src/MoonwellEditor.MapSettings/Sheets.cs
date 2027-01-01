@@ -41,7 +41,7 @@ internal sealed class Sheets(OpenMap map)
 
         var latest = Latest(info);
         return new SheetView(
-            map.Store.WriteProblem(MapInfo.FileName),
+            _terrain.InfoProblem,
             [
                 .. SettingsOf(sheet).Select((setting, place) => (Setting: setting, Place: place)).Where(each => each.Setting.Counts(latest))
                     .Select(each => ViewOf(each.Setting, each.Place, each.Setting.Get(latest))),
