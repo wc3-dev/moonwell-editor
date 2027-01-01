@@ -133,6 +133,16 @@ public sealed class SettingsFolderTests : IDisposable
     }
 
     [Theory]
+    [InlineData("""{ "game.folder": "D:\\Games\\\ud83d\uDE00\\ud83d" }""", "D:\\Games\\\ud83d\uDE00\\ud83d")]
+    [InlineData("""{ "game.folder": "D:\\\ud83d\\\ude00" }""", "D:\\\ufffd\\\ufffd")]
+    public void Only_half_a_letter_is_read_as_another(string text, string folder)
+    {
+        Put("settings.json", text);
+
+        Assert.Equal(folder, Open().GameFolder);
+    }
+
+    [Theory]
     [InlineData("""{ "editor.reopenLastMap": true }""", true)]
     [InlineData("""{ "editor.reopenLastMap": true, /* a comment */ }""", true)]
     [InlineData("""{ "editor.reopenLastMap": false }""", false)]
@@ -277,6 +287,28 @@ public sealed class SettingsFolderTests : IDisposable
 
         Assert.Equal([@"C:\Maps\C"], settings.RecentMaps);
         Assert.False(File.Exists(StateFile + ".bak"));
+    }
+
+    // JSON can have half a letter (of a pair of surrogates), which no text of ours can.
+    [Theory]
+    [InlineData("""{ "game.folder": "D:\ud83d", "editor.reopenLastMap": true }""", "{}")]
+    [InlineData("""{ "game.graphicsMode": "\ud800", "editor.reopenLastMap": true }""", "{}")]
+    [InlineData("""{ "\udc00": 1, "editor.reopenLastMap": true }""", """{ "\ud800": 1, "recentMaps": [] }""")]
+    [InlineData("""{ "editor.reopenLastMap": true }""", """{ "recentMaps": ["D:\\Maps\\\ud83d.w3x", "D:\\Maps\\Arena.w3x"] }""")]
+    [InlineData("""{ "editor.reopenLastMap": true }""", """{ "lastTheme": { "vars": { "--background-gutter": "\ud800" } } }""")]
+    public void Half_a_letter_in_a_file_does_not_stop_the_editor(string text, string state)
+    {
+        Put("settings.json", text);
+        Put("state.json", state);
+        var settings = Open();
+        Assert.True(settings.ReopenLastMap);
+        _ = (settings.GameFolder, settings.GraphicsMode, settings.LastColors, settings.LastMap, settings.FindRecentMaps());
+
+        settings.RememberMap(@"D:\Maps\Other.w3x");
+        settings.SetState("a", Value("1"));
+
+        Assert.Equal(@"D:\Maps\Other.w3x", Open().RecentMaps[0]);
+        Assert.Equal([StateFile], Directory.GetFiles(Folder, "state*"));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace MoonwellEditor.Settings;
 
@@ -6,7 +7,7 @@ namespace MoonwellEditor.Settings;
 /// Reads JSON that a person edits: comments and trailing commas are allowed, as VS Code reads its own files. Of a key written twice the
 /// last one counts, as it does for the page.
 /// </summary>
-internal static class LenientJson
+internal static partial class LenientJson
 {
     private static readonly JsonDocumentOptions Options = new()
     {
@@ -32,7 +33,7 @@ internal static class LenientJson
     {
         try
         {
-            using var document = JsonDocument.Parse(json, Options);
+            using var document = JsonDocument.Parse(Readable(json), Options);
             return document.RootElement.Clone();
         }
         catch (JsonException)
@@ -40,4 +41,12 @@ internal static class LenientJson
             return null;
         }
     }
+
+    // JSON can have half a letter (of a pair of surrogates), at which the reader throws only once it is asked for the text.
+    private static string Readable(string json) =>
+        Escape().Replace(json, escape => escape.Groups["half"].Success ? @"\ufffd" : escape.Value);
+
+    // A whole pair, half of one, or any other escape: what stands behind a backslash that is a letter of the text itself is none.
+    [GeneratedRegex(@"\\ud[89ab][0-9a-f]{2}\\ud[c-f][0-9a-f]{2}|(?<half>\\ud[89a-f][0-9a-f]{2})|\\.", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Escape();
 }
