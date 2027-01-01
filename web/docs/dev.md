@@ -267,8 +267,8 @@ the page asks the development host for few at a time.
   their rows (`gl/land.ts`). So are the copies of the models (`gl/batches.ts`, `gl/copies.ts`), and the light of the cliffs
   (`gl/seams.ts`). So nothing blinks, and a step of the brush takes some 20 ms on a map with 45,000 things (measured 2026-12-24).
 - **The renderer can be made again at any time.** The graphics card may take the canvas's context away, and a map that is read
-  again, or looks another way, needs another. `GlHost` then makes a new `MapRenderer` from the view's `Shown`, so everything it
-  draws has to be in there.
+  again, or needs other files for its ground or its water, needs another. `GlHost` then makes a new `MapRenderer` from the view's
+  `Shown`, so everything it draws has to be in there.
 - **A graphics card that is lost twice within two minutes** has too much to do. The terrain page then sets the graphics mode to Classic, in the
   user's settings too, and says so over the map (`terrain/card.svelte.ts`). The browser itself would give the page no WebGL any more
   from the second time on: the window has it not do that (`PageView` in the app).

@@ -371,7 +371,8 @@ export class WaterLayer {
   constructor(
     private readonly gl: WebGL2RenderingContext,
     private readonly land: Land,
-    private readonly look: WaterLook,
+    /** How it looks. Another look may take its place as long as that has the same texture and frames. */
+    public look: WaterLook,
     private readonly pbr: boolean,
   ) {
     this.program = program(gl, sources);

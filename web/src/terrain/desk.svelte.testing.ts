@@ -85,6 +85,7 @@ export async function openTerrain(given: Given = {}) {
     tilesetName: "Lordaeron Summer",
     textures: [],
     cliffs: [],
+    water: {},
     regions,
     cameras,
     problems: [],

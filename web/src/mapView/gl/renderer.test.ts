@@ -6,6 +6,7 @@ import { allLayers } from "../layers.ts";
 import type { Shown } from "../shown.ts";
 import { readTerrain, wholeOf } from "../terrain.ts";
 import { footman, terrainBytes } from "../testing.ts";
+import type { DecalLayer } from "./decals.ts";
 import { FlatPass } from "./flat.ts";
 import { FogPass } from "./fogPass.ts";
 import { GroundLayer } from "./ground.ts";
@@ -102,6 +103,35 @@ it.each([
     // They are there now.
     await paint(6);
     expect(await frames()).toEqual(wanted);
+  },
+);
+
+it.each(["sd", "hd", "de"] as const)(
+  "has the water take another look with the pictures it has, in %s",
+  async (mode) => {
+    const shown = dry(mode);
+    shown.terrain.tiles[5] = water;
+    const read = async (path: string) => {
+      asked.push(path);
+      return null;
+    };
+    const renderer = new MapRenderer(
+      anyGl().gl,
+      shown,
+      { read, redraw: () => {}, changed: () => {} },
+      [0, 0],
+    );
+    await renderer.allLoaded();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    asked = [];
+    const blue = { ...shown.scene.water, tint: 0xff0000ff };
+    shown.scene = { ...shown.scene, water: blue };
+    const all = { ground: "all", cliffs: true, things: true, marks: true, pathing: true } as const;
+    await renderer.take(all, [0, 0]);
+    const layers = renderer as unknown as { water: WaterLayer; waterShadows: DecalLayer | null };
+    expect(layers.water.look).toBe(blue);
+    expect(layers.waterShadows?.water).toBe(mode === "sd" ? blue : undefined);
+    expect(asked).toEqual([]);
   },
 );
 
