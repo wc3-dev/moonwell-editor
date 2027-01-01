@@ -4410,7 +4410,7 @@ export type TypeLimits = {
   cellsX: number;
   /** The same along y. */
   cellsY: number;
-  /** How it turns. An uprooted building faces any way, but its texture always lies the same. */
+  /** How it turns. A building faces any way, but its texture always lies the same. */
   turns: Turning;
   /** What the game makes of its scale; null for one that is as large as its file says. */
   scales: ScaleLimits | null;

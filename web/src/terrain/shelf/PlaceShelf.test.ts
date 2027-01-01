@@ -62,13 +62,13 @@ it("shows the type to place more of, whatever the types are filtered by", async 
   expect(areas.shelf().queryByRole("option", { name: "Footman" })).toBeNull();
 });
 
-it("has no facing to set for a type that faces one way, as a building does", async () => {
+it("has no facing to set for a type that faces one way, as some bridges do", async () => {
   let fixedFacing = 270;
   desk = await openTerrain({
     answers: {
       "terrain.placeType": () =>
         answered({
-          ...{ name: "Farm", leastScale: 1, mostScale: 1, cellsX: 4, cellsY: 4, fixedFacing },
+          ...{ name: "Bridge", leastScale: 1, mostScale: 1, cellsX: 4, cellsY: 4, fixedFacing },
           samples: [footman({ number: 0 })],
         }),
     },
@@ -76,12 +76,12 @@ it("has no facing to set for a type that faces one way, as a building does", asy
   showAreas(desk);
   desk.editor.use("place");
   const pick = async (typeId: string) => {
-    desk.editor.tools.placing = { kind: "unit", typeId, owner: 0 };
+    desk.editor.tools.placing = { kind: "destructable", typeId, owner: 0 };
     await vi.waitFor(() => expect(desk.editor.offers.placeType).not.toBeNull());
     flushSync();
     return areas.shelf().queryByRole("textbox", { name: "Facing" }) !== null;
   };
-  expect(await pick("hhou")).toBe(false);
+  expect(await pick("YT18")).toBe(false);
   fixedFacing = -1;
-  expect(await pick("hfoo")).toBe(true);
+  expect(await pick("LTlt")).toBe(true);
 });

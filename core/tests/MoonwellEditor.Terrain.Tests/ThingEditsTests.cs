@@ -398,7 +398,7 @@ public sealed class ThingEditsTests
         PlaceType TypeOf(ThingKind kind, string id) => map.Terrain.PlaceType(new PlaceTypeArgs(GraphicsMode.Sd, kind, id, 3));
 
         var farm = TypeOf(ThingKind.Unit, "hhou");
-        Assert.Equal((4, 4, 270f), (farm.CellsX, farm.CellsY, farm.FixedFacing));
+        Assert.Equal((4, 4, -1f), (farm.CellsX, farm.CellsY, farm.FixedFacing));
         Assert.Equal((0f, 0f, 0f, 3), (farm.Samples[0].X, farm.Samples[0].Y, farm.Samples[0].Z, Assert.Single(farm.Samples).Player));
 
         Assert.Equal((x, y), map.PlaceOf(map.Place(ThingKind.Unit, "hhou", x + 20, y - 25)));

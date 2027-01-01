@@ -28,6 +28,7 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - Preferences is a tab of the Settings window. It has a menu at its left in place of tabs, and stays the same size whichever part shows.
 - The Map menu is the Tools menu, with Find and Replace, Cliff Levels and Heights, and Update Minimap. The item tables and random groups are
   in the contents of the Terrain Editor, where they were too.
+- Buildings can be turned again, and placed with the facing you choose. The ground they take up stays the same, as in the game.
 
 ### Fixed
 
