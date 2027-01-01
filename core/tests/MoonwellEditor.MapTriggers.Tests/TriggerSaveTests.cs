@@ -202,6 +202,44 @@ public sealed class TriggerSaveTests
         Assert.Equal(script, map.Script);
     }
 
+    // World Editor saves such a map with both, which JASS does not compile with.
+    [InstallTheory]
+    [InlineData("Maps/FrozenThrone/(2)EchoIsles.w3x")]
+    [InlineData("Maps/FrozenThrone/Community/2023Season2/(2)EchoIsles_S2_v2.2.w3x")]
+    public void Two_triggers_with_one_name_in_the_script_stay_out_until_one_has_another(string path)
+    {
+        using var map = EditedMap.Of(path);
+        var other = 0;
+        map.Triggers.Edit(edits =>
+        {
+            foreach (var name in new[] { "Kill it", "Another" })
+            {
+                other = edits.Add(TriggerItemKind.Trigger, 0);
+                edits.Rename(other, name);
+                edits.AddFunction(other, new FunctionPlace(), FunctionKind.Action, "DoNothing");
+            }
+        });
+        map.Save();
+        using var reader = new BinaryReader(new MemoryStream(map.OnDisk("war3map.wtg")!));
+        var file = reader.ReadMapTriggers(War3Net.Build.Script.TriggerData.Default);
+        file.TriggerItems.Single(item => item.Name == "Another").Name = "Kill_it";
+        using var bytes = new MemoryStream();
+        using var writer = new BinaryWriter(bytes);
+        writer.Write(file);
+        map.Map.Store.Write([("war3map.wtg", bytes.ToArray())]);
+        map.Reopen();
+        var script = map.Script;
+
+        map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        Assert.Contains("\"Kill it\" and \"Kill_it\" have the same name in the script", map.Save(), StringComparison.Ordinal);
+        Assert.Equal(script, map.Script);
+
+        map.Triggers.Edit(edits => edits.Rename(other, "Kill it too"));
+        Assert.Equal("", map.Save());
+        Assert.Contains("function InitTrig_Kill_it_too", map.Script, StringComparison.Ordinal);
+        Assert.DoesNotContain("InitTrig_Another", map.Script, StringComparison.Ordinal);
+    }
+
     // A protected map's triggers are in its script alone. The first save gives it trigger files with the new ones.
     [InstallFact]
     public void A_map_without_trigger_files_keeps_the_triggers_in_its_script_through_every_save()

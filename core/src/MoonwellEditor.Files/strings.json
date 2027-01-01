@@ -543,6 +543,7 @@
   "trigger.ownCode": "\"{trigger}\" has code of its own, which stays in the language that it is written in: {code}",
   "trigger.ownScript": "The map has scripts of its own in the triggers. World Editor changes a map's script language only without them.",
   "trigger.tooDeep": "\"{trigger}\" has more than {most} functions or array indexes inside each other.",
+  "trigger.twins": "\"{one}\" and \"{other}\" have the same name in the script, so one of them needs another",
   "trigger.unpaired": "The map has {triggers} triggers but {texts} custom texts, so they are shown read only.",
   "trigger.unreadable": "The triggers could not be read: {reason}",
   "trigger.vJass": "the map's own code is vJass, which World Editor's JassHelper has to turn into the script",

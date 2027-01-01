@@ -777,6 +777,7 @@ saved all the same. More kinds of code stay out:
   told by its own words, and all else is parsed, with the line in the note. War3Net's parser takes a `local` anywhere and a value from a
   function that returns nothing, which the game does not, and does not know the operator `%`, which it does.
 - The user's own JASS that calls a function which neither the script nor the game has (`TriggerCode.Calls`).
+- Two triggers whose names are one in the script, such as "Kill it" and "Kill_it", which World Editor allows (`TriggerScript.Of`).
 - Code that names a region, a camera or a sound the script does not have (`TriggerCode.Needed`), as when that part stayed behind
   before the map was opened: the game would not start the map. In JASS that goes for every variable the code uses and nothing
   declares, such as one that was renamed (`TriggersPut.Undeclared`). Lua takes such a name for nothing, and Blizzard's own maps go by
