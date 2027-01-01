@@ -71,10 +71,13 @@ public sealed partial class ObjectsPart
         {
             foreach (var skin in new[] { false, true })
             {
-                foreach (var mod in found.Entry(skin)?.Mods.ToList() ?? [])
+                foreach (var entry in EntriesOf(kind, found, skin))
                 {
-                    fields.Add(mod.FieldId());
-                    RemoveMod(edit, kind, skin, found.Entry(skin)!, mod);
+                    foreach (var mod in entry.Mods.ToList())
+                    {
+                        fields.Add(mod.FieldId());
+                        RemoveMod(edit, kind, skin, entry, mod);
+                    }
                 }
             }
         }, about: new EditedObject(kind, id));
@@ -303,14 +306,22 @@ public sealed partial class ObjectsPart
         RemoveMod(edit, target, skin: true);
     }
 
-    // Removes it from one file, all of them should the file hold several: the one before would count again.
+    // Removes it from one file, all of them should the file hold several: another one would count again.
     private void RemoveMod(Edit edit, FieldTarget target, bool skin)
     {
-        while (target.Found?.Entry(skin) is { } entry && entry.Last(target.Field.Id, target.Level) is { } mod)
+        foreach (var entry in target.Found is { } found ? EntriesOf(target.Kind, found, skin) : [])
         {
-            RemoveMod(edit, target.Kind, skin, entry, mod);
+            while (entry.Last(target.Field.Id, target.Level) is { } mod)
+            {
+                RemoveMod(edit, target.Kind, skin, entry, mod);
+            }
         }
     }
+
+    // All the entries of an object in a file, of which the first counts: one that another program wrote can have several.
+    private List<ObjectEntry> EntriesOf(ObjectKind kind, MapObject found, bool skin) => _kinds[kind].File(skin) is not { } file ? []
+        : found.Custom ? [.. file.Custom.Where(entry => entry.Id == found.Id)]
+        : [.. file.Original.Where(entry => entry.BaseId == found.Id)];
 
     // Removes a modification from an object's entry in a file. A change to a standard object that is left with no modifications goes
     // too. The undo puts that very modification back where it was, so the record keeps its order and a second one of the field is
