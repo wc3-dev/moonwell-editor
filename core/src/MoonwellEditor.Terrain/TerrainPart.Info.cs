@@ -1,6 +1,8 @@
 using MoonwellEditor.Files;
 using MoonwellEditor.Session;
+using War3Net.Build.Common;
 using War3Net.Build.Extensions;
+using War3Net.Build.Info;
 using MapInfo = War3Net.Build.Info.MapInfo;
 
 namespace MoonwellEditor.Terrain;
@@ -67,6 +69,17 @@ public sealed partial class TerrainPart
 
     /// <summary>An info that is the same and can be changed.</summary>
     public static MapInfo CopyOf(MapInfo info) => ReadInfo(BytesOf(info));
+
+    /// <summary>
+    /// Whether the file of an info ends after its forces, as that of a protected map does, where technology, upgrades, random groups and
+    /// item tables would follow. War3Net writes it so again, without those that it was given since.
+    /// </summary>
+    public static bool EndsEarly(MapInfo info)
+    {
+        var more = CopyOf(info);
+        more.UpgradeData.Add(new UpgradeData { Players = new Bitmask32(0) });
+        return CopyOf(more).UpgradeData.Count == 0;
+    }
 
     // Whether the info now is another one than that on disk once the one or the other has some of both.
     private bool InfoDiffers(Func<MapInfo, MapInfo, MapInfo> mixed) =>

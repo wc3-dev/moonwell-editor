@@ -38,7 +38,7 @@ internal sealed class TechnologySettings(OpenMap map)
 
         var players = PlayerSettings.PlayersOf(info).Select(player => player.Id).Order().ToList();
         return new TechnologyView(
-            _terrain.InfoProblem,
+            _terrain.InfoProblem ?? CutOf(info),
             [.. Flags.Where(flag => info.MapFlags.HasFlag(flag.Flag)).Select(flag => flag.Kind)],
             players,
             [
@@ -60,7 +60,7 @@ internal sealed class TechnologySettings(OpenMap map)
     }
 
     /// <summary>Has the map change nothing of a kind of technology any more.</summary>
-    public void Reset(TechnologyKind kind) => _part.EditInfo((_, info) =>
+    public void Reset(TechnologyKind kind) => Edit(info =>
     {
         info.MapFlags &= ~Flags.Single(each => each.Kind == kind).Flag;
         switch (kind)
@@ -75,7 +75,7 @@ internal sealed class TechnologySettings(OpenMap map)
     });
 
     /// <summary>Says whether players have units, items or abilities.</summary>
-    public void Set(SetTechArgs args) => _part.EditInfo((_, info) =>
+    public void Set(SetTechArgs args) => Edit(info =>
     {
         Check(info, args.Players);
         foreach (var id in args.Ids)
@@ -107,7 +107,7 @@ internal sealed class TechnologySettings(OpenMap map)
     });
 
     /// <summary>Says what players have of upgrades.</summary>
-    public void Set(SetUpgradesArgs args) => _part.EditInfo((_, info) =>
+    public void Set(SetUpgradesArgs args) => Edit(info =>
     {
         Check(info, args.Players);
         foreach (var (id, only) in args.Upgrades)
@@ -136,6 +136,19 @@ internal sealed class TechnologySettings(OpenMap map)
         info.UpgradeData.RemoveAll(upgrade => upgrade.Players == 0);
         info.MapFlags |= MapFlags.UseCustomUpgrades;
     });
+
+    private void Edit(Action<MapInfo> change) => _part.EditInfo((_, info) =>
+    {
+        if (CutOf(info) is { } cut)
+        {
+            throw new RefusedException(MapSettingsError.MapSettingsFile, cut);
+        }
+
+        change(info);
+    });
+
+    // Why the info's file of a protected map has no room for any of it; null where there is room.
+    private static string? CutOf(MapInfo info) => TerrainPart.EndsEarly(info) ? Texts.Get("mapSettings.cut") : null;
 
     // What a level is once another one is set to a state: below that (-1), it (0), or above it (1). A level that can be had is no less than
     // those above it, as the game gives them one after another.

@@ -487,8 +487,9 @@ skin, and stands upright.
 Until World Editor 3.0 the cameras' file does not say which of two layouts it has, so `CamerasFile` goes by the map's info. In the
 wrong one a camera can still be read, with the first letters of its name as angles.
 
-A protected map can have a mark in the place of its regions' number, or an info that ends before its tables, and War3Net writes both
-again so. The mark goes with the first region that is made. Tables are refused, as in a file without room for them.
+A protected map can have a mark in the place of its regions' number, or an info that ends before its technology, upgrades and tables
+(`TerrainPart.EndsEarly`), and War3Net writes both again so. The mark goes with the first region that is made. Tables are refused, as in a
+file without room for them, and technology and upgrades are shown read only.
 
 The minimap in the file goes with the ground, with what is placed on it, and with how both look: an edit of a placed type, of an
 imported model or picture or of the light makes it old too (`TerrainPart.MinimapIsOld`). The page then makes the picture before the

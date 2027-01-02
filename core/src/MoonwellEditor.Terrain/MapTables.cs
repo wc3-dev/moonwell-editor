@@ -224,14 +224,6 @@ public sealed record MapTables(IReadOnlyList<ItemTable> Items, IReadOnlyList<Ran
 
     private bool LacksPick(WidgetData thing) => thing is UnitData { RandomData: RandomUnitGlobalTable pick } && !Has(pick.TableId, pick.Column, thing);
 
-    // Whether the file of an info that has tables would have none: a protected map's ends before them, and War3Net writes it so again.
-    private static bool EndsBefore(MapInfo info)
-    {
-        using var reader = new BinaryReader(new MemoryStream(TerrainOutputs.Bytes(writer => writer.Write(info))));
-        var written = reader.ReadMapInfo();
-        return written.RandomItemTables!.Count + written.RandomUnitTables!.Count == 0;
-    }
-
     private static void SetInfo(TerrainEdit edit, MapTables tables) => edit.SetInfo(info =>
     {
         // Random groups came with layout 15 and item tables with 24. War3Net gives the info of an older map both lists, and leaves
@@ -260,7 +252,7 @@ public sealed record MapTables(IReadOnlyList<ItemTable> Items, IReadOnlyList<Ran
                 }),
             ],
         }));
-        if (tables.Items.Count + tables.Groups.Count > 0 && EndsBefore(info))
+        if (tables.Items.Count + tables.Groups.Count > 0 && TerrainPart.EndsEarly(info))
         {
             throw new RefusedException(TerrainError.TerrainFile, Texts.Get("terrain.noTables.cut"));
         }

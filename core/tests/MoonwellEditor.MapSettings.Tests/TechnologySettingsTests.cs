@@ -1,3 +1,6 @@
+using War3Net.Build.Info;
+using MapInfo = War3Net.Build.Info.MapInfo;
+
 namespace MoonwellEditor.MapSettings.Tests;
 
 /// <summary>What players do not have of the technology, or have from the start.</summary>
@@ -91,6 +94,26 @@ public sealed class TechnologySettingsTests : IDisposable
         Assert.InRange(watch.Elapsed.TotalSeconds, 0, 5);
         Assert.Equal(40 * 100, map.Technology.View().Upgrades.Count);
         Assert.All(map.Technology.View().Upgrades, each => Assert.Equal((UpgradeState.Researched, 24), (each.State, each.Players.Count)));
+    }
+
+    // A protector ends the info after the forces.
+    [Fact]
+    public void It_is_read_only_in_a_protected_map_whose_info_has_no_room_for_it()
+    {
+        _map.PutInfo(info => info.MapFlags |= MapFlags.UseCustomTechtree);
+        var info = MapStore.Open(_map.Location).Read(MapInfo.FileName)!;
+        _map.Put(MapInfo.FileName, [.. info[..^16], 0xFF]); // without its four empty lists
+
+        Assert.Equal(Texts.Get("mapSettings.cut"), _map.Technology.View().ReadOnly);
+        Assert.Null(_map.Sheets.View(SettingSheet.Description).ReadOnly);
+        Action[] edits =
+        [
+            () => _map.Technology.Set(new SetTechArgs(TechnologyKind.Techtree, ["hfoo"], [0], false)),
+            () => _map.Technology.Set(new SetUpgradesArgs([new UpgradePlace("Rhme")], [0], UpgradeState.Researched)),
+            () => _map.Technology.Reset(TechnologyKind.Techtree),
+        ];
+        Assert.All(edits, edit => Assert.Equal(MapSettingsError.MapSettingsFile, Assert.Throws<RefusedException>(edit).Code));
+        Assert.False(_map.Map.State().Dirty);
     }
 
     [Fact]

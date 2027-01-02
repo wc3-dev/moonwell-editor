@@ -248,6 +248,7 @@
   "mapSettings.cliffWaves": "Waves on Cliff Shores",
   "mapSettings.crest": "Crest Race",
   "mapSettings.customData": "External Custom Data Source",
+  "mapSettings.cut": "The info file of this map ends before its technology and upgrades, as those of protected maps do, so it has no room for any.",
   "mapSettings.dataSet": "Game Data Set",
   "mapSettings.dataSetCustom": "Custom (1.01)",
   "mapSettings.dataSetDefault": "Default (based on map melee status)",
