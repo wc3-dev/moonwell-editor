@@ -14,6 +14,7 @@ import { isHandle, isRing } from "./gizmo.ts";
 import Letterbox from "./Letterbox.svelte";
 import Minimap from "./Minimap.svelte";
 import { menuOf } from "./menu.ts";
+import Notes from "./Notes.svelte";
 import type { TerrainEditor } from "./terrain.svelte.ts";
 
 type Props = { editor: TerrainEditor; lists: ObjectLists; shell: Shell };
@@ -143,9 +144,7 @@ $effect(() => {
     ></div>
   {/if}
   <div class="pointer-events-none absolute left-3 top-3 flex max-w-md flex-col items-start gap-1">
-    {#each editor.notes as { text, warn } (text)}
-      <p class="m-0 rounded-ui bg-panel/90 px-2 py-1 {warn ? 'text-warning' : 'text-muted'}">{text}</p>
-    {/each}
+    <Notes notes={editor.notes} />
   </div>
   {#if rate !== null}
     <p

@@ -43,8 +43,8 @@ import { ThingActions } from "./thingActions.ts";
 import { type ToolGroup, Tools } from "./tools.svelte.ts";
 import { TypePictures } from "./typePictures.svelte.ts";
 
-/** A short message over the map. */
-export type Note = { text: string; warn: boolean };
+/** A short message over the map, and what the user can do about it. */
+export type Note = { text: string; warn: boolean; action?: { name: string; run(): void } };
 
 /** The dialogs of the page. */
 export type TerrainDialog = "findReplace" | "heights";
@@ -133,7 +133,10 @@ export class TerrainEditor implements Kit {
         if (!is) {
           this.card.isLost = false;
           this.drawn.cardBack();
-        } else if (this.card.lose(mode)) settings.graphicsMode = "sd";
+        } else if (this.card.lose(mode)) {
+          if (mode === "sd") this.view.rests = true;
+          else settings.graphicsMode = "sd";
+        }
       },
       touchpad: () => settings.cameraControls === "touchpad",
       flySpeed: () => this.sight.flySpeed,
@@ -278,8 +281,11 @@ export class TerrainEditor implements Kit {
     if (problem) notes.push({ text: t("terrain.failed", { error: problem }), warn: true });
     else if (!ready) notes.push({ text: t("terrain.loading"), warn: false });
     const { failed, isLost } = this.card;
-    if (isLost) notes.push({ text: t("terrain.cardLost"), warn: true });
-    if (failed) {
+    if (failed === "sd") {
+      const action = { name: t("terrain.tryAgain"), run: this.tryAgain };
+      notes.push({ text: t("terrain.cardGivenUp"), warn: true, action });
+    } else if (isLost) notes.push({ text: t("terrain.cardLost"), warn: true });
+    if (failed && failed !== "sd") {
       const mode = t(`graphics.${failed}`);
       notes.push({ text: t("terrain.cardFailed", { mode }), warn: true });
     }
@@ -288,6 +294,12 @@ export class TerrainEditor implements Kit {
     for (const text of scene?.problems ?? []) notes.push({ text, warn: true });
     return notes;
   });
+
+  /** Has the map drawn again that was too much for the graphics card. */
+  readonly tryAgain = (): void => {
+    this.card.failed = null;
+    this.view.rests = false;
+  };
 
   /** The graphics mode the map is drawn in: the one chosen, or the one the game shows a map in that does not have that. */
   get mode(): GraphicsMode {
@@ -549,7 +561,7 @@ export class TerrainEditor implements Kit {
       });
     });
     $effect(() => {
-      if (settings.graphicsMode !== "sd") this.card.failed = null;
+      if (settings.graphicsMode !== "sd") this.tryAgain();
     });
     $effect(() => {
       view.textureSide = textureSides[settings.textureQuality];
@@ -589,6 +601,8 @@ export class TerrainEditor implements Kit {
 
   /** Lets go of all that is of the map that was open. */
   #forget(): void {
+    // Another may be less for the graphics card.
+    if (this.card.failed === "sd") this.tryAgain();
     this.chosen.clear();
     this.#through = null;
     this.hidden = nothing;

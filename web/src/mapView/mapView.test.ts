@@ -627,6 +627,20 @@ describe("what is drawn", () => {
     expect(drawer().near).toEqual([40, 256]);
   });
 
+  it("is nothing while it rests, also once the graphics context is back, and then as it was", () => {
+    view.show("A", flat(), ground, [footman()]);
+    lost.now = true;
+    view.canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
+    view.rests = true;
+    lost.now = false;
+    view.canvas.dispatchEvent(new Event("webglcontextrestored"));
+    view.choose([1]);
+    view.show("A", flat({ mode: "sd" }), ground, [footman()]);
+    expect([drawers.length, view.map]).toEqual([1, "A"]);
+    view.rests = false;
+    expect([drawers.length, drawer().shown.chosen]).toEqual([2, [1]]);
+  });
+
   it("has the layers chosen before the map was there", () => {
     const layers = { ...allLayers, grid: "large" } as const;
     view.layers = layers;

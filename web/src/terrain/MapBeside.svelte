@@ -12,6 +12,7 @@ import { around } from "./change.ts";
 import { describe, type Found, foundAt } from "./found.ts";
 import { circle } from "./groundTools.ts";
 import { isDragged } from "./hands/hand.ts";
+import Notes from "./Notes.svelte";
 import { ghostOf, spotAt } from "./placing.ts";
 import type { TerrainEditor } from "./terrain.svelte.ts";
 
@@ -257,9 +258,7 @@ function onpointerup(event: PointerEvent): void {
     oncontextmenu={(event) => event.preventDefault()}
   ></div>
   <div class="pointer-events-none absolute top-2 left-2 flex max-w-[90%] flex-col items-start gap-1">
-    {#each editor.notes as { text, warn } (text)}
-      <p class="m-0 rounded-ui bg-panel/90 px-2 py-1 {warn ? 'text-warning' : 'text-muted'}">{text}</p>
-    {/each}
+    <Notes notes={editor.notes} />
   </div>
   {#if says}
     <p class="pointer-events-none absolute bottom-2 left-2 m-0 max-w-[90%] truncate rounded-ui bg-panel/90 px-2 py-1 text-normal" role="status">

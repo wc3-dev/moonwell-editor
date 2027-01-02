@@ -292,7 +292,8 @@ the page asks the development host for few at a time.
   `Shown`, so everything it draws has to be in there.
 - **A graphics card that is lost twice within two minutes** has too much to do. The terrain page then sets the graphics mode to Classic, in the
   user's settings too, and says so over the map (`terrain/card.svelte.ts`). A map that could not be put on the card because that was just
-  going is asked for again once it is back (`DrawnMap.cardBack`). The browser itself would give the page no WebGL any more
+  going is asked for again once it is back (`DrawnMap.cardBack`). When it is lost three times in Classic too, the map is not drawn
+  until the user has it try again (`MapView.rests`). The browser itself would give the page no WebGL any more
   from the second time on: the window has it not do that (`PageView` in the app).
 - **Textures are most of what a map takes of the card's memory.** Each shows with its smaller images first, and gets the larger ones later
   (`gl/textureFile.ts`), as large as the user's Texture quality lets them be (`MapView.textureSide`).

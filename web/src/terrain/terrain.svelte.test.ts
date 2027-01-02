@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { cleanup, fireEvent, screen } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CameraMark } from "../bridge/index.ts";
@@ -6,7 +7,7 @@ import { answered, refused } from "../bridge/testing.ts";
 import { cameraMark, footman, regionMark } from "../mapView/testing.ts";
 import { settings } from "../settings/index.ts";
 import { areaOutline } from "./choosing.ts";
-import { type Desk, type Given, openTerrain } from "./desk.svelte.testing.ts";
+import { type Desk, type Given, openTerrain, showAreas } from "./desk.svelte.testing.ts";
 import { kindsSwitched } from "./layers.ts";
 
 // jsdom has no 2D canvas to make the game's picture on.
@@ -18,6 +19,7 @@ const open = async (given: Given = {}) => {
   return desk;
 };
 afterEach(() => {
+  cleanup();
   desk.stop();
   vi.unstubAllGlobals();
 });
@@ -109,17 +111,63 @@ describe("a graphics card that is lost", () => {
     expect(settings.graphicsMode).toBe("de");
   });
 
-  it("is chance when the last time is long ago, and nothing helps in Classic", () => {
+  it("is chance when the last time is long ago, or was in another mode", () => {
     tell("lost");
     now += 200_000;
     tell("lost");
     expect(settings.graphicsMode).toBe("de");
     settings.graphicsMode = "sd";
     flushSync();
-    now += 1000;
-    tell("lost");
-    tell("restored");
+    for (let time = 0; time < 2; time++) {
+      now += 1000;
+      tell("lost");
+      tell("restored");
+    }
     expect(said()).toEqual([]);
+  });
+
+  describe("in Classic, where nothing helps", () => {
+    const givenUp =
+      "The graphics card stopped three times in Classic, so the map is not drawn any more.";
+    const loseThreeTimes = () => {
+      settings.graphicsMode = "sd";
+      flushSync();
+      for (let time = 0; time < 3; time++) {
+        tell("lost");
+        if (time < 2) tell("restored");
+        now += 1000;
+      }
+    };
+    let rests: boolean[];
+    beforeEach(() => {
+      rests = [];
+      vi.spyOn(desk.editor.view, "rests", "set").mockImplementation((is) => rests.push(is));
+    });
+
+    it("has the map drawn no more the third time, until the user has it try again", async () => {
+      loseThreeTimes();
+      expect([said(), rests]).toEqual([[givenUp], [true]]);
+      tell("restored");
+      expect(said()).toEqual([givenUp]);
+
+      showAreas(desk);
+      await fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect([said(), rests]).toEqual([[], [true, false]]);
+      // It is tried anew.
+      tell("lost");
+      expect([said(), rests]).toEqual([[lost], [true, false]]);
+    });
+
+    it("has it tried again with another map, and in another mode", () => {
+      loseThreeTimes();
+      desk.openAnother();
+      expect(rests).toEqual([true, false]);
+      tell("restored");
+      loseThreeTimes();
+      settings.graphicsMode = "de";
+      flushSync();
+      expect([rests.at(-1), rests.length]).toEqual([false, 4]);
+    });
   });
 });
 

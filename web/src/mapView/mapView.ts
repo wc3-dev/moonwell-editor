@@ -160,6 +160,7 @@ export class MapView {
   /** Every file that it has asked for, also those that are not there. */
   readonly #asked = new Set<string>();
   #textureSide: number | null = null;
+  #rests = false;
 
   constructor(host: Host) {
     this.#host = host;
@@ -246,6 +247,13 @@ export class MapView {
   set textureSide(side: number | null) {
     if (side === this.#textureSide) return;
     this.#textureSide = side;
+    this.#gl?.make();
+  }
+
+  /** Whether it has nothing of the map on the graphics card, and draws nothing, as that is too much for the card. */
+  set rests(rests: boolean) {
+    if (rests === this.#rests) return;
+    this.#rests = rests;
     this.#gl?.make();
   }
 
@@ -772,7 +780,7 @@ export class MapView {
   readonly #build = (gl: WebGL2RenderingContext): (() => void) => {
     const shown = this.#shown;
     // A map without terrain has nothing to stand on.
-    if (!shown || shown.terrain.columns === 0) return () => {};
+    if (this.#rests || !shown || shown.terrain.columns === 0) return () => {};
     const gone = new AbortController();
     const renderer = new MapRenderer(
       gl,
