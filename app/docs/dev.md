@@ -136,7 +136,9 @@ it. The computer it runs on needs the .NET 10 Desktop Runtime, which the SDK has
 3. Run the workflow "Release" on GitHub with that tag. It runs the tests, makes the
    zip, looks whether all is in it and whether it starts (`tools/check-package.ps1`), and drafts the release, called "Moonwell Editor Beta 0.4.0".
    Nobody sees a draft until it is published. GitHub's computers have no game, and skip a third of the core's tests: run them here too, on the same commit.
-4. Before publishing, start the draft's own zip, open a map and save a copy.
+4. Before publishing, try the draft's own zip on a computer with the game: `tools/try-package.ps1 -Zip <zip> -Map <map>` opens a copy of the map
+   where nobody sees it, looks whether it is drawn, renames it, saves it and opens it again. It takes half a minute, and leaves two pictures to
+   look at. Any map does, but one of the game's own shows the most, such as Lost Temple.
 
 `tools/pack.ps1` makes the zip, there and here: `artifacts/MoonwellEditor-<version>-win-x64.zip`, about 12 MB, with its SHA-256. The `.pdb` files
 are in a zip beside it, which the workflow keeps for 90 days.
