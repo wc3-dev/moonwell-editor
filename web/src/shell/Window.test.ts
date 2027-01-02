@@ -552,6 +552,25 @@ describe("saving, undo and redo", () => {
     await waitFor(() => expect(status()).toBe("Nothing to redo"));
   });
 
+  it("offer to save a map elsewhere that another program has changed, but not one of a campaign", async () => {
+    const { answers, asked, shell } = await showWindow();
+    answers["map.save"] = () => refused("changedOnDisk", "The files changed.");
+    answers["map.saveAs"] = () => answered(null);
+    await shell.session.open("A");
+    void shell.session.save();
+    await fireEvent.click(await screen.findByRole("button", { name: "Save Map As…" }));
+    await waitFor(() => expect(shell.session.saving).toBe(false));
+    expect(asked("map.saveAs")).toEqual([{ path: null }]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    answers["map.open"] = ({ path }: { path: string }) =>
+      answered(mapAt(path, { campaign: "Saga.w3n" }), changed(stateOf(9)));
+    await shell.session.open("B");
+    void shell.session.save();
+    await screen.findByRole("button", { name: "Reload…" });
+    expect(screen.queryByRole("button", { name: "Save Map As…" })).toBeNull();
+  });
+
   describe("in a box", () => {
     /** Two boxes over a map, and how often the map's undo ran. */
     async function boxes() {

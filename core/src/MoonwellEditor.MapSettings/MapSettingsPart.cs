@@ -184,7 +184,7 @@ public sealed class MapSettingsPart(OpenMap map, GameData game) : IMapPart
             throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("mapSettings.changedOnDisk", ("name", other)));
         }
 
-        bool IsOther(string file) => !_unreadable.ContainsKey(file) && !FileBytes.Same(map.Read(file), _read[file]);
+        bool IsOther(string file) => !_unreadable.ContainsKey(file) && !FileBytes.Same(map.ReadToEdit(file), _read[file]);
     }
 
     // The constant or the part of the interface that a value of one of the files is; null for another.

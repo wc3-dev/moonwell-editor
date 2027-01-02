@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using MoonwellEditor.Files;
+using MoonwellEditor.Session;
 using MoonwellEditor.MapScript;
 using War3Net.Build.Info;
 
@@ -487,6 +488,33 @@ public sealed class CampaignTests : IDisposable
 
         Assert.NotEqual(JsonValueKind.Null, (await page.Ask("campaign.view")).GetProperty("readOnly").ValueKind);
         Assert.Equal("noCampaign", await page.Refused("campaign.addButton"));
+    }
+
+    /// <summary>Their files are not kept as they were opened, so another one would have the other program's in it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_another_program_has_changed_is_not_saved_as_another_one_either(bool isMap)
+    {
+        using var page = await WithMap("One.w3x");
+        var open = isMap ? Inside("One.w3x") : Saga;
+        await page.Ask("map.open", new { path = open });
+        await page.Ask("objects.create", new { kind = "unit", baseId = "hfoo", id = "h600" });
+        var map = page.Core.Subjects.OfType<MapSubject>().Single().Need();
+        map.Remember();
+        Assert.False(map.Remembers);
+        using (var other = new Page())
+        {
+            await other.Core.Start();
+            await other.Ask("map.open", new { path = open });
+            await other.Ask("objects.create", new { kind = "unit", baseId = "hfoo", id = "h601" });
+            await other.Ask("map.save");
+        }
+
+        var path = Path.Combine(_folder, isMap ? "Other.w3x" : "Other.w3n");
+        Assert.Equal("changedOnDisk", await page.Refused("map.saveAs", new { path }));
+        Assert.False(File.Exists(path));
+        Assert.Equal("changedOnDisk", await page.Refused("map.save"));
     }
 
     private static string? NameOf(JsonElement map) => map.GetProperty("map").GetProperty("name").GetString();

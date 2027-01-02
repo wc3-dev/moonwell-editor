@@ -152,6 +152,161 @@ public sealed class SaveAsTests : IDisposable
         }
     }
 
+    // "a" is held and edited here, and no part has the others.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void A_map_that_another_program_has_changed_goes_into_the_other_as_it_was_opened(bool archive, bool folder)
+    {
+        using var packed = Packed();
+        var map = archive ? packed.Map : _files.Map;
+        Change(map, ("war3map.j", "old"), ("war3map.w3e", "old"), ("a", "old"), (@"war3mapImported\a.txt", "import"));
+        Open(map);
+        _subject.Need().Remember();
+        _subject.Need().Text("a").Set("new");
+        Change(
+            map, ("a", "theirs"), ("war3map.j", "theirs"), ("war3map.w3e", null), ("war3mapExtra.txt", "theirs"),
+            (@"war3mapImported\a.txt", "theirs"), (@"war3mapImported\b.txt", "theirs"));
+        var theirs = Files(map);
+        Assert.Equal("changedOnDisk", Ask("{}", "map.save").GetProperty("error").GetProperty("code").GetString());
+        var copy = At("Copy.w3x");
+        _dialogs.Answer = new MapPlace(copy, folder);
+
+        var note = SaveAs()!.Value.GetProperty("note").GetString();
+
+        Assert.Equal(("new", "old", "old", null), (Read(copy, "a"), Read(copy, "war3map.j"), Read(copy, "war3map.w3e"), Read(copy, "war3mapExtra.txt")));
+        Assert.Equal(("theirs", "theirs"), (Read(copy, @"war3mapImported\a.txt"), Read(copy, @"war3mapImported\b.txt")));
+        Assert.Contains("none of those changes", note);
+        Assert.Equal(theirs, Files(map));
+
+        // The user goes on with the other one.
+        Assert.Equal((copy, false), (_subject.Need().Store.Path, _subject.Need().Dirty()));
+        _subject.Need().Text("a").Set("newer");
+        _subject.Need().Save();
+        Assert.Equal(("newer", "theirs"), (Read(copy, "a"), Read(map, "a")));
+    }
+
+    [Fact]
+    public void A_map_that_another_program_has_changed_is_not_written_over_by_any_name_of_it()
+    {
+        using var packed = Packed();
+        Open(packed.Map);
+        _subject.Need().Remember();
+        _subject.Need().Text("a").Set("new");
+        Change(packed.Map, ("a", "theirs"));
+        var theirs = File.ReadAllBytes(packed.Map);
+
+        foreach (var path in new[] { packed.Map, packed.Map.ToUpperInvariant(), @"\\?\" + packed.Map })
+        {
+            _dialogs.Answer = new MapPlace(path, Folder: false);
+            var error = Ask("{}").GetProperty("error");
+            Assert.Equal("changedOnDisk", error.GetProperty("code").GetString());
+            Assert.Contains("Save the map as another one", error.GetProperty("message").GetString());
+        }
+
+        Assert.Equal(theirs, File.ReadAllBytes(packed.Map));
+        Assert.Equal(("new", true), (_subject.Need().Text("a").Text, _subject.Need().Dirty()));
+    }
+
+    [Fact]
+    public void A_folder_that_another_program_has_changed_is_not_written_over_either()
+    {
+        Open(_files.Map);
+        _subject.Need().Remember();
+        _subject.Need().Text("a").Set("new");
+        Change(_files.Map, ("a", "theirs"));
+        var theirs = Files(_files.Map);
+
+        foreach (var path in new[] { _files.Map, @"\\?\" + _files.Map })
+        {
+            _dialogs.Answer = new MapPlace(path, Folder: true);
+            Assert.False(Ask("{}").GetProperty("ok").GetBoolean());
+        }
+
+        Assert.Equal(theirs, Files(_files.Map));
+        Assert.Equal(("new", true), (_subject.Need().Text("a").Text, _subject.Need().Dirty()));
+    }
+
+    [Fact]
+    public void An_imported_file_that_another_program_took_is_named_and_nothing_is_written()
+    {
+        Open(_files.Map);
+        _subject.Need().Remember();
+        _subject.Need().Text("a").Set("new");
+        Change(_files.Map, ("a", "theirs"), (@"war3mapImported\a.txt", null));
+        _dialogs.Answer = new MapPlace(At("Copy.w3x"), Folder: false);
+
+        var error = Ask("{}").GetProperty("error");
+
+        Assert.Equal("changedOnDisk", error.GetProperty("code").GetString());
+        Assert.Contains(@"war3mapImported\a.txt", error.GetProperty("message").GetString());
+        Assert.False(File.Exists(At("Copy.w3x")));
+        Assert.True(_subject.Need().Dirty());
+    }
+
+    // What the map was like before is not known then.
+    [Fact]
+    public void A_map_that_was_changed_before_its_files_were_kept_has_no_copy()
+    {
+        Open(_files.Map);
+        _subject.Need().Text("a").Set("new");
+        Change(_files.Map, ("a", "theirs"));
+        _subject.Need().Remember();
+        _dialogs.Answer = new MapPlace(At("Copy.w3x"), Folder: false);
+
+        var error = Ask("{}").GetProperty("error");
+
+        Assert.Equal("changedOnDisk", error.GetProperty("code").GetString());
+        Assert.DoesNotContain("another one", error.GetProperty("message").GetString());
+        Assert.False(File.Exists(At("Copy.w3x")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_other_map_is_as_the_last_save_left_this_one(bool archive)
+    {
+        using var packed = Packed();
+        var map = archive ? packed.Map : _files.Map;
+        Change(map, ("war3map.j", "old"), ("war3map.w3e", "old"));
+        _subject.Open(map, false);
+        _subject.Need().Remember();
+
+        // No part holds the script, so this is no change that a save is refused for.
+        Change(map, ("war3map.j", "the user's"));
+        _subject.Need().Text("a").Set("saved");
+        _subject.Need().Save();
+        _subject.Need().Text("a").Set("new");
+        Change(map, ("a", "theirs"), ("war3map.j", "theirs"), ("war3map.w3e", "theirs"));
+        _dialogs.Answer = new MapPlace(At("Copy.w3x"), Folder: false);
+
+        Assert.NotNull(SaveAs());
+
+        Assert.Equal(
+            ("new", "the user's", "old"),
+            (Read(At("Copy.w3x"), "a"), Read(At("Copy.w3x"), "war3map.j"), Read(At("Copy.w3x"), "war3map.w3e")));
+    }
+
+    [Fact]
+    public void A_file_that_is_asked_for_after_another_program_changed_the_map_is_as_it_was_opened()
+    {
+        Change(_files.Map, ("war3map.j", "old"), ("war3map.w3e", "old"), ("war3map.w3r", "old"));
+        Open(_files.Map);
+        var map = _subject.Need();
+        map.Remember();
+
+        // One that no save is refused for is read as it is.
+        Change(_files.Map, ("war3map.j", "theirs"));
+        Assert.Equal("theirs", Encoding.UTF8.GetString(map.ReadToEdit("war3map.j")!));
+
+        Change(_files.Map, ("a", "theirs"), ("war3map.w3e", "theirs"), ("war3map.w3r", "theirs"), ("war3map.w3c", "theirs"));
+        Assert.Equal("old", Encoding.UTF8.GetString(map.Read("war3map.w3e")!));
+        Assert.Null(map.Read("war3map.w3c"));
+        Assert.Equal(MapError.ChangedOnDisk, TextMap.Refused(() => map.ReadToEdit("war3map.w3r")));
+    }
+
     [Fact]
     public void An_archive_replaces_the_one_the_user_chose()
     {
@@ -180,6 +335,20 @@ public sealed class SaveAsTests : IDisposable
 
     private void Open(string path) => _subject.Open(path, false);
 
+    private static TempMap Packed()
+    {
+        var map = TempMap.OfArchive();
+        Change(map.Map, ("a", "old"));
+        return map;
+    }
+
+    // As another program does.
+    private static void Change(string map, params (string Name, string? Text)[] files) =>
+        MapStore.Open(map).Write([.. files.Select(file => (file.Name, file.Text is { } text ? Encoding.UTF8.GetBytes(text) : null))]);
+
+    private static List<(string, string)> Files(string map) =>
+        [.. MapStore.Open(map) is var store ? store.Sizes().Keys.Order().Select(name => (name, Convert.ToHexString(store.Read(name)!))) : []];
+
     private string At(string name) => Path.Combine(_files.Root, name);
 
     private static string? Read(string map, string name) =>
@@ -187,11 +356,11 @@ public sealed class SaveAsTests : IDisposable
 
     private JsonElement? SaveAs() => Ask("{}").GetProperty("result") is { ValueKind: JsonValueKind.Object } saved ? saved : null;
 
-    private JsonElement Ask(string args)
+    private JsonElement Ask(string args, string command = "map.saveAs")
     {
         using var runner = new MessageRunner([_subject]);
         var reply = new TaskCompletionSource<string>();
-        runner.Receive($$"""{"id":1,"command":"map.saveAs","args":{{args}}}""", reply.SetResult);
+        runner.Receive($$"""{"id":1,"command":"{{command}}","args":{{args}}}""", reply.SetResult);
         return JsonDocument.Parse(reply.Task.WaitAsync(TimeSpan.FromSeconds(20)).GetAwaiter().GetResult()).RootElement;
     }
 

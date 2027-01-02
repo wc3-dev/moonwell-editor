@@ -126,6 +126,13 @@ public interface IMapImports
 
     /// <summary>The paths of its imported files with an extension (<c>.ai</c>); none where nobody keeps a list of them.</summary>
     IReadOnlyList<string> ImportsWith(string extension) => [];
+
+    /// <summary>
+    /// Whether the map has what is in one of its imported files on disk still, by that path or another: no edit took it out or put
+    /// something else in its place.
+    /// </summary>
+    /// <param name="path">What the map on disk calls it.</param>
+    bool Uses(string path) => true;
 }
 
 /// <summary>Opens a map, whichever way it is stored.</summary>

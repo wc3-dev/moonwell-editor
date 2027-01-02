@@ -227,6 +227,10 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     /// <inheritdoc/>
     public IReadOnlyList<string> ImportsWith(string extension) => [.. With(extension).Select(file => file.Path)];
 
+    /// <inheritdoc/>
+    public bool Uses(string path) =>
+        _state is not { } state || state.Now.Values.Any(file => path.Equals(file.Content.InMapAt, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>
     /// A file of the map's as it is now, saved or not, but for what another part has changed in it and not saved yet
     /// (<see cref="IMapPart.Now"/>). This may be called on any thread.
@@ -439,8 +443,9 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         foreach (var path in changed)
         {
             // One that appeared on disk meanwhile must not be silently overwritten or taken away: a file can be new since the last save
-            // (for instance after undo and redo), or a step of the history has taken the place of one that a save has found.
-            if ((state.Saved.TryGetValue(path, out var saved) ? _displaced.Contains(saved.Content) : !IsOfFailedSave(state, path))
+            // (for instance after undo and redo), or a step of the history has taken the place of one that a save has found. A copy leaves it
+            // where it is.
+            if (!save.Copies && (state.Saved.TryGetValue(path, out var saved) ? _displaced.Contains(saved.Content) : !IsOfFailedSave(state, path))
                 && (save.Before(state.StoredAs(path)) != null || save.IsDamaged(state.StoredAs(path))))
             {
                 throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("imports.fileChangedOnDisk", ("path", path)));
@@ -757,7 +762,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
             throw new RefusedException(ImportsError.ListFile, problem);
         }
 
-        if (!map.Read(ImportList.FileName).AsSpan().SequenceEqual(_list))
+        if (!map.ReadToEdit(ImportList.FileName).AsSpan().SequenceEqual(_list))
         {
             throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("imports.changedOnDisk"));
         }

@@ -11,6 +11,19 @@ internal sealed class MapFiles(IMapStore store)
 {
     private readonly Dictionary<string, FileRead> _held = new(StringComparer.OrdinalIgnoreCase);
 
+    // The map's own files and the names of all others, as they were when the map was opened or last saved, for a copy of it once another
+    // program has changed it. Null while nobody asked for that, and when they could not be had.
+    private Dictionary<string, FileRead>? _opened;
+    private HashSet<string> _imported = [];
+    private bool _remembers;
+    private volatile MapAsOpened? _asOpened;
+
+    /// <summary>The map: on disk, or as it was opened while a copy is made of that (<see cref="AsOpened"/>).</summary>
+    public IMapStore Store => _asOpened ?? store;
+
+    /// <summary>Whether the map's own files are kept as they were opened (<see cref="Remember"/>).</summary>
+    public bool Remembers => _opened != null;
+
     /// <summary>
     /// True after a folder's save that failed and could not put every file back, until one writes everything: the map on disk is then
     /// partly old and partly new, so it is unsaved whatever is undone.
@@ -19,18 +32,18 @@ internal sealed class MapFiles(IMapStore store)
 
     /// <summary>
     /// A file's bytes as they were when it was first asked for, or last saved; null when the map has none. From then on the
-    /// file is held: a save is refused once it is another one on disk.
+    /// file is held: a save is refused once it is another one on disk. Once another program has changed the map, so that no save goes
+    /// into it any more, one that is asked for first is as it was when the map was opened, like those that were read then.
     /// </summary>
     /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
-    public byte[]? Read(string name)
-    {
-        if (!_held.TryGetValue(name, out var file))
-        {
-            _held[name] = file = FromDisk(name);
-        }
+    public byte[]? Read(string name) => Hold(name, isToEdit: false);
 
-        return file.Bytes;
-    }
+    /// <summary>
+    /// The same for a part that is about to make its first edit: it is refused when another program has changed the map and the file, as no
+    /// save could go into the map.
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>, or <see cref="MapError.ChangedOnDisk"/>.</exception>
+    public byte[]? ReadToEdit(string name) => Hold(name, isToEdit: true);
 
     /// <summary>Holds a file no more, as the editor has written it anew by another way.</summary>
     public void LetGo(string name) => _held.Remove(name);
@@ -47,7 +60,7 @@ internal sealed class MapFiles(IMapStore store)
             return file;
         }
 
-        var stamp = OnDisk(() => store.Stamp(name));
+        var stamp = OnDisk(() => Store.Stamp(name));
         try
         {
             return FromDisk(name);
@@ -69,8 +82,8 @@ internal sealed class MapFiles(IMapStore store)
     /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: the map cannot be read.</exception>
     public IReadOnlyDictionary<string, FileRead> NowAll(IReadOnlyCollection<string> names) => OnDisk(() =>
     {
-        var stamps = names.ToDictionary(name => name, store.Stamp, StringComparer.OrdinalIgnoreCase);
-        var read = store.ReadReadable(names);
+        var stamps = names.ToDictionary(name => name, Store.Stamp, StringComparer.OrdinalIgnoreCase);
+        var read = Store.ReadReadable(names);
         return stamps.Where(file => store.IsArchive || read.ContainsKey(file.Key) || _held.ContainsKey(file.Key)).ToDictionary(
             file => file.Key,
             file => _held.GetValueOrDefault(file.Key)
@@ -80,7 +93,7 @@ internal sealed class MapFiles(IMapStore store)
 
     /// <summary>The names of the files that the map has on disk now.</summary>
     /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
-    public IEnumerable<string> Names() => OnDisk(store.Sizes).Keys;
+    public IEnumerable<string> Names() => OnDisk(Store.Sizes).Keys;
 
     /// <summary>
     /// Refuses a save when a file held changed on disk since it was read or last saved. One written again with the same bytes,
@@ -90,6 +103,16 @@ internal sealed class MapFiles(IMapStore store)
     /// <see cref="MapError.ChangedOnDisk"/>, or <see cref="MapError.MapFile"/> when the map cannot be read.
     /// </exception>
     public void RefuseChanged()
+    {
+        if (HasChanged())
+        {
+            throw ChangedOnDisk();
+        }
+    }
+
+    /// <summary>Whether that is so.</summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: the map cannot be read.</exception>
+    public bool HasChanged()
     {
         foreach (var (name, file) in _held.ToList())
         {
@@ -102,11 +125,129 @@ internal sealed class MapFiles(IMapStore store)
 
             if (!store.IsThere || !FileBytes.Same(OnDisk(() => store.Read(name)), file.Bytes))
             {
-                throw ChangedOnDisk();
+                return true;
             }
 
             _held[name] = file with { Stamp = stamp };
         }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Keeps the map's own files as they are on disk now, unless another program has changed the map already. A copy of it can be made of
+    /// them once one has (<see cref="AsOpened"/>). Of what is imported only the names are kept, as that can be large. It reads only what it
+    /// does not have yet. A campaign and its maps are not kept.
+    /// </summary>
+    public void Remember()
+    {
+        _remembers = !store.IsCampaign && store.Campaign == null;
+        if (!_remembers)
+        {
+            return;
+        }
+
+        try
+        {
+            var names = Names().ToLookup(MapAsOpened.IsOwn);
+            var opened = new Dictionary<string, FileRead>(StringComparer.OrdinalIgnoreCase);
+            foreach (var name in names[true].Where(name => _opened?.GetValueOrDefault(name)?.Stamp == OnDisk(() => store.Stamp(name))))
+            {
+                opened[name] = _opened![name];
+            }
+
+            var read = NowAll([.. names[true].Where(name => !opened.ContainsKey(name))]);
+            foreach (var name in names[true].Where(name => !opened.ContainsKey(name)))
+            {
+                opened[name] = read.GetValueOrDefault(name) ?? new FileRead(null, OnDisk(() => store.Stamp(name))) { Damaged = true };
+            }
+
+            // What was read after another program changed the map is no part of it.
+            _opened = HasChanged() ? null : opened;
+            _imported = names[false].ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (RefusedException)
+        {
+            _opened = null;
+        }
+    }
+
+    /// <summary>The same once more before a save, for a map that is kept so: what no part holds can have been changed since.</summary>
+    public void RememberAgain()
+    {
+        if (_remembers)
+        {
+            Remember();
+        }
+    }
+
+    /// <summary>
+    /// Refuses a copy of a map that another program has changed where that would not be whole: when its files were not kept, when the copy
+    /// would go over the map itself, and when an imported file is gone that the map has still.
+    /// </summary>
+    /// <param name="place">Where the copy goes.</param>
+    /// <param name="has">Whether the map has what is in an imported file still, which an edit can have taken out.</param>
+    /// <exception cref="RefusedException"><see cref="MapError.ChangedOnDisk"/>, or <see cref="MapError.MapFile"/>.</exception>
+    public void RefuseCopy(MapPlace place, Func<string, bool> has)
+    {
+        if (_opened == null || !store.IsThere
+            || (store.IsArchive && !place.Folder && OnDisk(() => Disk.IsSameFile(place.Path, store.Path)))
+            || _opened.Any(file => file.Value.Damaged && file.Value.Stamp != OnDisk(() => store.Stamp(file.Key))))
+        {
+            throw ChangedOnDisk();
+        }
+
+        var there = OnDisk(store.Sizes);
+        if (_imported.Where(name => !there.ContainsKey(name) && has(name)).Order(StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } gone)
+        {
+            throw new RefusedException(
+                MapError.ChangedOnDisk, Texts.Get("save.importsGone", ("folder", store.Path), ("names", string.Join(", ", gone))));
+        }
+    }
+
+    /// <summary>Has the map read as it was opened, or last saved, while something is made of it.</summary>
+    public T AsOpened<T>(Func<T> make)
+    {
+        _asOpened = new MapAsOpened(store, _opened!);
+        try
+        {
+            return make();
+        }
+        finally
+        {
+            _asOpened = null;
+        }
+    }
+
+    /// <summary>
+    /// What else a copy of the map on disk needs to be the one that was opened: the files that another program has changed since, each as it
+    /// was. Those without bytes are ones that it has made.
+    /// </summary>
+    /// <param name="changes">The changes that the copy has already.</param>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: the map cannot be read, or has a file that cannot be replaced.</exception>
+    public IReadOnlyList<(string Name, byte[]? Bytes)> ChangedByOthers(IReadOnlyList<FileChange> changes)
+    {
+        var names = _opened!.Keys.Concat(_held.Keys).Concat(Names().Where(MapAsOpened.IsOwn))
+            .Except(changes.Select(change => change.Name), StringComparer.OrdinalIgnoreCase).ToList();
+        var now = OnDisk(() => store.ReadReadable(names));
+        var changed = new List<(string, byte[]?)>();
+        foreach (var name in names)
+        {
+            var opened = _held.GetValueOrDefault(name) ?? _opened.GetValueOrDefault(name);
+            if (opened?.Damaged == true || (now.TryGetValue(name, out var bytes) && FileBytes.Same(bytes, opened?.Bytes)))
+            {
+                continue;
+            }
+
+            if (store.WriteProblem(name) is { } problem)
+            {
+                throw new RefusedException(MapError.MapFile, problem);
+            }
+
+            changed.Add((name, opened?.Bytes));
+        }
+
+        return changed;
     }
 
     /// <summary>
@@ -229,6 +370,11 @@ internal sealed class MapFiles(IMapStore store)
             _held[name] = file with { Stamp = TryStamp(name) ?? file.Stamp };
         }
 
+        foreach (var (name, file) in _opened?.ToList() ?? [])
+        {
+            _opened![name] = file with { Stamp = TryStamp(name) ?? file.Stamp };
+        }
+
         return ReportOf(changes, note);
     }
 
@@ -246,13 +392,56 @@ internal sealed class MapFiles(IMapStore store)
         {
             _held[name] = new FileRead(bytes, TryStamp(name) ?? file.Stamp);
         }
+
+        if (!MapAsOpened.IsOwn(name))
+        {
+            _ = bytes == null ? _imported.Remove(name) : _imported.Add(name);
+        }
+        else if (bytes == null)
+        {
+            _opened?.Remove(name);
+        }
+        else if (_opened != null)
+        {
+            _opened[name] = new FileRead(bytes, TryStamp(name) ?? "");
+        }
+    }
+
+    private byte[]? Hold(string name, bool isToEdit)
+    {
+        if (_held.TryGetValue(name, out var file))
+        {
+            return file.Bytes;
+        }
+
+        var now = FromDisk(name);
+        if (_asOpened == null && _opened != null && MapAsOpened.IsOwn(name) && _opened.GetValueOrDefault(name) is not { Damaged: true } and var opened
+            && !FileBytes.Same(now.Bytes, opened?.Bytes))
+        {
+            if (!HasChanged())
+            {
+                // A save still goes into the map, which has the files that no part holds as they are now.
+                Remember();
+            }
+            else if (isToEdit)
+            {
+                throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("save.fileChanged", ("name", name)));
+            }
+            else
+            {
+                now = opened ?? new FileRead(null, "");
+            }
+        }
+
+        _held[name] = now;
+        return now.Bytes;
     }
 
     // The stamp is taken first, so a change made while the file is read is seen at the next save.
     private FileRead FromDisk(string name) => OnDisk(() =>
     {
-        var stamp = store.Stamp(name);
-        return new FileRead(store.Read(name), stamp);
+        var stamp = Store.Stamp(name);
+        return new FileRead(Store.Read(name), stamp);
     });
 
     private string? TryStamp(string name)
@@ -268,7 +457,9 @@ internal sealed class MapFiles(IMapStore store)
     }
 
     private RefusedException ChangedOnDisk() =>
-        new(MapError.ChangedOnDisk, Texts.Get("save.changedOnDisk", ("folder", store.Path)));
+        new(MapError.ChangedOnDisk, _opened == null
+            ? Texts.Get("save.changedOnDisk", ("folder", store.Path))
+            : Texts.Get("save.changedOnDiskKept", ("folder", store.Path)));
 
     private static bool IsUnavailable(Exception e) =>
         e is IOException or UnauthorizedAccessException or MapArchiveException;

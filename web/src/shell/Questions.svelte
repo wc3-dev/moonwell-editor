@@ -30,18 +30,23 @@ const close = () => (session.question = null);
     {/snippet}
   </Dialog>
 {:else if session.question?.about === "changedOnDisk"}
-  <Confirm
-    title={t("dialog.changedOnDisk.title")}
-    action={t("dialog.changedOnDisk.reload")}
-    danger={false}
-    onconfirm={() => {
-      close();
-      return session.reload();
-    }}
-    oncancel={close}
-  >
+  {@const info = session.map?.info}
+  {@const answer = (go: () => unknown) => () => {
+    close();
+    void go();
+  }}
+  <Dialog title={t("dialog.changedOnDisk.title")} oncancel={close}>
     <p class="m-0">{session.question.text}</p>
-  </Confirm>
+    {#snippet actions()}
+      <DialogButton look="primary" onclick={answer(() => session.reload())}>
+        {t("dialog.changedOnDisk.reload")}
+      </DialogButton>
+      <!-- The core makes no other one of a campaign then, nor of a map in it. -->
+      {#if info && !info.isCampaign && info.campaign === null}
+        <DialogButton onclick={answer(() => session.saveAs())}>{t("command.saveAs")}</DialogButton>
+      {/if}
+    {/snippet}
+  </Dialog>
 {:else if session.question?.about === "reload"}
   <Confirm
     title={t("dialog.reload.title")}

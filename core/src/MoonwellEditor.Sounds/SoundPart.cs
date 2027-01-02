@@ -251,7 +251,7 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
             throw new RefusedException(SoundError.SoundFile, problem);
         }
 
-        if (!map.Read(MapSounds.FileName).AsSpan().SequenceEqual(_read))
+        if (!map.ReadToEdit(MapSounds.FileName).AsSpan().SequenceEqual(_read))
         {
             throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("sound.changedOnDisk", ("name", MapSounds.FileName)));
         }

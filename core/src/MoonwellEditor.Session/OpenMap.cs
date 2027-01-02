@@ -49,7 +49,6 @@ public sealed class OpenMap
         var own = 0;
         _nextVersion = nextVersion ?? (() => ++own);
         _files = new MapFiles(store);
-        Store = store;
         (Options, _melee) = MapFiles.OnDisk(() => (MapOptions.Read(store), MapOptions.IsMelee(store)));
         var header = MapFiles.OnDisk(() => MapOptions.Header(store));
         _name = header?.Name;
@@ -69,7 +68,7 @@ public sealed class OpenMap
     public event Action? Changed;
 
     /// <summary>Where the map's files are.</summary>
-    public IMapStore Store { get; }
+    public IMapStore Store => _files.Store;
 
     /// <summary>
     /// The map's game data option; null when it has no info file the editor can read. An edit of the info can change it, and so can a
@@ -127,6 +126,13 @@ public sealed class OpenMap
     /// </summary>
     /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
     public byte[]? Read(string name) => _files.Read(name);
+
+    /// <summary>
+    /// The same for a part that is about to make its first edit, and compares the file with what it has shown of it: a file that another
+    /// program has changed is refused.
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="MapError.ChangedOnDisk"/>, or as in <see cref="Read"/>.</exception>
+    public byte[]? ReadToEdit(string name) => _files.ReadToEdit(name);
 
     /// <summary>
     /// The same for a part that does without a damaged file of an archive, and leaves that as it is; false for such a one, which is
@@ -381,6 +387,7 @@ public sealed class OpenMap
     public SaveReport Save()
     {
         _files.RefuseChanged();
+        _files.RememberAgain();
 
         // Also a save that fails can have written some of what a part counts by.
         _counted.Clear();
@@ -454,20 +461,34 @@ public sealed class OpenMap
     /// <summary>
     /// Saves the map with its edits as another one, and the files outside it that are edited with it where they are. This one's own
     /// stay as they were, and its edits unsaved: the other one is there to be opened in its place.
+    /// <para>
+    /// This goes also once another program has changed this one. The other one then has none of those changes: its files are as they were
+    /// opened here (<see cref="Remember"/>), with the edits. Only those imported are as they are on disk now.
+    /// </para>
     /// </summary>
     /// <param name="place">Where the other one goes (see <see cref="MapCopy.Write"/>).</param>
     /// <returns>What the user should know, as <see cref="SaveReport.Note"/> has it.</returns>
-    /// <exception cref="RefusedException">As in <see cref="Save"/>.</exception>
+    /// <exception cref="RefusedException">
+    /// As in <see cref="Save"/>, with <see cref="MapError.ChangedOnDisk"/> only where the other one would not be whole, or would go over this one.
+    /// </exception>
     public string SaveAs(MapPlace place)
     {
-        _files.RefuseChanged();
-        var save = ToSave(copies: true, packs: !Store.IsArchive && !place.Folder);
+        var changed = _files.HasChanged();
+        if (changed)
+        {
+            _files.RefuseCopy(place, Imports.Uses);
+        }
+
+        SaveFiles Make() => ToSave(copies: true, packs: !Store.IsArchive && !place.Folder);
+        var save = changed ? _files.AsOpened(Make) : Make();
+        IReadOnlyList<(string, byte[]?)> files =
+            [.. save.Changes.Select(change => (change.Name, change.Bytes)), .. changed ? _files.ChangedByOthers(save.Changes) : []];
         var writes = Outside.Writes;
         string note;
         try
         {
             Outside.Write(save.Outside);
-            note = MapCopy.Write(Store, [.. save.Changes.Select(change => (change.Name, change.Bytes))], place);
+            note = MapCopy.Write(Store, files, place);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or MapArchiveException)
         {
@@ -484,8 +505,17 @@ public sealed class OpenMap
             }
         }
 
-        return NoteOf(save.Notes.Append(note));
+        return NoteOf([.. save.Notes, note, changed ? Texts.Get("save.withoutChanges", ("folder", Store.Path)) : ""]);
     }
+
+    /// <summary>
+    /// Keeps the map's own files as they are on disk now, so that <see cref="SaveAs"/> can go by them once another program has changed the
+    /// map. It is for a map that the user has open, and takes a moment with a large one.
+    /// </summary>
+    public void Remember() => _files.Remember();
+
+    /// <summary>Whether they are kept.</summary>
+    public bool Remembers => _files.Remembers;
 
     /// <summary>
     /// Has each part of this map, which <see cref="SaveAs"/> has just written, take over what that one's part knows and no file says.

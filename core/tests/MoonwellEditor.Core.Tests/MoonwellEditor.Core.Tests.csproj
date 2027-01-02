@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- They use the core as a program does: messages in, replies and events out. MapScript, TerrainRules and War3Net are for a look
-       at the map's files afterwards. -->
+       at the map's files afterwards, and Session is to know when the core has kept them. -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.MapScript\MoonwellEditor.MapScript.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.Session\MoonwellEditor.Session.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.Settings\MoonwellEditor.Settings.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.Terminal\MoonwellEditor.Terminal.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.TerrainRules\MoonwellEditor.TerrainRules.csproj" />

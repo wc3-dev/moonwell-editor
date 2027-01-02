@@ -201,6 +201,14 @@ they were. An archive with files of no known name, or with one file for several 
 nothing to call them. A folder that becomes an archive goes without a file whose name has half a letter in it, as Windows allows, and the
 note says which (`MissingFiles.CanArchiveHold`). All others are in its list of imports then (`SaveFiles.Packs`).
 
+**It goes also once another program has changed the map,** which no save goes into any more, so that the edits have a way out. The copy is the
+map as it is open here: `OpenMap.Remember` keeps the map's own files a moment after it was opened, as to read them all holds a large one up,
+and each save goes on from there. What the other program changed of them is put back in the copy (`MapFiles.ChangedByOthers`), and the
+parts and the script are made from them too (`MapAsOpened`). Imported files can be large, so they are as they are on disk then, which the
+note says; one that is gone and that the map still uses is named, and nothing is written. Also refused is the map's own path, by any
+name of it (`Disk.IsSameFile`), a map that was changed before its files were kept, and a campaign or a map in one, whose files are not. A
+part's first edit after such a change is refused when its file is another one by then (`OpenMap.ReadToEdit`).
+
 **A name in an archive is a hash of its bytes in UTF-8,** with the small ASCII letters as capitals and no others: so World Editor looks files
 up. But it writes them under another hash, which differs for a name that is not ASCII, and then has lost the file at its next save
 (3.0.1, 2026-12-30). War3Net did the same until 6.0.3-moonwell.4, by a third one. An archive with such files is read as if they were in their

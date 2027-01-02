@@ -27,7 +27,7 @@ namespace MoonwellEditor.Core;
 /// </summary>
 public sealed class EditorCore : IDisposable
 {
-    // How long after a map was opened it is made ready for the other graphics modes.
+    // How long after a map was opened its files are kept as they are, and it is made ready for the other graphics modes.
     private static readonly TimeSpan Pause = TimeSpan.FromSeconds(1.5);
 
     private readonly EditorHost _host;
@@ -57,6 +57,7 @@ public sealed class EditorCore : IDisposable
         _map.Opened += _assets.MapChanged;
         _map.Turned += _assets.MapChanged;
         _map.Opened += Remember;
+        _map.Opened += () => InBackground("keeping the map's files", Remember(_map.Need()));
         _map.Opened += () => InBackground("drawing ahead", DrawAhead(_map.Need()));
         _map.Changed += Follow;
         _game.Replaced += () => InBackground("reading the map for another game folder", _runner!.Do(_map.ReadForGame));
@@ -226,6 +227,19 @@ public sealed class EditorCore : IDisposable
             if (_map.Current == map)
             {
                 map.Part<TerrainPart>().DrawAhead(of);
+            }
+        });
+    }
+
+    // Not while the map opens: to read all files of a large one takes up to half a second.
+    private async Task Remember(OpenMap map)
+    {
+        await Task.Delay(Pause);
+        await _runner.Do(() =>
+        {
+            if (map == _map.Current || map == _map.Beside)
+            {
+                map.Remember();
             }
         });
     }

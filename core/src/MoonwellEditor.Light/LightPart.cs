@@ -402,7 +402,7 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
                 throw new RefusedException(LightError.LightFile, problem);
             }
 
-            if (!map.Read(ImportList.Normal(name)).AsSpan().SequenceEqual(bytes))
+            if (!map.ReadToEdit(ImportList.Normal(name)).AsSpan().SequenceEqual(bytes))
             {
                 throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("light.changedOnDisk", ("name", name)));
             }

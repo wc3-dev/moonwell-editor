@@ -634,7 +634,7 @@ public sealed partial class TerrainPart : IMapPart
     // From now on a save is refused once a file is another one on disk; and it may be one already.
     private void Hold()
     {
-        if (!_held && OtherOnDisk(_map.Read) is { } name)
+        if (!_held && OtherOnDisk(_map.ReadToEdit) is { } name)
         {
             throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("terrain.changedOnDisk", ("name", name)));
         }
