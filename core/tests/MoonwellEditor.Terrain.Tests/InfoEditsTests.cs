@@ -155,7 +155,7 @@ public sealed class InfoEditsTests : IDisposable
     [MemberData(nameof(OfTheTerrain))]
     public void What_the_info_has_of_the_terrain_is_none_of_the_maps_settings(string what)
     {
-        Add(0);
+        Add(0, 1, 2);
         _map.Map.Save();
         Assert.Equal((0, false), (Terrain.Changes(), Terrain.SettingsDiffer));
 

@@ -85,7 +85,8 @@ public sealed partial class TerrainPart
     private bool InfoDiffers(Func<MapInfo, MapInfo, MapInfo> mixed) =>
         _held && State.Info is { } now && _savedInfo is { } saved && now != saved && !FileBytes.Same(BytesOf(now), BytesOf(mixed(now, saved)));
 
-    // An info with what another one has of the terrain: its bounds, its tileset, its random groups and item tables, and where its players start.
+    // An info with what another one has of the terrain: its bounds, its tileset, its random groups and item tables, and where its players start,
+    // with the priorities that come of other places.
     private static MapInfo WithTerrainOf(MapInfo info, MapInfo other)
     {
         var mixed = CopyOf(info);
@@ -96,10 +97,14 @@ public sealed partial class TerrainPart
         mixed.RandomItemTables.AddRange(other.RandomItemTables!);
         mixed.RandomUnitTables!.Clear();
         mixed.RandomUnitTables.AddRange(other.RandomUnitTables!);
-        foreach (var player in mixed.Players)
+        var players = mixed.Players.Join(other.Players, player => player.Id, player => player.Id, (player, its) => (Player: player, Its: its)).ToList();
+        if (!StartPriorities.AreOwn(info) && !StartPriorities.AreOwn(other) && players.Exists(each => each.Player.StartPosition != each.Its.StartPosition))
         {
-            player.StartPosition = other.Players.Find(each => each.Id == player.Id)?.StartPosition ?? player.StartPosition;
+            players.ForEach(each =>
+                (each.Player.AllyLowPriorityFlags, each.Player.AllyHighPriorityFlags) = (each.Its.AllyLowPriorityFlags, each.Its.AllyHighPriorityFlags));
         }
+
+        players.ForEach(each => each.Player.StartPosition = each.Its.StartPosition);
 
         return mixed;
     }

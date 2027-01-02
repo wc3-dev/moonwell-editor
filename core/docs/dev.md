@@ -545,6 +545,10 @@ edits that one command makes, of whichever parts, are one by `OpenMap.Together`.
 - **Players are added, named and removed one by one,** and a player who is in no force goes into the first. A player who is new gets a
   start location where a town can be (`StartLocations`, Terrain), or where no other one is when there is no room for a town. World Editor
   puts it anywhere.
+- **Near whom each user starts is worked out where the map has no priorities of its own** (`StartPriorities`, Terrain), from the distances
+  between the start locations, as World Editor does. It does so at each save; here it is done once a user starts somewhere else, comes or
+  goes, so that any other edit leaves what the map has. A map has its own from the first one on that is set, and none any more when all are
+  taken out.
 - **Technology is what a player does not have** (`Unavailable`), **upgrades also what they have from the start.** Several players with the same are one
   entry in the info, and so are several levels, as World Editor writes them.
 - **Weather that War3Net does not know is not offered** (`SettingChoices`), as it would write it and not read the map's info again. It knows all

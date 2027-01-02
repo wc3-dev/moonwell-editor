@@ -141,6 +141,7 @@ public sealed class PlayerSettingsTests : IDisposable
     public void Priorities_are_low_or_high_or_none()
     {
         _map.Players.Set([.. Enumerable.Range(0, 3).Select(number => new PlayerChange(number, Controller: MapPlayerController.User))]);
+        _map.Players.Set(new SetPrioritiesArgs(false, [.. _map.Players.View().AllyPriorities.Select(each => each with { Priority = MapPriority.None })]));
         _map.Players.Set(new SetPrioritiesArgs(false, [new StartPriority(0, 1, MapPriority.Low), new StartPriority(0, 2, MapPriority.High)]));
         _map.Players.Set(new SetPrioritiesArgs(true, [new StartPriority(1, 0, MapPriority.High)]));
         _map.Save();
@@ -159,6 +160,17 @@ public sealed class PlayerSettingsTests : IDisposable
         _map.PutInfo(info => info.Players[0].AllyLowPriorityFlags[20] = true);
         _map.Players.Set(new SetPrioritiesArgs(false, [new StartPriority(0, 1, MapPriority.None)]));
         Assert.False(_map.Info.MapFlags.HasFlag(MapFlags.ModifyAllyPriorities));
+    }
+
+    [Fact]
+    public void Users_who_are_new_are_to_start_near_one_another_where_the_map_has_no_priorities_of_its_own()
+    {
+        _map.Players.Set([new PlayerChange(1, Controller: MapPlayerController.User), new PlayerChange(2, Controller: MapPlayerController.Computer)]);
+        _map.Save();
+
+        Assert.Equal([new StartPriority(0, 1, MapPriority.High), new StartPriority(1, 0, MapPriority.High)], _map.Players.View().AllyPriorities);
+        Assert.False(_map.Info.MapFlags.HasFlag(MapFlags.ModifyAllyPriorities));
+        Assert.Contains("SetStartLocPrio( 1, 0, 0, MAP_LOC_PRIO_HIGH )", Script, StringComparison.Ordinal);
     }
 
     [Fact]

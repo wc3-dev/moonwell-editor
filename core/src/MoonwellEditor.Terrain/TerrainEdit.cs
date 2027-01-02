@@ -14,7 +14,7 @@ namespace MoonwellEditor.Terrain;
 /// A step of an edit while it is made. It changes the terrain at once, and nothing in place: what it gives to change is a copy,
 /// and the one before goes into the step. What follows from a change is done here once for every tool: things rise and sink
 /// with the ground, blight grows around new undead buildings, the pathing under what changed is worked out again, and the map's
-/// info knows where the players start and whether the map needs the expansion.
+/// info knows where the players start, near whom, and whether the map needs the expansion.
 /// </summary>
 internal sealed class TerrainEdit
 {
@@ -299,6 +299,7 @@ internal sealed class TerrainEdit
         Bound();
         Repath();
         Start();
+        Prioritize();
         Expand();
     }
 
@@ -567,6 +568,17 @@ internal sealed class TerrainEdit
                     info.Players[player].StartPosition = at;
                 });
             }
+        }
+    }
+
+    // Whom each user starts near goes by where all of them start. World Editor works it out at each save; here a map keeps what it has until
+    // one of them starts somewhere else, comes or goes.
+    private void Prioritize()
+    {
+        if (_step.Info is { Before: var before, After: var after } && !StartPriorities.AreOwn(after)
+            && !StartPriorities.Starts(before).SequenceEqual(StartPriorities.Starts(after)))
+        {
+            SetInfo(StartPriorities.WorkOut);
         }
     }
 
