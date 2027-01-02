@@ -447,6 +447,15 @@ describe("another game's data", () => {
   });
 });
 
+it("closes no map whose edits the user wants to stay with", async () => {
+  await editA();
+  answers["map.current"] = () => answered({ map: mapAt("A"), state: stateOf(8, true) });
+  const closes = session.close();
+  (await question("unsaved")).answer("cancel");
+  await closes;
+  expect([asked("map.close"), session.map?.info.path]).toEqual([[], "A"]);
+});
+
 describe("closing the window", () => {
   beforeEach(editA);
   const isDirty = (dirty: boolean) => {

@@ -202,6 +202,19 @@ describe("the players", () => {
     expect(settings.asked("movePlayers")).toEqual([{ players: [0], force: 1 }]);
   });
 
+  it("sets a race, and whether the start location is fixed", async () => {
+    const { settings } = showSettings();
+    await show("Players");
+    await pick("Race of player 1", "Undead");
+    await fireEvent.click(await screen.findByRole("button", { name: "Fixed Start of player 2" }));
+    await waitFor(() =>
+      expect(settings.asked("setPlayers")).toEqual([
+        { players: [{ number: 0, race: "undead" }] },
+        { players: [{ number: 1, fixedStart: true }] },
+      ]),
+    );
+  });
+
   it("says why the core refuses", async () => {
     const settings = new FakeSettings();
     settings.answers.setPlayers = () => refused("badText", "Too long.");
@@ -461,6 +474,15 @@ describe("the technology", () => {
     });
     await waitFor(() => expect(row("Grunt")).toBeDefined());
     expect(row("Human")).toBeUndefined();
+  });
+
+  it("turns of a group only what shows", async () => {
+    const { settings, run } = showSettings();
+    await shown("Techtree");
+    run("changedOnly");
+    await waitFor(() => expect(screen.getAllByRole("treeitem")).toHaveLength(3));
+    await fireEvent.click(cell("Human", 2));
+    await waitFor(() => expect(settings.asked("setTech")).toMatchObject([{ ids: ["hfoo"] }]));
   });
 
   it("puts a kind back only when the map has its own", async () => {

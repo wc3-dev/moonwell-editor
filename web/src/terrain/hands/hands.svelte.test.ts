@@ -623,6 +623,12 @@ describe("the gizmo", () => {
     expect(editor.gizmo.isThere).toBe(true);
   });
 
+  it("turns a building alone, though it stays on the grid", async () => {
+    const limits = limitsOf({ cellsX: 4, cellsY: 4, turns: "freely" });
+    const { editor } = await choose([footman({ limits })], [1], "rotate");
+    expect(editor.gizmo.isThere).toBe(true);
+  });
+
   it("is there only with a tool that has one, and something chosen", async () => {
     const { editor, move } = await choose([footman()], [1]);
     const isThere = () => editor.gizmo.shape !== null;

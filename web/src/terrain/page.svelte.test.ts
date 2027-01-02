@@ -100,6 +100,16 @@ describe("the Tools menu", () => {
   });
 });
 
+it("joins maps to this one where they were laid, shows it, and says what was left out", async () => {
+  const notes = ["12 things had no room."];
+  desk = await openTerrain({ answers: { "terrain.composite": () => answered(notes) } });
+  const show = vi.fn();
+  const { compositeMaker } = terrain({ ...desk.shell, map: desk.shell.map, show }, desk.lists);
+  const laid = { pieces: [], left: -32, bottom: 64, doodads: true, blend: 2 };
+  expect(await compositeMaker?.make(laid)).toEqual(notes);
+  expect([desk.sent, show.mock.calls]).toEqual([[["composite", laid]], [["showTerrain"]]]);
+});
+
 describe("the minimap", () => {
   it("is as sharp as the screen, also once the window is on one of another scale", async () => {
     const moveTo = fakeScreen();
@@ -201,6 +211,19 @@ describe("how the user looks at the map", () => {
     run("Q");
     expect([editor.gizmo.isThere, circles.mock.lastCall]).toEqual([false, [[1, 2], false]]);
     expect(document.querySelector("[data-part]")).toBeNull();
+  });
+
+  it("has how many frames a second are drawn over the map, only while that is switched on", async () => {
+    const { view } = await open();
+    const heard = vi.spyOn(view, "heard", "set");
+    void withId("fpsCounter")?.run();
+    flushSync();
+    heard.mock.lastCall?.[0]?.(58);
+    flushSync();
+    screen.getByText("58 FPS");
+    void withId("fpsCounter")?.run();
+    flushSync();
+    expect([heard.mock.lastCall, screen.queryByText("58 FPS")]).toEqual([[null], null]);
   });
 
   it("switches the camera's bounds", async () => {

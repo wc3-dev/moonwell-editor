@@ -169,6 +169,19 @@ describe("the map drawn", () => {
     expect([view.map, drawn.scene]).toEqual(["", null]);
   });
 
+  it("takes no answer that comes once the campaign is in front, which is what the core speaks of then", async () => {
+    let isInFront = true;
+    drawn = new DrawnMap(view, () => isInFront);
+    show();
+    isInFront = false;
+    await vi.waitFor(() => expect(drawn.isBehind).toBe(false));
+    expect([asked("terrain.scene"), drawn.ready, view.map]).toEqual([1, false, ""]);
+    isInFront = true;
+    show();
+    await vi.waitFor(() => expect(drawn.ready).toBe(true));
+    expect(view.map).toBe(String(id));
+  });
+
   it("is loaded anew when a file it is made of is another one, but not for any other file", async () => {
     const shows = vi.spyOn(view, "show");
     const ready = () => vi.waitFor(() => expect(drawn.ready).toBe(true));
