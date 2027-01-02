@@ -809,4 +809,5 @@ is its place on the map (`openTerrain`). `controls/testing.ts` shows every area 
 
 A test of anything that shows needs `// @vitest-environment jsdom` as its first line. jsdom has no layout, no WebGL, no Monaco
 and no xterm.js: how the map and the script editor look and feel is to be tried in a browser, and the terminal
-in the app's window.
+in the app's window. Only the shaders go to a real browser, which compiles them (`mapView/gl/compile.test.ts`): Chrome or Edge where
+it is installed, or the one that `CHROME_PATH` names. Without one the test is skipped, but fails on GitHub.
