@@ -2,7 +2,7 @@
 
 What changed in each version of the Moonwell Editor. The newest is first, and what is not released yet is at the top.
 
-## Unreleased
+## 0.5.0 (2027-01-02)
 
 ### Added
 
@@ -95,6 +95,14 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - A setting put back to its default stays so when another program saves the file at that moment.
 - Half a letter in a settings file no longer keeps the editor from starting.
 - A very long paste in one shell no longer holds up the others, nor closing a tab or the window.
+- The game's data loads again when the editor's own copy of it on the computer is damaged. It failed at every start.
+- When the graphics card was lost and the map is drawn without it, which is slow, the editor says so.
+- A map folder can be saved after you give it a light of its own where the old one had a name that Windows cannot have.
+- An object that a map has twice is back at its standard values after one reset.
+- Ground added to a map beside blight has blight in the game too.
+- New units, doodads and regions get numbers that the script can use in a map where one has the highest number there is.
+- A comment with an unusual line end in the settings file no longer makes the editor ignore the file.
+- What is dragged into a tooltip from a web page leaves nothing of that page in it.
 
 ## 0.4.2 (2026-12-31)
 

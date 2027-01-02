@@ -1,6 +1,6 @@
 {
   "name": "@wc3-dev/moonwell-editor-bridge",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "The messages between the Moonwell Editor's page and its core: types, shared rules and samples.",
   "license": "MIT",
   "type": "module",

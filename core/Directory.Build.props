@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- The core's version, the one place it is set. -->
-    <Version>0.4.2</Version>
+    <Version>0.5.0</Version>
     <Authors>mdlsvensson</Authors>
     <!-- A project sees only the projects it lists itself, so its project file says what its module may use. -->
     <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
