@@ -39,7 +39,7 @@ $own = @{
 $before = @{}
 foreach ($name in $own.Keys) { $before[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $own[$name]) }
 New-Item $own.MOONWELL_EDITOR_HOME -ItemType Directory | Out-Null
-'{ "editor.alphaNotice": false }' | Set-Content (Join-Path $own.MOONWELL_EDITOR_HOME 'settings.json')
+'{ "editor.alphaNotice": false, "editor.checkForUpdates": false }' | Set-Content (Join-Path $own.MOONWELL_EDITOR_HOME 'settings.json')
 try {
     foreach ($what in 'change', 'look') {
         $running = Get-Process -Id ([HiddenDesktop]::Start((Join-Path $try 'MoonwellEditor/MoonwellEditor.exe'), $copy, 'moonwell-try'))
