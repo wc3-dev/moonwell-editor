@@ -114,10 +114,14 @@ public sealed partial class ObjectsPart : IMapPart
         :
         [
             .. from kind in ObjectRules.Kinds
-               where _kinds[kind].Customs().Any(custom => !IsOfCampaign(kind, custom) || IsChanged(kind, custom))
-                   || _kinds[kind].Originals().Any(original => IsChanged(kind, original))
+               where HasOwn(kind)
                select DataOf(kind),
         ];
+
+    /// <summary>Whether the map itself has custom objects of a kind, or changes standard ones.</summary>
+    public bool HasOwn(ObjectKind kind) =>
+        _kinds[kind].Customs().Any(custom => !IsOfCampaign(kind, custom) || IsChanged(kind, custom))
+        || _kinds[kind].Originals().Any(original => IsChanged(kind, original));
 
     /// <summary>
     /// Puts each kind's files. A read-only kind's are never written: what is in memory may not be what they hold. A file with

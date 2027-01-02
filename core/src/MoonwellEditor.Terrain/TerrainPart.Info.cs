@@ -85,14 +85,15 @@ public sealed partial class TerrainPart
     private bool InfoDiffers(Func<MapInfo, MapInfo, MapInfo> mixed) =>
         _held && State.Info is { } now && _savedInfo is { } saved && now != saved && !FileBytes.Same(BytesOf(now), BytesOf(mixed(now, saved)));
 
-    // An info with what another one has of the terrain: its bounds, its tileset, its random groups and item tables, and where its players start,
-    // with the priorities that come of other places.
+    // An info with what another one has of the terrain: its bounds, its tileset, its random groups and item tables, whether the map needs the
+    // expansion, and where its players start, with the priorities that come of other places.
     private static MapInfo WithTerrainOf(MapInfo info, MapInfo other)
     {
         var mixed = CopyOf(info);
         (mixed.CameraBounds, mixed.CameraBoundsComplements) = (other.CameraBounds, other.CameraBoundsComplements);
         (mixed.PlayableMapAreaWidth, mixed.PlayableMapAreaHeight) = (other.PlayableMapAreaWidth, other.PlayableMapAreaHeight);
         mixed.Tileset = other.Tileset;
+        mixed.MapFlags = (mixed.MapFlags & ~MapFlags.RequiresExpansion) | (other.MapFlags & MapFlags.RequiresExpansion);
         mixed.RandomItemTables!.Clear();
         mixed.RandomItemTables.AddRange(other.RandomItemTables!);
         mixed.RandomUnitTables!.Clear();

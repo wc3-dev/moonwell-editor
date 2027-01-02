@@ -17,6 +17,9 @@ namespace MoonwellEditor.Terrain;
 /// </summary>
 internal sealed class TerrainState
 {
+    /// <summary>The kinds of objects that a map of Reign of Chaos has none of its own of.</summary>
+    public static readonly IReadOnlyList<ObjectKind> ExpansionKinds = [ObjectKind.Ability, ObjectKind.Buff, ObjectKind.Upgrade];
+
     private readonly TerrainFiles _files;
     private readonly IGameFiles _game;
     private readonly ObjectsPart _objects;
@@ -169,6 +172,14 @@ internal sealed class TerrainState
         .. new[] { MapDoodads.FileName, MapInfo.FileName }.Where(name => !IsRead(name)),
         .. _objects.Unreadable(ObjectKind.Doodad), .. _objects.Unreadable(ObjectKind.Destructable),
     ];
+
+    /// <summary>
+    /// Whether the map has abilities, buffs or upgrades of its own or changes the game's, for which World Editor marks it as one that needs
+    /// the expansion. Units, items, destructables and doodads are no matter: 61 of the game's own maps have some without the mark, and 3.0.1
+    /// left it out of 8 more that it saved with some. All 108 of the game's maps with the others have it, and so have all 5 that it saved
+    /// with them (2027-01-02).
+    /// </summary>
+    public bool ObjectsNeedExpansion => ExpansionKinds.Any(_objects.HasOwn);
 
     /// <summary>The ground, for what cannot be done without one. What changes it asks for its file too.</summary>
     /// <exception cref="RefusedException">

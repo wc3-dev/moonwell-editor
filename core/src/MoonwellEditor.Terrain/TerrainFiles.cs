@@ -106,7 +106,7 @@ internal sealed record TerrainFiles(
             return this;
         }
 
-        var skins = asked.Skins && !read.Skins;
+        var (skins, expansion) = (asked.Skins && !read.Skins, asked.Expansion && !read.Expansion);
         return this with
         {
             Info = now,
@@ -118,8 +118,14 @@ internal sealed record TerrainFiles(
                     SpecialDoodadVersion = doodads.SpecialDoodadVersion,
                 }
                 : Doodads,
-            Units = skins && Units is { } units
-                ? new MapUnits(WithSkins(units.FormatVersion), units.SubVersion, useNewFormat: true) { Units = units.Units }
+            Units = (skins || expansion) && Units is { } units
+                ? new MapUnits(
+                    WithSkins(units.FormatVersion),
+                    expansion ? MapWidgetsSubVersion.v11 : units.SubVersion,
+                    useNewFormat: skins || (units.FormatVersion < MapWidgetsFormatVersion.v8 ? Skins : units.UseNewFormat))
+                {
+                    Units = units.Units,
+                }
                 : Units,
             Cameras = asked.LocalAngles && !read.LocalAngles && Cameras is { } cameras
                 ? new MapCameras(cameras.FormatVersion, useNewFormat: true) { Cameras = cameras.Cameras }

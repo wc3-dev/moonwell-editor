@@ -582,12 +582,13 @@ internal sealed class TerrainEdit
         }
     }
 
-    // World Editor marks a map as one that needs the expansion when it has such a thing, and lays out its units' file so (all of
-    // the install's maps, 3.0.1).
+    // World Editor marks a map as one that needs the expansion when it has such a thing or such objects, and lays out its units' file so
+    // (all of the install's maps, 3.0.1). The objects can have been there before, so no edit is refused for them.
     private void Expand()
     {
         if (_state.Info is { } info && !info.MapFlags.HasFlag(MapFlags.RequiresExpansion)
-            && _step.Things.Values.Any(swap => swap.After is UnitData unit && unit.NeedsExpansion()))
+            && (_step.Things.Values.Any(swap => swap.After is UnitData unit && unit.NeedsExpansion())
+                || (_state.ObjectsNeedExpansion && _state.Writes(MapInfo.FileName) && _state.Writes(MapUnits.FileName))))
         {
             SetInfo(changed => changed.MapFlags |= MapFlags.RequiresExpansion);
         }

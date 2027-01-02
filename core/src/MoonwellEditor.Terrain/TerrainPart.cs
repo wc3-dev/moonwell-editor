@@ -12,6 +12,7 @@ using MoonwellEditor.TerrainRules;
 using War3Net.Build.Audio;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
+using War3Net.Build.Info;
 using War3Net.Build.Script;
 using War3Net.Build.Widget;
 using MapInfo = War3Net.Build.Info.MapInfo;
@@ -271,6 +272,11 @@ public sealed partial class TerrainPart : IMapPart
         if (part is LightPart)
         {
             LooksChanged(edit);
+        }
+
+        if (part is ObjectsPart && (about is null || TerrainState.ExpansionKinds.Contains(about.Kind)))
+        {
+            Expand(edit);
         }
 
         if (_before is not var (types, pictures))
@@ -563,6 +569,24 @@ public sealed partial class TerrainPart : IMapPart
         }
 
         Join(edit, terrain => MarkEdits.ChangeSounds(terrain, change));
+    }
+
+    // Has the map marked as one that needs the expansion once its objects do, which follows from any edit.
+    private void Expand(Edit edit)
+    {
+        if (InfoNow()?.MapFlags.HasFlag(MapFlags.RequiresExpansion) != false || !State.ObjectsNeedExpansion)
+        {
+            return;
+        }
+
+        try
+        {
+            Join(edit, _ => { });
+        }
+        catch (RefusedException)
+        {
+            // The terrain is another one on disk. It stays without the mark, as the objects can be edited all the same.
+        }
     }
 
     // Makes an edit of the terrain a part of another part's.

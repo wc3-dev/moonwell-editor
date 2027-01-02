@@ -356,7 +356,11 @@ Nothing of the map is changed in place. `TerrainPart.Do` gives a `TerrainEdit`, 
 the map at once. At its end it adds what follows from the change, the same for every tool: things rise with the ground, the doodads and
 destructables that come to stand outside the playable area get the mark that World Editor gives them there, and lose it inside, blight
 grows around new undead buildings and goes where it cannot lie any more, the pathing under what changed is worked out again (all other cells keep what World Editor wrote), and the map's info learns where
-players start and whether the map needs the expansion now. What came of it is a `TerrainStep`: every value before and after, which undo and redo put back.
+players start, near whom, and whether the map needs the expansion now. What came of it is a `TerrainStep`: every value before and after, which undo and redo put back.
+
+A map needs the expansion for a hero's own attributes, a drop from one of its tables, and abilities, buffs or upgrades of its own
+(`TerrainState.ObjectsNeedExpansion`), and then its units' file has the layout of The Frozen Throne. So an edit of such an object marks the map
+too, in the same edit. World Editor looks at each save, and also takes the mark away again.
 
 The pathing has the textures of the doodads and the bridges in it, so it follows their types too. An edit of the objects or of the
 imported files that gives a placed one another texture works the cells out again under both, in the same edit (`TerrainPart.After`).
