@@ -1,10 +1,13 @@
 /** Cores for the page's tests, in place of the real one at the other end of the connection. */
 import { isDeepStrictEqual } from "node:util";
 import type { ErrorCode, MapInfo, PlacedThing, ThingTable } from "@wc3-dev/moonwell-editor-bridge";
+import campaigning from "@wc3-dev/moonwell-editor-bridge/samples/edit-a-campaign.json";
 import editing from "@wc3-dev/moonwell-editor-bridge/samples/edit-a-unit.json";
 import shaping from "@wc3-dev/moonwell-editor-bridge/samples/edit-the-terrain.json";
+import joining from "@wc3-dev/moonwell-editor-bridge/samples/join-terrain.json";
 import looking from "@wc3-dev/moonwell-editor-bridge/samples/look-at-a-map.json";
 import making from "@wc3-dev/moonwell-editor-bridge/samples/make-an-object.json";
+import settingUp from "@wc3-dev/moonwell-editor-bridge/samples/set-up-a-map.json";
 import starting from "@wc3-dev/moonwell-editor-bridge/samples/start.json";
 import type { Connection } from "./connection.ts";
 import type { Use, When } from "./sharedFiles.ts";
@@ -149,6 +152,21 @@ export function lookAtAMap(): FakeCore {
  */
 export function editTheTerrain(): FakeCore {
   return recorded(shaping);
+}
+
+/** A core for the conversation in which a new campaign gets a map, and a button for it that is changed, and is saved. */
+export function editACampaign(): FakeCore {
+  return recorded(campaigning);
+}
+
+/** A core for the conversation in which a map gets another name and its first player another race. */
+export function setUpAMap(): FakeCore {
+  return recorded(settingUp);
+}
+
+/** A core for the conversation in which the terrain of a map is to be joined to the open one, which has tiles that the game lacks. */
+export function joinTerrain(): FakeCore {
+  return recorded(joining);
 }
 
 /** What the page may keep in the user's settings at any time. It changes nothing the page is told of. */

@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using MoonwellEditor.Core;
+using MoonwellEditor.Files;
+using MoonwellEditor.MapScript;
 
 namespace MoonwellEditor.Contract;
 
@@ -11,8 +13,11 @@ namespace MoonwellEditor.Contract;
 /// </summary>
 public static class Samples
 {
-    /// <summary>The path the samples' map has, wherever it was when they were recorded.</summary>
-    private const string MapPath = @"C:\Maps\Sample";
+    /// <summary>The folder the samples' maps are in, wherever they were when they were recorded.</summary>
+    private const string Maps = @"C:\Maps";
+    private const string MapPath = Maps + @"\Sample";
+    private const string CampaignPath = Maps + @"\Saga.w3n";
+    private const string OtherMap = Maps + @"\One.w3x";
 
     // The same for the settings, and for a map that was opened once and is gone.
     private const string SettingsPath = @"C:\Users\name\.moonwell";
@@ -129,6 +134,69 @@ public static class Samples
             await page.Ask("terrain.minimapIsOld");
             await page.Ask("map.save");
         }),
+        ["edit-a-campaign"] = await Conversation(root, "small-terrain", null, async page =>
+        {
+            await Start(page);
+            await page.Ask("map.ask", new { kind = "folder" });
+            await page.Ask("map.open", new { path = CampaignPath, discard = false });
+            await page.Ask("imports.list");
+            await page.Ask("campaign.view");
+            await page.Ask("campaign.addMaps", new { files = (string[]?)null });
+            await page.Ask("campaign.addMaps", new { files = new[] { OtherMap } });
+            await page.Ask("campaign.view");
+            await page.Ask("campaign.addButton", new { map = "One.w3x" });
+            await page.Ask("campaign.view");
+            await page.Ask("campaign.setButton", new { button = 0, title = "The Pass" });
+            await page.Ask("campaign.view");
+            await page.Ask("campaign.setButton", new { button = 0, cinematic = true });
+            await page.Ask("campaign.view");
+            await page.Ask("map.save");
+            await page.Ask("campaign.view");
+        }),
+        ["set-up-a-map"] = await Conversation(root, "small-terrain", null, async page =>
+        {
+            await Start(page);
+            await page.Ask("map.ask", new { kind = "folder" });
+            await page.Ask("map.open", new { path = MapPath, discard = false });
+            await LookAtTheMap(page);
+            await LookAtTheTypes(page);
+            await page.Ask("mapSettings.sheet", new { sheet = "description" });
+            await page.Ask("mapSettings.set", new { sheet = "description", values = new[] { new { field = "name", level = 0, value = "The Pass" } } });
+            await LookAgain(since: 0);
+            await page.Ask("mapSettings.players");
+            await page.Ask("mapSettings.setPlayers", new { players = new[] { new { number = 0, controller = "user" } } });
+            await LookAgain(since: 1);
+            await page.Ask("mapSettings.players");
+
+            // The map that is drawn behind the settings is asked for too, as its tileset is one of them.
+            async Task LookAgain(int since)
+            {
+                await page.Ask("mapSettings.sheet", new { sheet = "description" });
+                await page.Ask("terrain.changes", new { since, mode = "de" });
+                await page.Ask("terrain.tables");
+            }
+        }),
+        ["join-terrain"] = await Conversation(root, "small-terrain", null, async page =>
+        {
+            await Start(page);
+            await page.Ask("map.ask", new { kind = "folder" });
+            await page.Ask("map.open", new { path = MapPath, discard = false });
+            await LookAtTheMap(page);
+            await LookAtTheTypes(page);
+            await page.Ask("terrain.piece");
+            await page.Ask("newMap.askPieces", new { folder = false });
+            await page.Ask("newMap.piece", new { path = OtherMap });
+            var part = new { left = 6, bottom = 4, right = 58, top = 56 };
+
+            // Refused, as the small export has no tables of tiles.
+            await page.Ask("terrain.composite", new
+            {
+                pieces = new[] { new { path = OtherMap, part, left = 0, bottom = 11, turns = 0, mirrored = false, levels = 0, imports = true } },
+                left = 0, bottom = 0, doodads = true, blend = 4,
+            });
+            await page.Ask("terrain.changes", new { since = 0, mode = "de" });
+            await page.Ask("terrain.tables");
+        }),
     };
 
     private static object Life(string value) =>
@@ -159,6 +227,15 @@ public static class Samples
         await page.Ask("terrain.tables");
     }
 
+    // What can be placed, which that page lists.
+    private static async Task LookAtTheTypes(Page page)
+    {
+        foreach (var kind in new[] { "unit", "item", "destructable", "doodad" })
+        {
+            await page.Ask("objects.tree", new { kind });
+        }
+    }
+
     // The settings are a copy of a fixture's, or none at all.
     private static async Task<string> Conversation(string root, string fixture, string? settings, Func<Page, Task> talk)
     {
@@ -181,6 +258,8 @@ public static class Samples
                 File.WriteAllText(Path.Combine(home, "state.json"), state);
             }
 
+            CampaignFile.Make(Path.Combine(folder, Path.GetFileName(CampaignPath)));
+            File.WriteAllBytes(Path.Combine(folder, Path.GetFileName(OtherMap)), BlankMap.Bytes(lua: true));
             foreach (var file in Directory.EnumerateFiles(Path.Combine(fixtures, fixture)))
             {
                 File.Copy(file, Path.Combine(map, Path.GetFileName(file)));
@@ -195,11 +274,11 @@ public static class Samples
                 Version = "0.1.0",
                 Browser = "143.0.3650.80",
             });
-            var page = new Page(core, map, new Dictionary<string, string>
+            var page = new Page(core, folder, new Dictionary<string, string>
             {
-                [map] = MapPath,
                 [home] = SettingsPath,
                 [export] = @"C:\Warcraft III",
+                [folder] = Maps,
             });
             core.Told += page.Hear;
             await core.Start();
@@ -214,9 +293,9 @@ public static class Samples
 
     /// <summary>The page's end of a conversation, which writes down both.</summary>
     /// <param name="core">The core.</param>
-    /// <param name="map">The real path of the samples' map.</param>
+    /// <param name="folder">The real path of the samples' folder.</param>
     /// <param name="paths">The path to write in place of each real one.</param>
-    private sealed class Page(EditorCore core, string map, IReadOnlyDictionary<string, string> paths)
+    private sealed class Page(EditorCore core, string folder, IReadOnlyDictionary<string, string> paths)
     {
         private readonly List<string> _lines = [];
 
@@ -228,14 +307,14 @@ public static class Samples
             }
         }
 
-        // The commands sent have the samples' path; the core is told the real one.
+        // The commands sent have the samples' paths; the core is told the real ones.
         public async Task Ask(string command, object? args = null)
         {
             var sent = JsonSerializer.SerializeToNode(args ?? new { })!;
             Hear(new JsonObject { ["command"] = command, ["args"] = sent.DeepClone() }.ToJsonString());
             var message = new JsonObject { ["id"] = 0, ["command"] = command, ["args"] = sent }.ToJsonString();
             var reply = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            core.Receive(message.Replace(Json(MapPath), Json(map)), reply.SetResult);
+            core.Receive(message.Replace(Json(Maps), Json(folder)), reply.SetResult);
             var answer = JsonNode.Parse(await reply.Task)!.AsObject();
             answer.Remove("id");
             Hear(answer.ToJsonString());

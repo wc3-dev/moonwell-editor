@@ -4,9 +4,18 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/sv
 import { flushSync, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { part } from "./bridge/index.ts";
-import { answered, editAUnit, type FakeCore, makeAnObject, start } from "./bridge/testing.ts";
+import {
+  answered,
+  editACampaign,
+  editAUnit,
+  type FakeCore,
+  joinTerrain,
+  makeAnObject,
+  setUpAMap,
+  start,
+} from "./bridge/testing.ts";
 import { console } from "./console/index.ts";
-import { view } from "./controls/index.ts";
+import { sendTyped, view } from "./controls/index.ts";
 import { startEditor, subjects } from "./editor.ts";
 import schema from "./settings/schemas/hotkeys.schema.json";
 import { useFolder } from "./settings/testing.ts";
@@ -33,7 +42,8 @@ afterEach(() => {
   expect(core.unanswered).toEqual([]);
 });
 
-async function openTheMap(conversation = editAUnit()): Promise<void> {
+/** Starts the editor on a core, and opens what is at a path. */
+async function openAt(path: string, conversation: FakeCore): Promise<void> {
   await startOn(conversation);
   // What the editor opens with until the settings turn it off.
   const notice = await screen.findByRole("dialog", { name: /beta software/ });
@@ -41,8 +51,12 @@ async function openTheMap(conversation = editAUnit()): Promise<void> {
   await waitFor(() => expect(button("Open Folder…").disabled).toBe(false));
   await fireEvent.click(button("Open Folder…"));
   const box = await screen.findByLabelText("Map folder, archive or campaign (.w3x, .w3m, .w3n)");
-  await fireEvent.input(box, { target: { value: map } });
+  await fireEvent.input(box, { target: { value: path } });
   await fireEvent.click(button("Open"));
+}
+
+async function openTheMap(conversation = editAUnit()): Promise<void> {
+  await openAt(map, conversation);
   // It opens on its terrain.
   await screen.findByText("The map has no terrain file (war3map.w3e), so its ground is not drawn.");
   await fireEvent.click(button("Object Editor"));
@@ -140,6 +154,73 @@ describe("the editor", () => {
     await ctrl("s");
     await waitFor(() => expect(status()).toBe("Saved 1 file"));
     expect(screen.getByTitle("No unsaved changes")).toBeTruthy();
+  });
+
+  it("gives a campaign a map and a button, and saves it", async () => {
+    await openAt("C:\\Maps\\Saga.w3n", editACampaign());
+    await screen.findByText("Add the campaign's maps, then a button for each.");
+
+    await fireEvent.click(button("Add maps"));
+    const dialog = within(await screen.findByRole("dialog", { name: "Add map" }));
+    await fireEvent.input(dialog.getByRole("textbox"), { target: { value: "C:\\Maps\\One.w3x" } });
+    await fireEvent.click(dialog.getByRole("button", { name: "Add" }));
+    await fireEvent.click(await screen.findByRole("option", { name: "One.w3x No button" }));
+    await fireEvent.click(button("Add button"));
+    await screen.findByRole("option", { name: "Untitled Button" });
+
+    const inspector = within(screen.getByRole("complementary", { name: "Inspector" }));
+    const title = await inspector.findByRole("textbox", { name: "Title" });
+    await fireEvent.input(title, { target: { value: "The Pass" } });
+    sendTyped();
+    await screen.findByRole("option", { name: "The Pass" });
+    await fireEvent.click(inspector.getByRole("button", { name: "Cinematic" }));
+    await waitFor(() =>
+      expect(inspector.getByRole("button", { name: "Cinematic" }).ariaPressed).toBe("true"),
+    );
+    await ctrl("s");
+    await waitFor(() => expect(status()).toBe("Saved 3 files"));
+  });
+
+  it("gives a map another name, and its first player another race", async () => {
+    await openAt(map, setUpAMap());
+    await waitFor(() => expect(button("Object Editor").disabled).toBe(false));
+    await fireEvent.click(button("File"));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: /^Map Settings/ }));
+    const name = await screen.findByRole("textbox", { name: "Name" });
+    await fireEvent.input(name, { target: { value: "The Pass" } });
+    sendTyped();
+    await waitFor(() => expect(core.names).toContain("mapSettings.set"));
+
+    const sections = within(screen.getByRole("listbox", { name: "Map Settings" }));
+    await fireEvent.click(sections.getByRole("option", { name: "Players" }));
+    const controller = await screen.findByRole("combobox", { name: "Controller of player 1" });
+    expect(controller.textContent).toContain("None");
+    controller.focus();
+    await press("Enter", controller);
+    await fireEvent.pointerUp(await screen.findByRole("option", { name: "User", hidden: true }));
+    await waitFor(() => expect(controller.textContent).toContain("User"));
+  });
+
+  it("asks for the terrain of a map to be joined to the open one", async () => {
+    await openAt(map, joinTerrain());
+    await waitFor(() => expect(button("Object Editor").disabled).toBe(false));
+    await fireEvent.click(button("Tools"));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: /^Join Terrain/ }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Create composite map" }));
+    await dialog.findByRole("button", { name: "Sample open" });
+    await fireEvent.click(dialog.getByRole("button", { name: "Add Maps…" }));
+    const box = await dialog.findByRole("textbox", { name: "Full path of a map" });
+    await fireEvent.input(box, { target: { value: "C:\\Maps\\One.w3x" } });
+    await press("Enter", box);
+    const join = dialog.getByRole<HTMLButtonElement>("button", { name: "Join" });
+    await dialog.findByRole("button", { name: "One.w3x" });
+    await waitFor(() => expect(join.disabled).toBe(false));
+    await fireEvent.click(join);
+    // The small export that the conversations are recorded with has no tiles.
+    expect((await dialog.findByRole("alert")).textContent).toBe(
+      "The game has no tile or cliff type Ldrt.",
+    );
+    expect(core.names).toContain("terrain.composite");
   });
 
   it("makes a hero from the Paladin, and deletes it", async () => {
