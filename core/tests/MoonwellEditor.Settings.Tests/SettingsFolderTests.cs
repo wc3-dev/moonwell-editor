@@ -323,6 +323,29 @@ public sealed class SettingsFolderTests : IDisposable
     }
 
     [Fact]
+    public void One_of_all_editors_that_start_at_once_gets_the_turn()
+    {
+        Put("state.json", """{ "updates": { "latest": "0.6.0" } }""");
+        var editors = Enumerable.Range(0, 8).Select(_ => Open()).ToList();
+
+        var turns = editors.AsParallel().WithDegreeOfParallelism(8).Select(each => each.TakeTurn("updates", "asked", TimeSpan.FromDays(1))).ToList();
+
+        Assert.Single(turns, turn => turn);
+        Assert.Equal("0.6.0", Open().StateOf("updates", "latest")?.GetString());
+        Assert.True(Open().TakeTurn("updates", "asked", TimeSpan.Zero));
+    }
+
+    // It would be taken at every start then.
+    [Fact]
+    public void A_turn_that_cannot_be_kept_is_none()
+    {
+        using (Hold(Put("state.json", "{}")))
+        {
+            Assert.ThrowsAny<Exception>(() => Open().TakeTurn("updates", "asked", TimeSpan.FromDays(1)));
+        }
+    }
+
+    [Fact]
     public void SetState_keeps_the_other_keys()
     {
         var settings = Open();

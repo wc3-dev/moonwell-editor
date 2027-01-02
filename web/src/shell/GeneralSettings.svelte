@@ -29,6 +29,7 @@ const switches = [
   { of: "confirm", text: t("settings.confirm") },
   { of: "alphaNotice", text: t("settings.alphaNotice") },
   { of: "reopenLastMap", text: t("settings.reopenLastMap") },
+  { of: "checkForUpdates", text: t("settings.checkForUpdates") },
 ] as const;
 </script>
 

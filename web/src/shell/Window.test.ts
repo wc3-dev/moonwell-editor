@@ -124,6 +124,48 @@ describe("the window", () => {
   });
 });
 
+describe("the notice of a newer version", () => {
+  const newer = {
+    version: "0.6.0",
+    page: "https://github.com/wc3-dev/moonwell-editor/releases/0.6",
+  };
+  const name = "Version 0.6.0 is available";
+  const link = () => screen.findByRole<HTMLAnchorElement>("link", { name });
+  const none = () => waitFor(() => expect(screen.queryByRole("link")).toBeNull());
+
+  it("leads to its page, which opens beside the editor", async () => {
+    await showWindow({ "updates.look": () => answered(newer) });
+    const { href, target } = await link();
+    expect([href, target]).toEqual([newer.page, "_blank"]);
+  });
+
+  it("comes once GitHub has answered, and goes for good when it is dismissed", async () => {
+    const { core, asked } = await showWindow({ "updates.dismiss": () => answered() });
+    await waitFor(() => expect(asked("updates.look")).toHaveLength(1));
+    await none();
+    core.tell({ event: "updates.found", payload: newer });
+    await link();
+    await fireEvent.click(button("Dismiss"));
+    await none();
+    expect(asked("updates.dismiss")).toEqual([{ version: "0.6.0" }]);
+  });
+
+  it("is not there where the settings say no", async () => {
+    await showWindow({ "updates.look": () => answered(newer) });
+    await link();
+    settings.checkForUpdates = false;
+    flushSync();
+    await none();
+  });
+
+  it("says nothing of what goes wrong", async () => {
+    const { asked, shell } = await showWindow({ "updates.look": () => refused("failed") });
+    await waitFor(() => expect(asked("updates.look")).toHaveLength(1));
+    await none();
+    expect([shell.problem, shell.notice]).toEqual(["", null]);
+  });
+});
+
 it("leaves the browser's menu to a box and to all of a terminal, and has none elsewhere", async () => {
   await showWindow();
   const terminal = document.body.appendChild(document.createElement("div"));

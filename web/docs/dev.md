@@ -70,6 +70,8 @@ how large, the status bar, the start page, the command palette, the settings, an
 subject. A subject is a function that takes the `Shell` and gives a `Subject`: its page, by the areas below, its commands, and
 what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls each one.
 
+- **A newer version of the editor** is a link in the status bar (`Updates`), never a dialog, as nobody asked for it. The core says whether
+  there is one, and the page what the user has done with it.
 - **The settings are one window** (`SettingsWindow`) with a tab for the preferences and one for each subject that has settings and no
   page (`Subject.settings`), as those of the map (mdlsvensson, 2026-12-31). A subject opens it by `Shell.showSettings`. Its commands count
   while its tab shows, with undo, redo and save. What goes to the settings counts on every tab, and nothing else does. That window lets

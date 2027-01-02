@@ -209,6 +209,7 @@ public static class Samples
         await page.Ask("terminal.closeAll");
         await page.Ask("window.state");
         await page.Ask("window.about");
+        await page.Ask("updates.look");
         await page.Ask("gameData.state");
         await page.Ask("map.current");
         await page.Ask("settings.recentMaps");

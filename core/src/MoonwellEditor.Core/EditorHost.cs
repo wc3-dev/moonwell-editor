@@ -58,6 +58,12 @@ public sealed record EditorHost
     /// <summary>The program's version; null for the core's own.</summary>
     public string? Version { get; init; }
 
+    /// <summary>
+    /// Where the latest release of the editor is asked for (<see cref="UpdatesSubject.OfGitHub"/>); null for nowhere, as for a test or a
+    /// tool, which never goes online so.
+    /// </summary>
+    public Uri? LatestRelease { get; init; }
+
     /// <summary>The version of the WebView2 that shows the page; null when it is not known.</summary>
     public string? Browser { get; init; }
 

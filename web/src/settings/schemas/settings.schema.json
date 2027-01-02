@@ -175,6 +175,11 @@
       "default": false,
       "description": "Open the last map again when the editor starts, if it is still there."
     },
+    "editor.checkForUpdates": {
+      "type": "boolean",
+      "default": true,
+      "description": "Ask GitHub whether there is a newer version of the editor, and show it in the status bar."
+    },
     "terminal.shell": {
       "type": ["string", "null"],
       "default": null,

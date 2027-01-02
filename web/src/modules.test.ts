@@ -55,7 +55,7 @@ const messages: Record<string, { own?: string[]; reads?: Record<string, string[]
   campaign: { own: ["campaign"] },
   mapSettings: { own: ["mapSettings"] },
   console: { own: ["terminal", "play"] },
-  shell: { own: ["map", "newMap", "window", "gameData", "settings"] },
+  shell: { own: ["map", "newMap", "window", "updates", "gameData", "settings"] },
 };
 
 type Import = { file: string; from: string; module: string | undefined };

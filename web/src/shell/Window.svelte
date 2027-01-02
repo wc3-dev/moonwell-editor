@@ -40,6 +40,7 @@ $effect.pre(() => wear(currentTheme(), shell.frame));
 $effect(() => putOnCode(currentCodeTheme()));
 $effect(() => shell.frame.scale(settings.scale));
 $effect(() => void shell.frame.appear());
+$effect(() => void shell.updates.look());
 
 const lastTyped = new LastTyped();
 /** What the mouse was pressed on last. */

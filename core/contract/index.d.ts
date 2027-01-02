@@ -45,6 +45,19 @@ export type Bridge = {
     files: Record<never, never>;
     errors: WindowError;
   };
+  /** Whether there is a newer version of the editor than this one. GitHub is asked for the latest release, once a day at most and unless the settings say no, and is told nothing of the user or the computer. Nothing is downloaded: the page says what there is, and where. */
+  updates: {
+    commands: {
+      dismiss: { args: DismissVersionArgs; answer: null };
+      look: { args: Record<string, never>; answer: NewVersion | null };
+    };
+    tells: Record<never, never>;
+    events: {
+      found: NewVersion;
+    };
+    files: Record<never, never>;
+    errors: never;
+  };
   /** The game's standard data, loaded in the background from the Warcraft III folder. A map can be opened once it is there. While another folder loads, the data in use stays, and for good when that folder has none. */
   gameData: {
     commands: {
@@ -426,6 +439,8 @@ export declare const settingsRules: {
   readonly gameFolder: string;
   /** In `settings.json`, whether the last map opens at start. */
   readonly reopenLastMap: string;
+  /** In `settings.json`, whether the editor asks GitHub for a newer version of itself. */
+  readonly checkForUpdates: string;
   /** In `settings.json`, the graphics mode maps are shown in: `sd`, `hd` or `de`. */
   readonly graphicsMode: string;
   /** The graphics mode when none is chosen. */
@@ -1740,6 +1755,12 @@ export type CurrentMap = {
 /** Why a message that asks the user for a path is refused. */
 export type DialogError = "noDialogs";
 
+/** What `updates.dismiss` takes. */
+export type DismissVersionArgs = {
+  /** The version that the user wants to hear no more of; a newer one is told of again. */
+  version: string;
+};
+
 /** What `/terrain/ground` and `/terrain/things` take: a scene, as long as it is one of the last few asked for. The things are what `terrain.things` answers. */
 export type DrawingArgs = {
   /** The scene's `ground`. */
@@ -2834,6 +2855,14 @@ export type NewValue = {
   level: number;
   /** The value, as the user typed it; null to put the standard value back. */
   value: string | null;
+};
+
+/** A version of the editor that is newer than this one. */
+export type NewVersion = {
+  /** It, such as `1.2.3`. */
+  version: string;
+  /** The address of its page on GitHub, where the user can get it. */
+  page: string;
 };
 
 /** The water a new map is covered with. */

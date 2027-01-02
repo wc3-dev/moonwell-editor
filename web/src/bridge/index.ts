@@ -107,6 +107,7 @@ export type {
   NewImport,
   NewTileset,
   NewValue,
+  NewVersion,
   NewWater,
   ObjectUser,
   ObjectView,

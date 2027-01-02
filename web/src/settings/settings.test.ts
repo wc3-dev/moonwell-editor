@@ -28,6 +28,7 @@ const defaults = {
   confirm: true,
   alphaNotice: true,
   reopenLastMap: false,
+  checkForUpdates: true,
   terminalShell: null,
 };
 
@@ -64,6 +65,7 @@ describe("reading settings.json", () => {
         "editor.confirm": false,
         "editor.alphaNotice": false,
         "editor.reopenLastMap": true,
+        "editor.checkForUpdates": false,
         "terminal.shell": "bash",
         "editor.experimental": true,
       }`,
@@ -83,6 +85,7 @@ describe("reading settings.json", () => {
       confirm: false,
       alphaNotice: false,
       reopenLastMap: true,
+      checkForUpdates: false,
       terminalShell: "bash",
     });
     expect(settingsProblems()).toEqual([]);
@@ -113,6 +116,7 @@ describe("reading settings.json", () => {
     ["editor.confirm", 1],
     ["editor.alphaNotice", null],
     ["editor.reopenLastMap", "true"],
+    ["editor.checkForUpdates", 0],
   ])("%s of %j cannot be used", (key, value) => {
     useFolder({ settings: JSON.stringify({ [key]: value }) });
     expect(settings).toEqual(defaults);

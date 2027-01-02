@@ -32,6 +32,7 @@ import { placeOf } from "./names.ts";
 import { type PreferencePart, Preferences } from "./preferences.svelte.ts";
 import { isSamePath, Recent } from "./recent.svelte.ts";
 import { Session } from "./session.svelte.ts";
+import { Updates } from "./updates.svelte.ts";
 
 /** The commands of the shell that count beside a subject's settings too: the map changes there as on a page. */
 const besideSettings: ReadonlySet<string> = new Set(["undo", "redo", "save"]);
@@ -57,6 +58,7 @@ export class EditorShell implements Shell {
   readonly history = new History(() => this.opened);
   readonly session: Session;
   readonly frame: Frame;
+  readonly updates = new Updates();
   readonly subjects: Subject[];
   readonly console: Console | null;
   readonly recent = new Recent();

@@ -68,6 +68,7 @@ public sealed class EditorCore : IDisposable
         [
             new SettingsSubject(_settings, host.OpenPath),
             new WindowSubject(host.Window, AboutOf(host), host.Log, host.OpenPath),
+            new UpdatesSubject(_settings, AboutOf(host).Version, host.LatestRelease),
             _game,
             new AssetsSubject(_assets),
             _map,

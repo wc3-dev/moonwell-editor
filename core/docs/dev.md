@@ -25,7 +25,7 @@ file is the list of what a module may use.
 | AI | The AIs of World Editor's AI Editor: their files, and the script that the game runs, made from one | Session, Objects and Imports (to read), Triggers, Map script, Files, the moonwell packages, War3Net |
 | Terminal | The shells of the terminal, each in a console that the program hands over | Files, for its texts and the map's place |
 | Play | The open map played in the game, as a copy of it | Session, Files |
-| Core | Lists the subjects, and has the window's. The app and the development host use this one | All of them |
+| Core | Lists the subjects, and has the window's and that of newer versions. The app and the development host use this one | All of them |
 
 Every module also uses the bridge, for its messages.
 
@@ -37,7 +37,7 @@ browser.
 What the editor does is split into subjects: the open map itself (`map`), new maps (`newMap`), its objects (`objects`), its
 terrain (`terrain`), its settings (`mapSettings`), its lights (`light`), its imported files (`imports`), its sounds (`sounds`), its triggers (`triggers`), the
 AIs of its computer players (`ai`), the game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`),
-the window (`window`), the terminal's shells (`terminal`), and the map played in the game (`play`). Each is one class that derives
+the window (`window`), newer versions of the editor (`updates`), the terminal's shells (`terminal`), and the map played in the game (`play`). Each is one class that derives
 from `Subject` in its own module, and lists
 
 - **commands**, what the page can ask: `Command.Of<ObjectArgs, ObjectView>("object", ...)` is `objects.object` on the wire;
@@ -96,6 +96,21 @@ The window starts in the colours of the last theme, and shows the page once that
 The window closes only when the page says so. It tells the page that the user wants it to (`window.closing`). The page answers
 `window.hold` at once, asks the user about unsaved edits if there are any, and then sends `window.closeNow`, or nothing when the
 user stays. A page that does not answer within three seconds is gone, and the window decides for itself.
+
+## A newer version
+
+`updates.look` answers with the newer version that is known by now, and asks GitHub for the latest release if it was not asked for a day
+(`UpdatesSubject`). That runs beside everything else, and what comes of it is told by `updates.found`. It is the one thing that the editor
+goes online for by itself, so:
+
+- **Only the program asks** (`EditorHost.LatestRelease`). The tests have a server of their own, and the tools and the development host
+  none.
+- **The request has the program's name and nothing else**: no version, no cookies, no query. It goes to one address, and not on to another.
+- **It counts as done before it is made** (`SettingsFolder.TakeTurn`), for all editors on the same settings. One that fails is that day's
+  too, and nobody hears of it, nor does the log.
+- **Of the answer only the three numbers of the version are used.** The address of the release's page is made of them, so nothing that an
+  answer says can lead elsewhere.
+- **It is not asked while `settings.json` has a mistake**, as the user may have said no in it.
 
 ## The log of errors
 

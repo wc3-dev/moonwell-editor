@@ -27,6 +27,7 @@ internal static class Program
             Map = args.Length > 0 && args[0] != "" ? Path.GetFullPath(args[0]) : null,
             Version = version,
             Browser = browser,
+            LatestRelease = UpdatesSubject.OfGitHub,
             Log = log,
         };
         Application.Run(new MainForm(host, PageSource.OfProgram()));

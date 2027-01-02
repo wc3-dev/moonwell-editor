@@ -1,12 +1,12 @@
 <script lang="ts">
 /**
  * The bottom line: a dot that says whether the map has edits that are not saved, a short message, how many warnings and problems
- * there are, which the console lists, and the game's data with the tables the map reads. In the middle a mark while something loads
- * (mdlsvensson, 2026-10-28). It does not say how the editor is used (mdlsvensson, 2026-12-26).
+ * there are, which the console lists, a newer version of the editor, and the game's data with the tables the map reads. In the
+ * middle a mark while something loads (mdlsvensson, 2026-10-28). It does not say how the editor is used (mdlsvensson, 2026-12-26).
  */
 import { untrack } from "svelte";
 import { onWaiting } from "../bridge/index.ts";
-import { icons, t, tCount } from "../controls/index.ts";
+import { IconButton, icons, t, tCount } from "../controls/index.ts";
 import { placeOf, tablesOf } from "./names.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 
@@ -71,6 +71,7 @@ const loading = $derived.by(() => {
 });
 
 const warnings = $derived(shell.warnings);
+const newer = $derived(shell.updates.newer);
 </script>
 
 {#snippet counted(name: string)}
@@ -108,7 +109,15 @@ const warnings = $derived(shell.warnings);
   {#if problems.length > 0}
     {@render counted(tCount("status.problems", problems.length))}
   {/if}
-  <span class="ml-auto shrink-0" title={gameTitle}>
+  {#if newer}
+    <span class="ml-auto flex shrink-0 items-center gap-0.5">
+      <a class="text-accent-text hover:underline" href={newer.page} title={newer.page} target="_blank" rel="noreferrer">
+        {t("status.newVersion", { version: newer.version })}
+      </a>
+      <IconButton name={t("status.dismiss")} icon={icons.x} size={12} onclick={shell.updates.dismiss} />
+    </span>
+  {/if}
+  <span class="shrink-0 {newer ? '' : 'ml-auto'}" title={gameTitle}>
     {#if coming !== null}
       {t("status.gameLoading", { folder: placeOf(coming).name })}
     {:else if shell.game.view === "ready"}

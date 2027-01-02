@@ -75,6 +75,14 @@ public sealed class SettingsFolder : IDisposable
     public bool ReopenLastMap =>
         Settings() is { } settings && Get(settings, SettingsRules.ReopenLastMap) is { ValueKind: JsonValueKind.True };
 
+    /// <summary>
+    /// Whether to ask for a newer version of the editor: unless the file says no. Nor while it has a mistake or cannot be read, as it may
+    /// say so then.
+    /// </summary>
+    public bool ChecksForUpdates =>
+        DiskText.TryRead(At(SettingsFile), out var text)
+        && (text == null || (ObjectIn(text) is { } settings && Get(settings, SettingsRules.CheckForUpdates) is null or { ValueKind: JsonValueKind.True }));
+
     /// <summary>The graphics mode maps are shown in, whatever is written there.</summary>
     public string GraphicsMode =>
         Settings() is { } settings && Text(Get(settings, SettingsRules.GraphicsMode)) is { } mode
@@ -116,6 +124,9 @@ public sealed class SettingsFolder : IDisposable
     /// </summary>
     public string? LastMap =>
         _finder.Find([.. RecentMaps.Take(1)], TimeSpan.FromSeconds(3)) is [{ Found: true } map] ? map.Path : null;
+
+    /// <summary>A value within one that <see cref="SetState"/> keeps; null when there is none, or the file cannot be read.</summary>
+    public JsonElement? StateOf(string key, string within) => State()?.Get(key) is { } value ? Get(value, within) : null;
 
     /// <summary>
     /// The folder to use: the one the variable <c>MOONWELL_EDITOR_HOME</c> names, else <c>.moonwell</c> in the user's home.
@@ -234,6 +245,37 @@ public sealed class SettingsFolder : IDisposable
     /// <inheritdoc cref="SetState" path="/exception"/>
     public void ChangeList(string key, string[] within, string? remove, string? add) =>
         ChangeState(state => state.Change(key, within, list => EditorState.Listed(list, remove, add)));
+
+    /// <summary>
+    /// Takes the turn for what all the editors on the folder do once in a while at most. It counts as done from then on, whatever comes of
+    /// it.
+    /// </summary>
+    /// <param name="key">The key in <c>state.json</c> of the value that has the time within it.</param>
+    /// <param name="within">The time's own key: when it was done last.</param>
+    /// <param name="pause">How long it is left alone after that.</param>
+    /// <returns>Whether to do it now.</returns>
+    /// <inheritdoc cref="SetState" path="/exception"/>
+    public bool TakeTurn(string key, string within, TimeSpan pause)
+    {
+        // A time that is still to come is of a clock that was wrong. So the clock is looked at last, as another editor can have had the turn
+        // just now.
+        bool IsDue(JsonElement? last) =>
+            last is not { ValueKind: JsonValueKind.String } text || !text.TryGetDateTimeOffset(out var then)
+            || DateTimeOffset.UtcNow - then is var since && (since < TimeSpan.Zero || since >= pause);
+
+        if (!IsDue(StateOf(key, within)))
+        {
+            return false;
+        }
+
+        var due = false;
+        ChangeState(state => state.Change(key, [within], last =>
+        {
+            due = IsDue(last);
+            return due ? JsonSerializer.SerializeToElement(DateTimeOffset.UtcNow) : last!.Value;
+        }));
+        return due;
+    }
 
     /// <summary>
     /// Puts a map first in <see cref="RecentMaps"/>, in place of the same one in another letter case. The newest ten are kept.
