@@ -268,6 +268,34 @@ describe("a campaign beside a map", () => {
     expect(screen.getByRole("group", { name: "Start" })).toBeTruthy();
   });
 
+  it("is made without a word of the map's edits, which stay as they are", async () => {
+    const { shell, asked, edit } = await show({ "newMap.campaign": () => answered(saga) });
+    await shell.session.open("C:\\A.w3x");
+    edit();
+    flushSync();
+    await fireEvent.click(inSwitch("Campaign Editor"));
+    await fireEvent.click(await screen.findByRole("button", { name: "New Campaign…" }));
+    await waitFor(() => expect(shell.map?.info.path).toBe(saga));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(asked("map.save")).toEqual([]);
+    expect(shell.session.opened("map")?.state.dirty).toBe(true);
+  });
+
+  it("is not asked about when the window closes and none is open, but the map is", async () => {
+    const { shell, asked, edit } = await show();
+    await shell.session.open("C:\\A.w3x");
+    edit();
+    flushSync();
+    await fireEvent.click(inSwitch("Campaign Editor"));
+    const closing = shell.session.mayClose();
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/^The map has unsaved changes/)).toBeTruthy();
+    expect(shell.opened).toBe("map");
+    await fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(await closing).toBe(false);
+    expect(asked("map.save")).toEqual([]);
+  });
+
   it("is made where the user says, and opens", async () => {
     const make = ({ path }: { path: string | null }) =>
       path === null ? refused("noDialogs") : answered(saga);

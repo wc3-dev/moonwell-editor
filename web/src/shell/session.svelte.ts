@@ -408,6 +408,9 @@ export class Session {
       if (!settings.confirm) return "discard";
       if (!(await this.turn(of))) return "stay";
     }
+    // None is open where the user is, such as on the Campaign page. The core has the other in front, and would speak of that one, and
+    // save it.
+    if (!this.#docs[of] && this.#front && this.#front !== of) return "saved";
     for (;;) {
       sendTyped();
       await allMade();
