@@ -538,6 +538,23 @@ public sealed class InfoSheetTests : IDisposable
         _ => $"Other {field.Id}",
     };
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_map_keeps_its_scripts_language_when_all_is_reset(bool lua)
+    {
+        using var map = new SettingsMap(lua: lua);
+        var script = lua ? "war3map.lua" : "war3map.j";
+        map.Set(SettingSheet.Options, "fog", "1");
+
+        map.Sheets.Reset(SettingSheet.Options);
+        map.Save();
+
+        Assert.Equal("0", map.Field(SettingSheet.Options, "fog").Value);
+        Assert.Equal(lua ? ScriptLanguage.Lua : ScriptLanguage.Jass, map.Info.ScriptLanguage);
+        Assert.NotNull(map.Text(script));
+    }
+
     [Fact]
     public void A_map_without_a_graphics_mode_has_the_first_two()
     {

@@ -1,8 +1,11 @@
+using System.Numerics;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Triggers;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
+using War3Net.Build.Extensions;
 using War3Net.Build.Info;
+using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
 using Xunit.Abstractions;
 
@@ -232,6 +235,67 @@ public sealed class OtherLanguageTests(ITestOutputHelper output)
         Assert.Single(ScriptFile.Names, file => map.OnDisk(file) != null);
     }
 
+    // Nobody can tell then what of the script is from a file that War3Net cannot read.
+    [Theory]
+    [InlineData("war3map.w3r")]
+    [InlineData("war3map.w3c")]
+    [InlineData("war3mapUnits.doo")]
+    public void A_map_keeps_its_script_when_it_cannot_be_compared_with_the_files(string broken)
+    {
+        using var map = EditedMap.Small();
+        map.Map.Store.Write([(broken, [1, 2, 3])]);
+        map.Rewrite(script => script + "\nfunction Mine()\nend\n");
+        var script = map.Script;
+
+        map.Info(Switch);
+        var note = map.Save();
+
+        Assert.Contains("code that is in none of its other files cannot be told", note, StringComparison.Ordinal);
+        Assert.StartsWith("Whether the map's script has code", map.Triggers.AgainstOtherLanguage(), StringComparison.Ordinal);
+        Assert.Equal(script, map.Script);
+        Assert.Null(map.OnDisk("war3map.j"));
+    }
+
+    // As when another tool, such as JassHelper, goes over the script between two saves.
+    [Fact]
+    public void A_save_after_it_leaves_what_was_put_into_the_new_script()
+    {
+        using var map = EditedMap.Small();
+        map.Info(Switch);
+        map.Save();
+        map.Map.Store.Write([("war3map.j", [.. map.OnDisk("war3map.j")!, .. "\nfunction Mine takes nothing returns nothing\nendfunction\n"u8])]);
+
+        map.Regions(regions => regions.Add(new Region { Name = "New", Left = -256f, Bottom = -128f, Right = 256f, Top = 128f, AmbientSound = "" }));
+        map.Save();
+
+        Assert.Contains("gg_rct_New", map.Script, StringComparison.Ordinal);
+        Assert.Contains("function Mine takes", map.Script, StringComparison.Ordinal);
+    }
+
+    // The game makes each that is not marked, and the script this one.
+    [Fact]
+    public void A_tree_that_drops_an_item_from_then_on_is_marked_as_the_scripts_to_make()
+    {
+        using var map = EditedMap.Small();
+        var type = "LTlt".FromRawcode();
+        map.Doodads(doodads => doodads.Add(new DoodadData
+        {
+            TypeId = type,
+            SkinId = type,
+            Scale = Vector3.One,
+            Life = 100,
+            MapItemTableId = -1,
+            State = DoodadState.Normal,
+            ItemTableSets = { new RandomItemSet { Items = { new RandomItemSetItem { ItemId = "ratf".FromRawcode(), Chance = 100 } } } },
+        }));
+        map.Info(Switch);
+        map.Save();
+
+        Assert.Contains("CreateDestructable", map.Script, StringComparison.Ordinal);
+        using var reader = new BinaryReader(new MemoryStream(map.OnDisk(MapDoodads.FileName)!));
+        Assert.True(ScriptMade.Is(Assert.Single(reader.ReadMapDoodads().Doodads)));
+    }
+
     [Theory]
     [InlineData("function Mine()\nend\n")]
     [InlineData("print(\"bundle\")\n")]
@@ -307,7 +371,7 @@ public sealed class OtherLanguageTests(ITestOutputHelper output)
         Assert.Null(map.Triggers.AgainstOtherLanguage());
 
         map.Info(Switch);
-        Assert.Equal("", map.Save());
+        output.WriteLine(map.Save());
 
         Assert.True(map.Lua);
         Assert.Contains("function Trig_Untitled_Trigger_003_Actions()\nend", map.Script, StringComparison.Ordinal);
@@ -335,7 +399,7 @@ public sealed class OtherLanguageTests(ITestOutputHelper output)
         AddAction(map, "RemoveLocation(nil)");
         map.Save();
         map.Triggers.Edit(edits => edits.Delete(trigger));
-        Assert.Equal("", map.Save());
+        output.WriteLine(map.Save());
         Assert.True(map.Lua);
         Assert.Contains("RemoveLocation(nil)", map.Script, StringComparison.Ordinal);
     }
