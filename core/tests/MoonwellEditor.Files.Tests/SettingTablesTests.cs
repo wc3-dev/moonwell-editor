@@ -81,4 +81,20 @@ public sealed class SettingTablesTests
         Assert.Contains(settings.Interface, field => field.Id == "Errors.Noair");
         Assert.Contains("ASSAO.Radius", settings.PostProcessing);
     }
+
+    [Theory]
+    [InlineData("MaxHeroLevel")]
+    [InlineData("maxherolevel")]
+    public void A_setting_that_the_game_lists_twice_is_there_once(string again)
+    {
+        using var export = new ExportCopy();
+        export.Change("units/miscmetadata.slk", text => text.Replace("K\"FoodCeiling\"", $"K\"{again}\"", StringComparison.Ordinal));
+        export.Change("ui/skinmetadata.slk", text => text.Replace("K\"Cursor\"", "K\"IdlePeon\"", StringComparison.Ordinal));
+
+        var settings = export.Data.Settings;
+
+        var level = Assert.Single(settings.Constants, field => field.Key.Equals("MaxHeroLevel", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(("MaxHeroLevel", 10000.0), (level.Key, level.Max));
+        Assert.Single(settings.Interface, field => field.Key == "IdlePeon");
+    }
 }

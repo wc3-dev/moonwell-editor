@@ -49,8 +49,8 @@ internal sealed partial class SettingTables(GameTables tables, Func<string, stri
     /// <summary>Makes the settings.</summary>
     public SettingData Settings() => new(
         // World Editor has the few texts of the constants in the file itself, whatever the table says, and shows an entry's name as it is.
-        Categorized([.. Rows("units/miscmetadata.slk", Constants()).Select(field => field with { InStrings = false })]),
-        Categorized([.. Rows("ui/skinmetadata.slk", Interface())]),
+        Categorized(Rows("units/miscmetadata.slk", Constants()).Select(field => field with { InStrings = false })),
+        Categorized(Rows("ui/skinmetadata.slk", Interface())),
         Read("PostProcessingConfig.txt", null).ToDictionary(pair => $"{pair.Key.Section}.{pair.Key.Key}", pair => pair.Value, StringComparer.OrdinalIgnoreCase));
 
     /// <summary>The lists World Editor offers for the settings, by their keys.</summary>
@@ -198,8 +198,10 @@ internal sealed partial class SettingTables(GameTables tables, Func<string, stri
     }
 
     // World Editor has all of them in one list by their labels, many of which start with what they are about.
-    private static IReadOnlyList<SettingField> Categorized(IReadOnlyList<SettingField> fields)
+    private static IReadOnlyList<SettingField> Categorized(IEnumerable<SettingField> rows)
     {
+        // Each is there once in the game's tables of today. Were one there twice, the game's data would not be read, and no map open.
+        var fields = rows.DistinctBy(field => field.Id, StringComparer.OrdinalIgnoreCase).ToList();
         var starts = fields.Where(field => field.Label.Contains(Dash, StringComparison.Ordinal))
             .Select(field => field.Label[..field.Label.IndexOf(Dash, StringComparison.Ordinal)]).Distinct().ToList();
         var categories = fields.ToDictionary(field => field.Id, field =>
