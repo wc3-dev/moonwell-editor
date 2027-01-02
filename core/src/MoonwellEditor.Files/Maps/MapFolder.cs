@@ -40,8 +40,24 @@ public sealed partial class MapFolder : IMapStore
     }
 
     /// <summary>A file's bytes, or null when the folder has no such file.</summary>
-    public byte[]? Read(string name) =>
-        MissingFiles.PathIn(Path, name) is { } path && File.Exists(path) ? File.ReadAllBytes(path) : null;
+    public byte[]? Read(string name)
+    {
+        if (MissingFiles.PathIn(Path, name) is not { } path || !File.Exists(path))
+        {
+            return null;
+        }
+
+        using var stream = OpenRead(path);
+        if (stream.Length > Array.MaxLength)
+        {
+            // It says that this is too long.
+            return File.ReadAllBytes(path);
+        }
+
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        return bytes;
+    }
 
     /// <inheritdoc />
     public byte[]? ReadImport(string path) => Read(ImportList.Normal(path));
@@ -98,6 +114,12 @@ public sealed partial class MapFolder : IMapStore
         var file = new FileInfo(path);
         return file.Exists ? $"{file.LastWriteTimeUtc.Ticks}:{file.Length}" : Missing;
     }
+
+    /// <summary>
+    /// Opens a file to read it. Another program can delete it meanwhile, as the map is also read while the user does something else. It
+    /// cannot write into it: half of what it writes would be read.
+    /// </summary>
+    internal static FileStream OpenRead(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
 
     [GeneratedRegex(@"^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$", RegexOptions.IgnoreCase)]
     private static partial Regex Device();

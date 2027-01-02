@@ -61,6 +61,21 @@ public sealed class MapFolderTests
     }
 
     [Fact]
+    public void Another_program_can_delete_a_file_but_not_write_into_it_while_it_is_read()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "MoonwellEditor.Files.Tests", Guid.NewGuid().ToString("N"))).FullName;
+        var path = Path.Combine(folder, "war3map.j");
+        File.WriteAllBytes(path, [1, 2, 3]);
+
+        using var read = MapFolder.OpenRead(path);
+        Assert.Throws<IOException>(() => File.WriteAllBytes(path, [4]));
+        Directory.Delete(folder, true);
+
+        Assert.False(Directory.Exists(folder));
+        Assert.Equal(1, read.ReadByte());
+    }
+
+    [Fact]
     public void Linked_folders_are_read_saved_and_copied_while_loops_stop()
     {
         if (!OperatingSystem.IsWindows())
