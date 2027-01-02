@@ -108,6 +108,17 @@ public sealed class CampaignTests : IDisposable
     }
 
     [Fact]
+    public void A_map_is_told_of_a_save_of_its_campaign_that_was_cut_off()
+    {
+        var map = OpenOne();
+        Assert.Null(CutOffSave.Problem(map));
+
+        File.WriteAllBytes(Saga + ".replacing", [1]);
+
+        Assert.Contains(Saga + ".replacing", CutOffSave.Problem(map), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Its_objects_are_in_its_maps_which_keep_only_what_is_other_there()
     {
         var ofCampaign = Units(("hfoo", "h600", [("unam", "TRIGSTR_001"), ("upro", "Guard")]), ("hfoo", "", [("unam", "Footman")]));

@@ -25,7 +25,8 @@ public static class CutOffSave
     {
         if (map.IsArchive)
         {
-            return BesideArchive(map.Path) is { Count: > 0 } beside ? Texts.Get("map.cutOffArchive", ("files", Named(beside))) : null;
+            // What a map of a campaign is saved into is that one's archive.
+            return BesideArchive(map.Campaign?.Path ?? map.Path) is { Count: > 0 } beside ? Texts.Get("map.cutOffArchive", ("files", Named(beside))) : null;
         }
 
         var names = string.Join(", ", InFolder(new DirectoryInfo(map.Path), ""));
