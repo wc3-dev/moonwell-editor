@@ -46,19 +46,34 @@ public static class InstallMaps
     {
         // Two folders of the storage may have a map of one name.
         var target = Path.Combine(Folder, map.Replace('/', '_'));
-        if (!File.Exists(target))
-        {
-            var bytes = TestGame.Files.File(map, GraphicsMode.Sd)
-                ?? throw new FileNotFoundException("Not in the install: " + map);
+        WriteOnce(target, () => TestGame.Files.File(map, GraphicsMode.Sd)
+            ?? throw new FileNotFoundException("Not in the install: " + map));
+        return target;
+    }
 
-            // Other test programs may be writing it too: each its own file, then the last one in its place.
-            Directory.CreateDirectory(Folder);
-            var part = $"{target}.{Guid.NewGuid():N}";
-            File.WriteAllBytes(part, bytes);
-            File.Move(part, target, true);
+    /// <summary>
+    /// Writes a file that is not there yet. Other test programs may be writing it too, and the first to be done may have it open
+    /// already: its file is the one that stays.
+    /// </summary>
+    public static void WriteOnce(string target, Func<byte[]> bytes)
+    {
+        if (File.Exists(target))
+        {
+            return;
         }
 
-        return target;
+        // Written beside it, so that it is never there in part.
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var part = $"{target}.{Guid.NewGuid():N}";
+        File.WriteAllBytes(part, bytes());
+        try
+        {
+            File.Move(part, target);
+        }
+        catch (IOException) when (File.Exists(target))
+        {
+            File.Delete(part);
+        }
     }
 
     /// <summary>A map of the install, opened.</summary>
