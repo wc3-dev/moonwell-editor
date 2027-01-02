@@ -142,8 +142,9 @@ American keyboard, when no command has the character it writes: `[` is the `Å` 
 keyboard that writes others, such as a Russian or a Greek one: `Ctrl+S` is the key that writes `ы` there. A key written another way
 never matches. The easiest way to get one right is to set it in Preferences and look at the file.
 
-When two commands have the same key, the one earlier in the table below runs, and Preferences shows the clash. Commands
-of two different pages can share a key, as one page shows at a time.
+When two commands have the same key, one that this file gives it runs before one that has it by default. Else it is the one
+earlier in the table below. Preferences shows the clash. Commands of two different pages can share a key, as one page shows
+at a time.
 
 ### The mouse and the keys of the map
 

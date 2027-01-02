@@ -301,6 +301,16 @@ describe("the commands", () => {
     expect(shell.commandOf("Ctrl+S")?.id).toBe("save");
   });
 
+  it("have a key that the user gave them, though one before them has it out of the box", async () => {
+    useFolder({ hotkeys: '{"nextGrid": ["Ctrl+S"]}' });
+    expect(shell.commandOf("Ctrl+S")?.id).toBe("save");
+    await shell.session.open("A");
+    expect(shell.commandOf("Ctrl+S")).toBe(after);
+    // Of two that the user gave it, it is the first again.
+    useFolder({ hotkeys: '{"nextGrid": ["F9", "Ctrl+S"], "save": ["Ctrl+S"]}' });
+    expect(shell.commandOf("Ctrl+S")?.id).toBe("save");
+  });
+
   it("have their keys before what takes the others as something typed", async () => {
     const press = (key: string) => new KeyboardEvent("keydown", { key });
     expect(shell.hasKey(press("Delete"))).toBe(false);

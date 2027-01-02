@@ -25,7 +25,7 @@ import { Composite } from "./compositeMap/composite.svelte.ts";
 import { Frame } from "./frame.svelte.ts";
 import { GameData } from "./gameData.svelte.ts";
 import { History, type Visit } from "./history.svelte.ts";
-import { keysOf } from "./hotkeys.ts";
+import { areOfUser, keysOf } from "./hotkeys.ts";
 import { keysOfPress, shownKey } from "./keys.ts";
 import { mapFacts } from "./mapFacts.ts";
 import { placeOf } from "./names.ts";
@@ -526,9 +526,13 @@ export class EditorShell implements Shell {
       });
   }
 
-  /** The command a key stands for. Of two that have it, it is the one that comes first in the schema of `hotkeys.json`. */
+  /**
+   * The command a key stands for. Of two that have it, it is the one that the user gave it, as a later version can have a key out of
+   * the box that was free before. Else it is the one that comes first in the schema of `hotkeys.json`.
+   */
   commandOf(key: string): Command | undefined {
-    return inOrder(this.#commandsHere).find((command) => keysOf(command).includes(key));
+    const having = inOrder(this.#commandsHere).filter((command) => keysOf(command).includes(key));
+    return having.find(areOfUser) ?? having[0];
   }
 
   hasKey(press: KeyboardEvent): boolean {

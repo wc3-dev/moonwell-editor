@@ -87,9 +87,9 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 
 - **A command** has an id, a name, its keys, and what it does. Once a subject has it, it is in the palette and in the list of
   hotkeys, and its key works while the subject's page shows. The id is its name in the user's `hotkeys.json`, so it never
-  changes, and it has to be in that file's schema. Commands are listed in the order they have there, and the first of two that
-  have the same key runs. Subjects may share one, such as `copy`: then it has the same name in each, and the one whose page
-  shows runs. The keys out of the box are in the schema and in [settings.md](settings.md) too, and a test compares them.
+  changes, and it has to be in that file's schema. Commands are listed in the order they have there. Of two that have the
+  same key, the one that the user gave it runs, else the first. Subjects may share one, such as `copy`: then it has the same name
+  in each, and the one whose page shows runs. The keys out of the box are in the schema and in [settings.md](settings.md) too, and a test compares them.
 - **The keys are those that most editors of maps and games share** (mdlsvensson, 2026-12-27), and not World Editor's. What a
   button, a value in the inspector or a drag on the map does well has none. An id whose command is gone stays in the schema, which
   says so, as a user's file may have it.

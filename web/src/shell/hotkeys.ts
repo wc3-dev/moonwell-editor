@@ -12,6 +12,9 @@ const areKeys = (value: unknown): value is string[] =>
 const same = (a: string[], b: string[]) =>
   a.length === b.length && a.every((key, at) => key === b[at]);
 
+/** Whether the user's file says what keys a command has, and not only what they are out of the box. */
+export const areOfUser = ({ id }: Command): boolean => areKeys(hotkeysFile.values[id]);
+
 /** A command's keys. An empty list is none. */
 export function keysOf({ id, keys }: Command): string[] {
   const own = hotkeysFile.values[id];
