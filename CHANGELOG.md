@@ -7,15 +7,36 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 ### Added
 
 - **Texture quality**, in Preferences: Medium and Low take much less of the graphics card's memory, for cards with 1 to 4 GB. High is as before.
+- The status bar says when there is a **new version** of the editor, with a link to its page. GitHub is asked once a day at most, and told
+  nothing about you, your computer or your maps. Nothing is downloaded. "Check GitHub for new versions" in Preferences turns it off.
+
+### Changed
+
+- Save Map As works also after another program has changed the map: the new map is as the map is open here, with your edits, and has none of
+  the other program's changes but those in imported files. Reload was the only way before, and lost the edits. A campaign and its maps still
+  have only that.
+- A key that you gave a command yourself runs that one, also when another command has the same key by default.
 
 ### Fixed
 
-- A graphics card that is too weak for a map even in Classic no longer has it load again and again. After the third time the editor says so, and
-  lets you try again.
+#### Maps and saving
+
+- Technology and upgrades are read only, with the reason, in protected maps that cannot keep them. They looked set, and were lost with the save.
+- Allies start near each other again after start locations are moved or players are added.
+- Reign of Chaos maps with abilities, buffs or upgrades of their own are marked for the expansion, as in World Editor.
+- Units and items outside the playable area are marked as in World Editor.
+- What stands in the mouth of a cave stays when the ground beside it changes.
+- Start locations of players 17 to 20 and of neutral players have World Editor's colours on the minimap.
 - A campaign's version counts up with each save that changes something, as in World Editor.
 - A save of a campaign that was cut off is told also when you open only one of its maps.
 - A very large map in a campaign takes about a third of the memory to save, and less than that to add. Where the computer has too little, the
   editor says so.
+
+#### The editor
+
+- A graphics card that is too weak for a map even in Classic no longer has it load again and again. After the third time the editor says so, and
+  lets you try again.
+- When WebView2 is missing or too old, the editor says so and where to get it, in place of an error that says nothing.
 
 ## 0.5.0 (2027-01-02)
 
