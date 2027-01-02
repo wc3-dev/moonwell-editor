@@ -37,6 +37,29 @@ describe("a piece", () => {
     expect(wholeOf(one)).toEqual(area(4, 16, 68, 48));
   });
 
+  // The core's SmallCompositeMapTests has the same ways, with the corner that is this tile's lower left one in its map.
+  it.each([
+    [0, false, [3, 5]],
+    [1, false, [46, 3]],
+    [2, false, [48, 46]],
+    [3, false, [5, 48]],
+    [0, true, [48, 5]],
+    [1, true, [46, 48]],
+  ])(
+    "shows a tile where the core puts it, with %i turns, mirrored: %s",
+    (turns, mirrored, place) => {
+      const map = aMap("Square.w3x", 64, 64);
+      const { left, bottom } = map.playable;
+      const placeOf = (part: Piece["part"]) => {
+        const one = piece(map, { part, turns, mirrored });
+        return [areaOf(one).left - wholeOf(one).left, areaOf(one).bottom - wholeOf(one).bottom];
+      };
+      const [x = 0, y = 0] = placeOf(map.playable);
+      const [tileX = 0, tileY = 0] = placeOf(area(left + 3, bottom + 5, left + 4, bottom + 6));
+      expect([tileX - x, tileY - y]).toEqual(place);
+    },
+  );
+
   it("turns and mirrors with its map, and is the same after four turns or two mirrors", () => {
     const one = piece();
     const left = turned(one, 1);
