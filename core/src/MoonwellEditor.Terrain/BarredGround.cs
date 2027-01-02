@@ -64,7 +64,8 @@ internal sealed class BarredGround
     /// <summary>
     /// The numbers of the things that some tiles are barred to, where they stand on them. World Editor takes those off the map when a
     /// stroke or a paste changes the ground so, and leaves all others where they are, however deep they stand (3.0.1, 2026-12-30). What is
-    /// on a bridge stands on that, whatever the ground under it is. One that is in a file that a save could not write is none of them.
+    /// on a bridge or in the mouth of a cave stands on that, whatever the ground under it is. One that is in a file that a save could not
+    /// write is none of them.
     /// </summary>
     /// <param name="state">The map's terrain, whose pathing goes by the ground on these tiles.</param>
     /// <param name="tiles">The tiles, by column and row.</param>
@@ -76,12 +77,14 @@ internal sealed class BarredGround
         }
 
         var looks = state.LooksIn(GraphicsMode.Sd);
-        var (drawn, types) = (new PlacedThings(looks, null, null), state.Placing);
+        var (drawn, types, stamps) = (new PlacedThings(looks, null, null), state.Placing, new PlacedStamps(looks));
         var pathing = state.PathingWith([]);
 
-        // Most strokes bar nothing, so the bridges are only looked for once the ground alone does.
+        // Most strokes bar nothing, so the bridges and the caves are only looked for once the ground alone does.
         var bridged = new Lazy<Func<int, int, byte>>(() => state.PathingWith(
-            [.. new PlacedStamps(looks).On(state.Things.All.Values.OfType<DoodadData>()).Where(stamp => stamp.Bridge)]).Over(tiles));
+        [
+            .. stamps.On(state.Things.All.Values.OfType<DoodadData>()).Where(stamp => stamp.Bridge), .. stamps.OfThoseInPathing(state),
+        ]).Over(tiles));
         var terrain = ground.Terrain;
         var far = new Vector2(Crowding.FurthestOf(state, drawn) + PathingRules.CellSize);
         var first = new Vector2(terrain.Left, terrain.Bottom);
@@ -107,7 +110,7 @@ internal sealed class BarredGround
 
     /// <summary>
     /// The numbers of some newly pasted things that the ground is barred to, without the pathing of any pasted doodad. Pre-existing
-    /// doodads and all bridges (including pasted ones) keep their cells on the map.
+    /// doodads, all bridges (including pasted ones) and caves keep their cells on the map.
     /// </summary>
     /// <param name="state">The map's terrain, with the pasted things and repathed ground.</param>
     /// <param name="numbers">The pasted things' numbers.</param>
@@ -157,7 +160,7 @@ internal sealed class BarredGround
             {
                 cells = (byte[])groundCells.Clone();
                 var kept = stamps.On(state.Things.All.Where(each => !pastedDoodads.Contains(each.Key)).Select(each => each.Value).OfType<DoodadData>());
-                state.PathingWith(kept).Rebuild(cells, tiles);
+                state.PathingWith([.. kept, .. stamps.OfThoseInPathing(state)]).Rebuild(cells, tiles);
             }
         }
 

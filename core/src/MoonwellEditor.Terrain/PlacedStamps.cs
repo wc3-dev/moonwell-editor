@@ -98,6 +98,10 @@ internal sealed class PlacedStamps(TypeLooks looks)
         }
     }
 
+    /// <summary>The pictures of those that are in the map's pathing (<see cref="InPathing"/>).</summary>
+    public IReadOnlyList<PathingStamp> OfThoseInPathing(TerrainState state) =>
+        [.. InPathing(state).SelectMany(doodad => Of(doodad, state.NeedGround().Terrain))];
+
     /// <summary>How many tiles away from its place a picture can reach, whichever way it is turned.</summary>
     public int ReachOf(PathingStamp stamp) =>
         (int)MathF.Ceiling(Math.Max(stamp.Picture.Width, stamp.Picture.Height) / (float)(2 * Pathing.CellsAcross)) + 1;

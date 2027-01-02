@@ -431,9 +431,9 @@ once the edit ends. This rule too is in `terrain/room.ts`.
 The ground can also change under a thing. A stroke of a brush takes all things off the map that stand on ground barred to them as the
 stroke left it, and so does a paste, in the same edit (`BarredGround.On`): nothing is moved or turned instead, and one undo brings back
 both. That is World Editor's rule too (3.0.1, 2026-12-30). What counts is the stroke's end: a thing that a cliff went through and that
-stands on its top by then stays. What is on a bridge stands on that, so the ground under it does not count, as where something is placed
-there. The page says which part of a stroke is the last (`StrokeArgs.Last`), and `terrain.stroke` answers what would go as the ground is
-by now, which the page shows in red. "Replace Tiles" takes nothing, here and there. On World Editor's own ground after some 30 strokes and a
+stands on its top by then stays. What is on a bridge or in the mouth of a cave stands on that, so the ground under it does not
+count, as where something is placed there. The page says which part of a stroke is the last (`StrokeArgs.Last`), and `terrain.stroke`
+answers what would go as the ground is by now, which the page shows in red. "Replace Tiles" takes nothing, here and there. On World Editor's own ground after some 30 strokes and a
 paste, our rule took 331 of the 332 things that stood well before and went there. Ours differs on purpose in this:
 
 - It goes by the tiles whose pathing the stroke changed. World Editor looks at all that is around the brush, so it also takes what stood
