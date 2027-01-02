@@ -25,6 +25,12 @@ public sealed class CampaignTests : IDisposable
     [Theory]
     [InlineData("war3map.w3u", "war3campaign.w3u")]
     [InlineData("war3mapSkin.w3u", "war3campaignSkin.w3u")]
+    [InlineData("war3map.w3t", "war3campaign.w3t")]
+    [InlineData("war3map.w3b", "war3campaign.w3b")]
+    [InlineData("war3map.w3d", "war3campaign.w3d")]
+    [InlineData("war3map.w3a", "war3campaign.w3a")]
+    [InlineData("war3map.w3h", "war3campaign.w3h")]
+    [InlineData("war3map.w3q", "war3campaign.w3q")]
     [InlineData("war3map.wts", "war3campaign.wts")]
     [InlineData("war3map.imp", "war3campaign.imp")]
     [InlineData("war3mapMisc.txt", "war3campaignMisc.txt")]
@@ -34,6 +40,7 @@ public sealed class CampaignTests : IDisposable
     [InlineData("war3map.w3e", null)]
     [InlineData("war3map.lua", null)]
     [InlineData("war3campaign.w3u", null)]
+    [InlineData("war3campaign.w3q", null)]
     public void A_file_that_a_map_has_too_goes_by_the_campaigns_name(string name, string? inside) =>
         Assert.Equal(inside, CampaignStore.NameInside(name));
 
@@ -108,6 +115,39 @@ public sealed class CampaignTests : IDisposable
     }
 
     [Fact]
+    public void A_save_goes_over_no_map_that_another_program_puts_there_meanwhile()
+    {
+        var map = (MapInCampaign)OpenOne();
+        var other = Path.Combine(_folder, "Other.w3x");
+        File.WriteAllBytes(other, Sample);
+        MapStore.Open(other).Write([("war3map.wts", [66])]);
+        map.BeforePutBack = () => MapStore.Open(Saga).Write([("One.w3x", File.ReadAllBytes(other))]);
+
+        Assert.Throws<MapArchiveException>(() => map.Write([("war3map.wts", [65])]));
+
+        Assert.Equal([66], OpenAlone().Read("war3map.wts"));
+        Assert.Equal([66], map.Read("war3map.wts"));
+    }
+
+    [Fact]
+    public void A_save_that_the_campaign_does_not_take_is_none()
+    {
+        var map = OpenOne();
+        map.Write([("war3map.wts", [64])]);
+        var before = File.ReadAllBytes(Saga);
+
+        using (new FileStream(Saga, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Throws<MapArchiveException>(() => map.Write([("war3map.wts", [65])]));
+            Assert.Equal([64], map.Read("war3map.wts"));
+        }
+
+        Assert.Equal(before, File.ReadAllBytes(Saga));
+        map.Write([("war3map.wts", [65])]);
+        Assert.Equal([65], OpenAlone().Read("war3map.wts"));
+    }
+
+    [Fact]
     public void A_map_is_told_of_a_save_of_its_campaign_that_was_cut_off()
     {
         var map = OpenOne();
@@ -137,6 +177,24 @@ public sealed class CampaignTests : IDisposable
             act();
             return (double)(GC.GetAllocatedBytesForCurrentThread() - before) / Size;
         }
+    }
+
+    [Fact]
+    public void A_campaign_of_before_the_skin_files_has_all_fields_in_one()
+    {
+        MapStore.Open(Saga).Write([("war3map.w3u", Units(("hfoo", "h600", [("unam", "Guard"), ("uico", "Guard.blp")])).ToBytes())]);
+        var map = OpenOne();
+
+        map.Write([("war3mapSkin.w3u", Units(("hfoo", "h600", [("uico", "Mine.blp")])).ToBytes())]);
+
+        Assert.Equal(new FieldValue.Text("Guard.blp"), map.CampaignObjects!.Value(Kind.Unit, "h600", "hfoo", "uico", 0, skin: true));
+        map = MapStore.Open(map.Path);
+        Assert.Equal(["h600 unam Guard"], Mods(map.Read("war3map.w3u")!));
+        Assert.Equal(["h600 uico Mine.blp"], Mods(map.Read("war3mapSkin.w3u")!));
+
+        // The campaign's own value again.
+        map.Write([("war3mapSkin.w3u", Units(("hfoo", "h600", [("uico", "Guard.blp")])).ToBytes())]);
+        Assert.Empty(Mods(OpenAlone().Read("war3mapSkin.w3u")!));
     }
 
     [Fact]
@@ -186,6 +244,21 @@ public sealed class CampaignTests : IDisposable
         Assert.Equal("hfoo", Assert.Single(Read(alone).Custom, unit => unit.Id == "h600").BaseId);
     }
 
+    /// <summary>World Editor leaves objects that nothing of is changed in its files.</summary>
+    [Fact]
+    public void Only_the_campaigns_objects_go_from_a_map_that_has_nothing_of_its_own_for_them()
+    {
+        MapStore.Open(Saga).Write([("war3map.w3u", Units(("hfoo", "h600", [("unam", "Guard")])).ToBytes())]);
+        var map = OpenOne(Units(("hpea", "h001", []), ("hfoo", "h002", [])));
+        var joined = Read(map.Read("war3map.w3u")!);
+        Assert.Equal(["h600", "h001", "h002"], joined.Custom.Select(unit => unit.Id));
+
+        joined.AddCustom("hkni", "h003");
+        map.Write([("war3map.w3u", joined.ToBytes())]);
+
+        Assert.Equal(["h001", "h002", "h003"], Read(OpenAlone().Read("war3map.w3u")!).Custom.Select(unit => unit.Id));
+    }
+
     [Theory]
     [InlineData("Crs")]
     [InlineData("Crs\0")]
@@ -221,9 +294,12 @@ public sealed class CampaignTests : IDisposable
             ("war3map.wts", "STRING 4\r\n{\r\nLead\r\n}\r\n"u8.ToArray()),
             ("war3mapSkin.txt", "[CustomSkin]\r\nGold=TRIGSTR_004"u8.ToArray()),
             (@"war3campImported\a.txt", [3]),
+            (@"war3campImported\own.txt", [4]),
         ]);
+        var map = OpenOne();
+        map.Write([(@"war3campImported\own.txt", [5])]);
 
-        var files = OpenOne().InCopy([("war3map.wts", [65])]).ToDictionary(file => file.Name, file => file.Bytes);
+        var files = map.InCopy([("war3map.wts", [65])]).ToDictionary(file => file.Name, file => file.Bytes);
 
         Assert.Equal([65], files["war3map.wts"]);
         Assert.Equal(["h600 unam Guard"], Mods(files["war3map.w3u"]!));
@@ -231,6 +307,7 @@ public sealed class CampaignTests : IDisposable
         Assert.Equal([3], files[@"war3campImported\a.txt"]);
         Assert.Contains(@"war3campImported\a.txt", ImportList.Paths(files["war3map.imp"]));
         Assert.DoesNotContain("One.w3x", files.Keys);
+        Assert.DoesNotContain(@"war3campImported\own.txt", files.Keys);
     }
 
     // A map of the campaign, which has these units itself.

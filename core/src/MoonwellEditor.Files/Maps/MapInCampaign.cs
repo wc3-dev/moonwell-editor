@@ -41,6 +41,9 @@ public sealed class MapInCampaign : IMapStore
     /// <inheritdoc/>
     public bool IsThere => File.Exists(_campaign.Path) && MissingFiles.TryRead(() => _campaign.Has(_name) ? [] : null, out var there) && there != null;
 
+    /// <summary>For tests: runs when the copy has the save, just before the campaign gets it.</summary>
+    internal Action? BeforePutBack { get; set; }
+
     /// <summary>The path of a map in a campaign.</summary>
     public static string PathOf(string campaign, string map) => $@"{campaign}\{map}";
 
@@ -168,6 +171,7 @@ public sealed class MapInCampaign : IMapStore
     // Puts the copy, which was saved, into the campaign.
     private void PutBack(MapArchive copy, string before)
     {
+        BeforePutBack?.Invoke();
         try
         {
             _campaign.Write([(_name, File.ReadAllBytes(copy.Path))], _stamp);
