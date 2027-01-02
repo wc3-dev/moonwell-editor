@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Drawing;
 using System.Globalization;
 using War3Net.Build.Common;
@@ -127,7 +128,84 @@ public sealed class InfoFieldTests : IDisposable
         });
     }
 
+    // World Editor gives a map that has no such setting yet these (3.0.1, seen on a map in format 31, 2026-12-31), but for the crests.
+    [Theory]
+    [InlineData(MapInfoFormatVersion.v18)]
+    [InlineData(MapInfoFormatVersion.v25)]
+    public void An_older_info_that_gets_the_latest_format_keeps_all_that_it_has(MapInfoFormatVersion format)
+    {
+        _map.PutInfo(info =>
+        {
+            (info.FormatVersion, info.EditorVersion, info.MapVersion) = (format, (EditorVersion)6059, 12);
+            (info.MapName, info.MapAuthor, info.MapDescription, info.RecommendedPlayers) = ("A name", "An author", "A description", "Some");
+            info.MapFlags |= MapFlags.HasTerrainFog | MapFlags.HideMinimapInPreviewScreens;
+            (info.CampaignBackgroundNumber, info.LoadingScreenBackgroundNumber, info.LoadingScreenPath) = (4, 5, "Screen.mdx");
+            (info.LoadingScreenTitle, info.LoadingScreenSubtitle, info.LoadingScreenText) = ("A title", "A subtitle", "A text");
+            (info.PrologueScreenTitle, info.PrologueScreenSubtitle, info.PrologueScreenText) = ("Before", "Before it", "Before that");
+            (info.PrologueScreenPath, info.GameDataSet, info.GlobalWeather) = ("Prologue.mdx", GameDataSet.Melee, (WeatherType)"SNbs".FromRawcode());
+            (info.FogStyle, info.FogStartZ, info.FogEndZ, info.FogDensity) = (FogStyle.Exponential1, 101, 102, 0.25f);
+            (info.FogColor, info.WaterTintingColor) = (Color.FromArgb(4, 1, 2, 3), Color.FromArgb(8, 5, 6, 7));
+            (info.SoundEnvironment, info.LightEnvironment) = ("lake", Tileset.Ashenvale);
+            info.Players[0].AllyHighPriorityFlags[3] = true;
+        });
+        var expected = FieldsOf(_map.Info);
+        void Gets(string field, string value) => expected[field] = value;
+        if (format == MapInfoFormatVersion.v18)
+        {
+            Gets(nameof(MapInfo.CampaignBackgroundNumber), "0");
+            Gets(nameof(MapInfo.LoadingScreenBackgroundNumber), "4");
+            Gets(nameof(MapInfo.FogStartZ), "3000");
+            Gets(nameof(MapInfo.FogEndZ), "5000");
+            Gets(nameof(MapInfo.FogDensity), "0.5");
+            Gets(nameof(MapInfo.FogColor), "#ff000000");
+            Gets(nameof(MapInfo.WaterTintingColor), "#ffffffff");
+        }
+
+        Gets(nameof(MapInfo.FormatVersion), "v39");
+        Gets(nameof(MapInfo.EditorVersion), "7003");
+        Gets(nameof(MapInfo.GameVersion), "3.0.1.24371");
+        Gets(nameof(MapInfo.SupportedModes), "SD, HD");
+        Gets(nameof(MapInfo.GameDataVersion), "TFT");
+        Gets(nameof(MapInfo.ForceDefaultCameraZoom), "1250");
+        Gets(nameof(MapInfo.ForceMinCameraZoom), "1250");
+        Gets(nameof(MapInfo.ForceMaxCameraZoom), "1250");
+        Gets(nameof(MapInfo.FogLinearStart), "10000");
+        Gets(nameof(MapInfo.FogLinearEnd), "10000");
+        Gets(nameof(MapInfo.FogMaxOpacity), "1");
+        Gets(nameof(MapInfo.HDWaterMaxOpacity), "100");
+        Gets(nameof(MapInfo.HDWaterReflectivity), "10");
+        Gets(nameof(MapInfo.HDWaterEdgeSoftness), "50");
+        Gets(nameof(MapInfo.HDWaterWavesVertexDisplacement), "20");
+        Gets(nameof(MapInfo.HDWaterWavesNormalMapStrength), "100");
+        Gets(nameof(MapInfo.HDWaterEnvmapReflectivity), "100");
+        Gets(nameof(MapInfo.AlphaTileMinimapColor), "#ffffffff");
+        Gets(nameof(MapInfo.RaceHud), "Selectable");
+        Gets(nameof(MapInfo.Players), expected[nameof(MapInfo.Players)].Replace("RaceHud 0", "RaceHud Selectable", StringComparison.Ordinal));
+
+        // The one that raises it goes back to what such a map has.
+        _map.Set(SettingSheet.Water, "waterEdge", "40");
+        _map.Set(SettingSheet.Water, "waterEdge", "50");
+        _map.Save();
+
+        Assert.Equal(expected.Select(field => $"{field.Key}: {field.Value}"), FieldsOf(_map.Info).Select(field => $"{field.Key}: {field.Value}"));
+    }
+
     private static string Hex(Color color) => $"#{color.R:x2}{color.G:x2}{color.B:x2}";
 
-    private static string Said(object? value) => value is IFormattable number ? number.ToString(null, CultureInfo.InvariantCulture) : $"{value}";
+    private static Dictionary<string, string> FieldsOf(object info) => info.GetType().GetProperties()
+        .Where(property => property.GetIndexParameters().Length == 0)
+        .ToDictionary(property => property.Name, property => Said(property.GetValue(info)));
+
+    private static string Said(object? value) => value switch
+    {
+        null => "",
+        string text => text,
+        Color color => $"#{color.ToArgb():x8}",
+        Bitmask32 mask => $"#{(int)mask:x8}",
+        IEnumerable all => string.Join("; ", all.Cast<object>().Select(Said)),
+        IFormattable number => number.ToString(null, CultureInfo.InvariantCulture),
+        _ when value.GetType().Namespace!.StartsWith("War3Net", StringComparison.Ordinal) =>
+            string.Join(", ", FieldsOf(value).Select(field => $"{field.Key} {field.Value}")),
+        _ => value.ToString()!,
+    };
 }

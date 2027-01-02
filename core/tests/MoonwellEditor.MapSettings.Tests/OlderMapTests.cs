@@ -137,6 +137,8 @@ public sealed class OlderMapTests : IDisposable
         Assert.Equal((PlayerRules.NeutralHostile, "hfoo", 300), (UnitOwner.Of(creep), creep.SkinId.ToRawcode(), creep.HP));
         var tree = Assert.Single(doodads.Doodads);
         Assert.Equal(("LTlt", 90, -1), (tree.SkinId.ToRawcode(), tree.Life, tree.MapItemTableId));
+        var cliff = Assert.Single(doodads.SpecialDoodads);
+        Assert.Equal(("COhd", 1, new System.Drawing.Point(5, 6)), (cliff.TypeId.ToRawcode(), cliff.Variation, cliff.Position));
         Assert.Equal((CameraName, 0, 70), (Camera().Name, Camera().LocalPitch, Camera().FieldOfView));
     }
 
@@ -193,6 +195,7 @@ public sealed class OlderMapTests : IDisposable
             TypeId = "LTlt".FromRawcode(), SkinId = "LTlt".FromRawcode(), Position = new Vector3(-512, 512, 0), Scale = Vector3.One,
             State = DoodadState.Normal, Life = 90, CreationNumber = 1,
         };
+        var cliff = new SpecialDoodadData { TypeId = "COhd".FromRawcode(), Variation = 1, Position = new System.Drawing.Point(5, 6) };
         var camera = new Camera { Name = CameraName, TargetDistance = 1650, FieldOfView = 70, AngleOfAttack = 304, FarClippingPlane = 5000 };
         map.PutInfo(info =>
         {
@@ -200,7 +203,11 @@ public sealed class OlderMapTests : IDisposable
             info.FormatVersion = format;
         });
         map.Put(MapUnits.FileName, Written(writer => writer.Write(new MapUnits(layout, sub, skins) { Units = { start, creep } })));
-        map.Put(MapDoodads.FileName, Written(writer => writer.Write(new MapDoodads(layout, MapWidgetsSubVersion.v11, skins) { Doodads = { tree } })));
+        map.Put(MapDoodads.FileName, Written(writer => writer.Write(new MapDoodads(layout, MapWidgetsSubVersion.v11, skins)
+        {
+            Doodads = { tree },
+            SpecialDoodads = { cliff },
+        })));
         map.Put(MapCameras.FileName, Written(writer => writer.Write(
             new MapCameras(MapCamerasFormatVersion.v0, format >= MapInfoFormatVersion.v28) { Cameras = { camera } })));
     }
