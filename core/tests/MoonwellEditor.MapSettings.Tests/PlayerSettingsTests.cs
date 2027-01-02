@@ -109,6 +109,37 @@ public sealed class PlayerSettingsTests : IDisposable
         Assert.False(_map.Info.Players[0].Flags.HasFlag(PlayerFlags.RaceSelectable));
     }
 
+    [Theory]
+    [InlineData(MapPlayerRace.Selectable)]
+    [InlineData(MapPlayerRace.Orc)]
+    public void A_player_who_gets_another_race_keeps_a_fixed_start(MapPlayerRace race)
+    {
+        _map.Players.Set([new PlayerChange(0, FixedStart: true)]);
+
+        _map.Players.Set([new PlayerChange(0, Race: race)]);
+
+        Assert.True(_map.Players.View().Players[0].FixedStart);
+        _map.Save();
+        Assert.Equal((race, true), (_map.Players.View().Players[0].Race, _map.Info.Players[0].Flags.HasFlag(PlayerFlags.FixedStartPosition)));
+    }
+
+    // The forces of a map can have the numbers of their own players alone.
+    [Fact]
+    public void A_new_player_whom_no_force_has_is_in_the_first()
+    {
+        _map.PutInfo(info =>
+        {
+            info.Forces[0].Players = new(1 << 0);
+            info.Forces.Add(new ForceData { Name = "Others", Players = new(1 << 5) });
+        });
+
+        _map.Players.Set([new PlayerChange(3, Controller: MapPlayerController.User), new PlayerChange(5, Controller: MapPlayerController.User)]);
+        _map.Save();
+
+        Assert.Equal(new[] { 0b1001, 0b100000 }, _map.Info.Forces.Select(force => (int)force.Players));
+        Assert.Equal(["0, 3", "5"], _map.Players.View().Forces.Select(force => string.Join(", ", force.Players)));
+    }
+
     [Fact]
     public void Forces_come_and_go_and_take_players()
     {
