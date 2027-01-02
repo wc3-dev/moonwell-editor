@@ -19,8 +19,10 @@ const parts = {
 } as const;
 const [bonesAt, weightsAt] = [56, 64];
 
-/** How many vertices a page has room for at first, and at most: a card takes buffers of 128 MB. */
-const room = { first: 4096, most: Math.floor((128 * 1024 * 1024) / vertexBytes) };
+/** How many bytes a buffer may have: every card with Direct3D 11 takes as many, and one that refuses more would show no models. */
+const mostBytes = 128 * 1024 * 1024;
+/** How many vertices a page has room for at first, and at most. */
+const room = { first: 4096, most: Math.floor(mostBytes / vertexBytes) };
 /** How many corners of triangles there is room for beside each vertex. Most models have three to five. */
 const cornersEach = 4;
 
@@ -70,7 +72,7 @@ class Grown {
   // Goes on in a larger buffer, which the card copies what is written into.
   private grow(least: number): void {
     const { gl, target, buffer: before } = this;
-    this.room = Math.max(least, this.taken, this.room * 2);
+    this.room = Math.max(least, this.taken, Math.min(this.room * 2, mostBytes));
     this.buffer = gl.createBuffer();
     // A buffer stays of the kind it is first bound as, and what has corners of triangles may not be copied into another kind.
     gl.bindBuffer(target, this.buffer);

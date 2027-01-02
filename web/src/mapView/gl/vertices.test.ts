@@ -137,6 +137,24 @@ describe("VertexStore", () => {
     expect(places.map((place) => cornersOf(place)[2])).toEqual([2, 3002]);
   });
 
+  it("never asks for a buffer that a card may refuse, and goes on in another where one is full", () => {
+    const sizes: number[] = [];
+    const { gl: plain } = buffers();
+    const gl = { ...plain, bufferData: (_: string, size: number) => void sizes.push(size) };
+    const quiet = { bufferSubData: () => {}, copyBufferSubData: () => {} };
+    const store = new VertexStore({ ...gl, ...quiet } as unknown as WebGL2RenderingContext);
+    const large = triangle(Array.from({ length: 65536 }, () => 1));
+    // 128 MB hold 30 of these.
+    const places = Array.from({ length: 31 }, () => {
+      const place = store.put(large);
+      store.send();
+      return place;
+    });
+    expect(Math.max(...sizes)).toBe(128 * 1024 * 1024);
+    const pages = places.map(({ page }) => page);
+    expect([pages[29] === pages[0], pages[30] === pages[0]]).toEqual([true, false]);
+  });
+
   it("shows nothing of a triangle with a corner that there is not, and never another model's", () => {
     const { gl } = buffers();
     const store = new VertexStore(gl);
