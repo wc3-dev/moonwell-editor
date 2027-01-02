@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { flushSync, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { part } from "./bridge/index.ts";
+import { connect, part } from "./bridge/index.ts";
 import {
   answered,
   editACampaign,
   editAUnit,
-  type FakeCore,
+  FakeCore,
   joinTerrain,
   makeAnObject,
   setUpAMap,
@@ -278,6 +278,11 @@ describe("the editor", () => {
 });
 
 describe("the commands", () => {
+  beforeEach(() => {
+    // Nothing is asked for them but whether the game runs.
+    core = new FakeCore(() => answered({ running: false }));
+    connect(core);
+  });
   const shell = () => {
     useFolder();
     return new EditorShell(subjects, console);

@@ -486,9 +486,9 @@ describe("what else happens to the light", () => {
     await fireEvent.pointerMove(held, { clientX: 170, clientY: 50 });
     run("Delete");
     await waitFor(() => expect(desk.editor.light.chosen).toBeNull());
-    const before = sent().length;
     await fireEvent.pointerMove(held, { clientX: 160, clientY: 50 });
-    expect(sent().slice(before)).toEqual([]);
+    // The point goes once what was dragged is there: the next test's core would have it, were it not waited for.
+    await waitFor(() => expect(sent().map(([name]) => name)).toEqual(["setPoint", "removePoint"]));
   });
   it("lets go of a point that an undo moves while it is dragged", async () => {
     const editor = await open();

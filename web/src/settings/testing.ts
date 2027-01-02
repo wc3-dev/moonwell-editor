@@ -1,7 +1,7 @@
 /** For the tests: the settings of a `.moonwell` folder, in place of what the core reads from the disk. */
 import { forgetProblems } from "./folder.ts";
 import { hotkeysFile } from "./hotkeys.ts";
-import { loadMemory } from "./memory.svelte.ts";
+import { loadMemory, missMemory } from "./memory.svelte.ts";
 import { settingsFile } from "./settings.svelte.ts";
 import { forgetThemes, takeTheme } from "./themes/themes.svelte.ts";
 
@@ -24,6 +24,8 @@ export function useFolder({
   // wrote before be taken for that one coming back.
   for (const text of ["{", null, settings]) settingsFile.take(text);
   for (const text of ["{", null, hotkeys]) hotkeysFile.take(text);
+  // Nor is what was kept while there was no text to go to this one.
+  missMemory();
   loadMemory(state);
   forgetThemes();
   for (const [id, text] of Object.entries(themes)) takeTheme(`themes/${id}.json`, text);
