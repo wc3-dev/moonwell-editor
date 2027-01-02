@@ -144,6 +144,26 @@ describe("the Campaign Editor", () => {
     await (await listOf("Maps")).findByRole("option", { name: /Five/, selected: true });
   });
 
+  it("exports the map chosen, and puts another in its place", async () => {
+    const { fake, command } = show();
+    fake.chosen = ["C:\\Two.w3x"];
+    await pick("Maps", "Two.w3x");
+    await command("exportFiles").run();
+    expect(fake.asked("exportMap")).toEqual([{ map: "Two.w3x", file: null }]);
+    expect(fake.asked("replaceMap")).toEqual([]);
+    expect(fake.said.at(-1)?.text).toBe("Exported Two.w3x");
+
+    await command("replaceFile").run();
+    expect(fake.asked("replaceMap")).toEqual([{ map: "Two.w3x", file: null }]);
+    expect(fake.asked("exportMap")).toHaveLength(1);
+    expect(fake.said.at(-1)?.text).toBe("Replaced Two.w3x");
+
+    // The user closes the system's dialog.
+    fake.chosen = null;
+    await command("exportFiles").run();
+    expect(fake.said).toHaveLength(2);
+  });
+
   it("gives a map another name, which its button follows", async () => {
     const { command } = show();
     await pick("Maps", "One.w3x");
