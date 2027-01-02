@@ -10,15 +10,15 @@ namespace MoonwellEditor.Objects;
 public sealed partial class ObjectsPart
 {
     // Whether a custom object is the campaign's, be it that the map changes it.
-    private bool IsOfCampaign(ObjectKind kind, MapObject custom) => _map.Store.CampaignObjects?.Has(kind, custom.Id) == true;
+    private bool IsOfCampaign(ObjectKind kind, MapObject custom) => _map.Store.CampaignObjects?.Has(kind, custom.Id, custom.BaseId) == true;
 
     // Whether the map itself changes an object.
     private bool IsChanged(ObjectKind kind, MapObject found) => _map.Store.CampaignObjects == null
         ? found.HasMods
-        : new[] { false, true }.Any(skin => found.Entry(skin)?.Mods.Any(mod => !Equals(OfCampaign(kind, found.Id, mod, skin), mod.Value)) == true);
+        : new[] { false, true }.Any(skin => found.Entry(skin)?.Mods.Any(mod => !Equals(OfCampaign(kind, found, mod, skin), mod.Value)) == true);
 
-    private FieldValue? OfCampaign(ObjectKind kind, string id, FieldMod mod, bool skin) =>
-        _map.Store.CampaignObjects?.Value(kind, id, mod.Field, mod.Level, skin);
+    private FieldValue? OfCampaign(ObjectKind kind, MapObject found, FieldMod mod, bool skin) =>
+        _map.Store.CampaignObjects?.Value(kind, found.Id, found.BaseId, mod.Field, mod.Level, skin);
 
     // An object's view with the campaign's values as the standard ones.
     private ObjectView OverCampaign(ObjectView view, StandardObject? standard)
@@ -29,7 +29,7 @@ public sealed partial class ObjectsPart
         }
 
         var files = new KindFiles(view.Kind, objects.File(view.Kind, false), objects.File(view.Kind, true), null);
-        if (files.Find(view.Id) is not { } theirs)
+        if (files.Find(view.Id) is not { } theirs || theirs.BaseId != (view.BaseId ?? view.Id))
         {
             return view;
         }

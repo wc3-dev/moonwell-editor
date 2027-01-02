@@ -572,6 +572,8 @@ All names and numbers are World Editor 3.0.1's (2026-12-31), and were compared w
 - **Such a map's object files say only what is other in it,** and World Editor and the game lay them over the campaign's, field by field.
   `CampaignObjects` joins the two when a file is read, and takes them apart again for a save, so no part of a map knows of it but the objects': it
   shows the campaign's in a folder of their own, takes their values as the standard ones, and deletes none.
+- **A custom object of the map's is its own where the campaign has another by its id,** one made from another standard object. Ids start at `h000` in every
+  map and campaign, so two can well meet. Nothing of the campaign's object is then joined with it, taken out of it or shown as its standard value.
 - **A map's files come before the campaign's:** an import is looked for in the map, then in the campaign.
 - **A copy of it has all of that itself** (`IMapStore.InCopy`), for Save As and for a test run: the game cannot be started with a campaign. An
   export is the map as it lies in the campaign, as World Editor's is.

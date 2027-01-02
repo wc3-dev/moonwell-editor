@@ -189,6 +189,48 @@ public sealed class CampaignTests : IDisposable
         Assert.Equal([@"war3campImported\Cover.tga"], (await page.Ask("imports.list")).GetProperty("files").EnumerateArray().Select(file => file.GetProperty("path").GetString()));
     }
 
+    /// <summary>A unit of the map's whose id the campaign has too, for one made from another unit, with one value that is the same.</summary>
+    [Fact]
+    public async Task A_maps_own_object_keeps_its_values_where_the_campaign_has_another_by_its_id()
+    {
+        using var page = await Opened();
+        var map = NewMap("One.w3x");
+        await page.Ask("map.open", new { path = map });
+        foreach (var (id, life) in new[] { ("h600", "900"), ("h601", "100") })
+        {
+            await page.Ask("objects.create", new { kind = "unit", baseId = "hfoo", id });
+            await Set(page, id, "uhpm", life);
+        }
+
+        await page.Ask("map.save");
+        await page.Ask("map.open", new { path = Saga });
+        await page.Ask("campaign.addMaps", new { files = new[] { map } });
+        await page.Ask("objects.create", new { kind = "unit", baseId = "Hpal", id = "h600" });
+        await Set(page, "h600", "uhpm", "900");
+        await Set(page, "h600", "umvs", "111");
+        await page.Ask("map.save");
+        await page.Ask("map.open", new { path = Inside("One.w3x") });
+
+        var unit = (await page.Ask("objects.tree", new { kind = "unit" })).EnumerateArray().Single(each => each.GetProperty("id").GetString() == "h600");
+        Assert.Equal(("hfoo", "Custom", true), (unit.GetProperty("baseId").GetString(), unit.GetProperty("path")[0].GetString(), unit.GetProperty("changed").GetBoolean()));
+        var (_, standard, _) = await Field(page, "hfoo", "uhpm");
+        Assert.Equal(("900", standard, true), await Field(page, "h600", "uhpm"));
+        Assert.False((await Field(page, "h600", "umvs")).Changed);
+
+        await Set(page, "h601", "uhpm", "200");
+        await page.Ask("map.save");
+        await page.Ask("map.reload");
+        Assert.Equal(("900", standard, true), await Field(page, "h600", "uhpm"));
+
+        // It goes back to the game's values and not to the campaign's, and can be deleted.
+        await page.Ask("objects.reset", new { kind = "unit", id = "h600" });
+        Assert.Equal((standard, standard, false), await Field(page, "h600", "uhpm"));
+        await Set(page, "h600", "uhpm", "900");
+        await page.Ask("objects.set", new { kind = "unit", id = "h600", values = new[] { new { field = "uhpm", level = 0, value = (string?)null } } });
+        Assert.Equal((standard, standard, false), await Field(page, "h600", "uhpm"));
+        await page.Ask("objects.delete", new { kind = "unit", id = "h600" });
+    }
+
     [Fact]
     public async Task It_stays_open_beside_its_map_with_the_edits_of_each()
     {

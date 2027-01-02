@@ -81,19 +81,20 @@ public sealed partial class CampaignObjects
     /// <summary>The value that the campaign gives a field of an object, custom or standard; null when it gives it none.</summary>
     /// <param name="kind">The object's kind.</param>
     /// <param name="id">Its id.</param>
+    /// <param name="baseId">The standard object that it is made from, its own id for a standard one.</param>
     /// <param name="field">The field.</param>
     /// <param name="level">The level; 0 for a field without.</param>
     /// <param name="skin">Whether the field is one of the skin file, where a map from before there was one does not have it.</param>
-    public FieldValue? Value(ObjectKind kind, string id, string field, int level, bool skin) =>
-        (Last(EntryOf(kind, skin, id), field, level) ?? Last(EntryOf(kind, !skin, id), field, level))?.Value;
+    public FieldValue? Value(ObjectKind kind, string id, string baseId, string field, int level, bool skin) =>
+        (Last(EntryOf(kind, skin, id, baseId), field, level) ?? Last(EntryOf(kind, !skin, id, baseId), field, level))?.Value;
 
     /// <summary>Whether these are the same as others, to the last value and text.</summary>
     public bool IsSame(CampaignObjects other) => _bytes.Count == other._bytes.Count
         && _bytes.All(file => other._bytes.TryGetValue(file.Key, out var bytes) && FileBytes.Same(file.Value, bytes));
 
-    /// <summary>Whether the campaign has a custom object.</summary>
-    public bool Has(ObjectKind kind, string id) =>
-        MainAndSkin.Any(skin => File(kind, skin)?.Custom.Any(entry => entry.Id == id) == true);
+    /// <summary>Whether the campaign has a custom object. One by the same id that is made from another standard object is not the same.</summary>
+    public bool Has(ObjectKind kind, string id, string baseId) =>
+        MainAndSkin.Any(skin => File(kind, skin)?.Custom.Any(entry => entry.Id == id && entry.BaseId == baseId) == true);
 
     /// <summary>A map's object file with the campaign's objects in it; null when neither has it.</summary>
     /// <param name="kind">The kind.</param>
@@ -184,8 +185,9 @@ public sealed partial class CampaignObjects
         ? file?.Custom.FirstOrDefault(entry => entry.Id == id)
         : file?.Original.FirstOrDefault(entry => entry.BaseId == id);
 
-    private ObjectEntry? EntryOf(ObjectKind kind, bool skin, string id) =>
-        In(File(kind, skin), custom: true, id) ?? In(File(kind, skin), custom: false, id);
+    // None where the campaign's object by the id is made from another standard object: the map's is then its own.
+    private ObjectEntry? EntryOf(ObjectKind kind, bool skin, string id, string baseId) =>
+        (In(File(kind, skin), custom: true, id) ?? In(File(kind, skin), custom: false, id)) is { } entry && entry.BaseId == baseId ? entry : null;
 
     private byte[]?[] Join(ObjectKind kind, byte[]?[] raw)
     {
@@ -197,6 +199,18 @@ public sealed partial class CampaignObjects
         }
 
         ObjectFile[] joined = [.. MainAndSkin.Select(skin => Parsed(kind, _bytes.GetValueOrDefault((kind, skin))) ?? ObjectFile.Empty(kind))];
+        foreach (var entry in own.OfType<ObjectFile>().SelectMany(file => file.Custom))
+        {
+            foreach (var file in joined)
+            {
+                if (In(file, custom: true, entry.Id) is { } there && there.BaseId != entry.BaseId)
+                {
+                    // Another object by the same id is the map's alone, with nothing of the campaign's in either file.
+                    file.Remove(there);
+                }
+            }
+        }
+
         foreach (var skin in MainAndSkin)
         {
             var (into, other) = skin ? (joined[1], joined[0]) : (joined[0], joined[1]);
@@ -205,12 +219,6 @@ public sealed partial class CampaignObjects
             {
                 var custom = entry.Id.Length > 0;
                 var id = custom ? entry.Id : entry.BaseId;
-                if (custom && In(into, custom, id) is { } there && there.BaseId != entry.BaseId)
-                {
-                    // Another object by the same id is the map's alone.
-                    into.Remove(there);
-                }
-
                 var record = In(into, custom, id) ?? (custom ? into.AddCustom(entry.BaseId, id) : into.AddOriginal(id));
                 foreach (var mod in entry.Mods)
                 {
@@ -238,12 +246,12 @@ public sealed partial class CampaignObjects
         {
             var custom = entry.Id.Length > 0;
             var id = custom ? entry.Id : entry.BaseId;
-            if (EntryOf(kind, skin, id) == null && EntryOf(kind, !skin, id) == null)
+            if (EntryOf(kind, skin, id, entry.BaseId) == null && EntryOf(kind, !skin, id, entry.BaseId) == null)
             {
                 continue;
             }
 
-            foreach (var mod in entry.Mods.Where(mod => Equals(Value(kind, id, mod.Field, mod.Level, skin), mod.Value)).ToList())
+            foreach (var mod in entry.Mods.Where(mod => Equals(Value(kind, id, entry.BaseId, mod.Field, mod.Level, skin), mod.Value)).ToList())
             {
                 entry.Remove(mod);
             }

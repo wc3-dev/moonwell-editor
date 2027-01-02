@@ -130,6 +130,30 @@ public sealed class CampaignTests : IDisposable
         Assert.Equal(ofCampaign.ToBytes(), MapArchive.Open(Saga).Read("war3campaign.w3u"));
     }
 
+    // Custom ids start at h000 in every map, so a map that is put into a campaign can well have one of the campaign's for something else.
+    [Fact]
+    public void A_maps_object_by_the_id_of_one_of_the_campaigns_that_is_made_from_another_is_its_own()
+    {
+        MapStore.Open(Saga).Write(
+        [
+            ("war3map.w3u", Units(("hpea", "h600", [("unam", "Digger"), ("upro", "Same")]), ("hpea", "h601", [("unam", "Miner")])).ToBytes()),
+            ("war3mapSkin.w3u", Units(("hpea", "h600", [("uico", "Digger.blp")])).ToBytes()),
+        ]);
+        var map = OpenOne(Units(("hfoo", "h600", [("unam", "Guard"), ("upro", "Same")]), ("hpea", "h001", [("unam", "Maid")])));
+
+        Assert.Equal(["h601 unam Miner", "h600 unam Guard", "h600 upro Same", "h001 unam Maid"], Mods(map.Read("war3map.w3u")!));
+        Assert.Empty(Mods(map.Read("war3mapSkin.w3u")!));
+
+        // Another object is changed.
+        var joined = Read(map.Read("war3map.w3u")!);
+        Assert.Single(joined.Custom, unit => unit.Id == "h001").Set("unam", 0, 0, new FieldValue.Text("Nurse"));
+        map.Write([("war3map.w3u", joined.ToBytes())]);
+
+        var alone = OpenAlone().Read("war3map.w3u")!;
+        Assert.Equal(["h600 unam Guard", "h600 upro Same", "h001 unam Nurse"], Mods(alone));
+        Assert.Equal("hfoo", Assert.Single(Read(alone).Custom, unit => unit.Id == "h600").BaseId);
+    }
+
     [Theory]
     [InlineData("Crs")]
     [InlineData("Crs\0")]
@@ -137,7 +161,7 @@ public sealed class CampaignTests : IDisposable
     {
         MapStore.Open(Saga).Write([("war3map.w3u", Units(("hfoo", "h600", [("Crs", "1")])).ToBytes())]);
 
-        Assert.Equal(new FieldValue.Text("1"), OpenOne().CampaignObjects!.Value(Kind.Unit, "h600", field, 0, skin: false));
+        Assert.Equal(new FieldValue.Text("1"), OpenOne().CampaignObjects!.Value(Kind.Unit, "h600", "hfoo", field, 0, skin: false));
     }
 
     [Theory]

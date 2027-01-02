@@ -75,7 +75,7 @@ public sealed partial class ObjectsPart
                 {
                     foreach (var mod in entry.Mods.ToList())
                     {
-                        var ofCampaign = OfCampaign(kind, id, mod, skin);
+                        var ofCampaign = OfCampaign(kind, found, mod, skin);
                         if (Equals(ofCampaign, mod.Value))
                         {
                             continue;
@@ -141,7 +141,7 @@ public sealed partial class ObjectsPart
     private void Set(Edit edit, FieldTarget target, FieldValue? value, IReadOnlyList<(int Number, FieldMod Mod)> references)
     {
         // What the campaign says of it is the standard value for the map, and the game's own is a change of that.
-        var ofCampaign = _map.Store.CampaignObjects?.Value(target.Kind, target.Id, target.Field.Id, target.Level, target.Field.Skin);
+        var ofCampaign = _map.Store.CampaignObjects?.Value(target.Kind, target.Id, target.Standard.Id, target.Field.Id, target.Level, target.Field.Skin);
         value ??= ofCampaign;
         if (value == null || (ofCampaign == null && IsStandard(target, value)))
         {
