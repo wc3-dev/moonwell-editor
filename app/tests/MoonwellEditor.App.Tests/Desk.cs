@@ -36,6 +36,8 @@ internal sealed class Desk : IDisposable
 
     private Desk()
     {
+        // A folder that the computer names goes before the one each window is given.
+        Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", null);
         Source = new PageSource { Folder = Path.Combine(_folder, "page"), BrowserData = Path.Combine(_folder, "browser") };
         Directory.CreateDirectory(Source.Folder);
         File.WriteAllText(Path.Combine(Source.Folder, "index.html"), Page);
