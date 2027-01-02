@@ -118,6 +118,27 @@ public sealed class CampaignTests : IDisposable
         Assert.Contains(Saga + ".replacing", CutOffSave.Problem(map), StringComparison.Ordinal);
     }
 
+    /// <summary>A campaign's maps can have hundreds of MB, and a computer with 4 GB has to save them too.</summary>
+    [Fact]
+    public void A_large_map_is_read_and_saved_without_more_copies_of_it_than_are_needed()
+    {
+        const int Size = 32 * 1024 * 1024;
+        var large = new byte[Size];
+        new Random(1).NextBytes(large);
+        var campaign = MapArchive.Open(Saga);
+
+        // War3Net takes new bytes for each block of 4 KB that it reads, which are free again at once. They count here as two copies.
+        Assert.InRange(Copies(() => campaign.Write([("One.w3x", large)])), 0, 2.5);
+        Assert.InRange(Copies(() => Assert.Equal(Size, campaign.Read("One.w3x")!.Length)), 1, 3.5);
+
+        static double Copies(Action act)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            act();
+            return (double)(GC.GetAllocatedBytesForCurrentThread() - before) / Size;
+        }
+    }
+
     [Fact]
     public void Its_objects_are_in_its_maps_which_keep_only_what_is_other_there()
     {

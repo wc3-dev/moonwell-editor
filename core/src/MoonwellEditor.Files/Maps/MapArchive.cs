@@ -285,7 +285,8 @@ public sealed class MapArchive : IMapStore
     }
 
     private MapArchiveException NotSaved(Exception e) =>
-        IsLocked(e) ? MapArchiveException.Locked(Path, e) : MapArchiveException.NotSaved(Path, e.Message, e);
+        IsLocked(e) ? MapArchiveException.Locked(Path, e)
+            : MapArchiveException.NotSaved(Path, e is OutOfMemoryException ? Texts.Get("archive.noMemory") : e.Message, e);
 
     // Whether an exception says another program holds the file: a sharing or lock violation, a mapped view, or
     // File.Replace unable to remove the map (which leaves both files as they were).

@@ -42,6 +42,7 @@
   "archive.missing": "The map archive {path} is missing: replacing it failed ({error}), and neither {replacing} nor {saving} is there.",
   "archive.missingPutBack": "The map archive {path} is missing: replacing it failed ({error}), and putting a map back in its place failed too ({moving}). Nothing was deleted: the old map is {replacing} if that is there, the new one {saving}.",
   "archive.noHeader": "There is no MPQ header.",
+  "archive.noMemory": "this computer has too little memory free for it",
   "archive.notSaved": "The map archive {path} was not saved, and is as it was: {reason}",
   "archive.savedWithError": "The map archive {path} was saved (the new archive passed the check and is in its place), but replacing the old one reported an error: {error}",
   "archive.shared": "files under more than one name: {count}. They share one block of data, as protected maps do, and War3Net would keep only one name of each",

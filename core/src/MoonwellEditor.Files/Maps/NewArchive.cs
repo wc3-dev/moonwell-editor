@@ -77,13 +77,17 @@ internal sealed class NewArchive(string path, ArchiveChanges changes)
         foreach (var (name, bytes) in changes.Written)
         {
             // AddFile alone, with no RemoveFile first: the builder's remove list would filter out the new file too.
-            var file = MpqFile.New(new MemoryStream(bytes), name);
             if (CampaignStore.IsMapName(name))
             {
-                // World Editor and the game open an archive inside another only as it is.
-                builder.AddFile(file, MpqFileFlags.Exists);
+                // World Editor and the game open an archive inside another only as it is. As a file of blocks like the archive's War3Net
+                // copies it straight from these bytes; of any other it makes copies in the memory first, of hundreds of MB.
+                var blocks = MpqStreamFactory.FromStream(new MemoryStream(bytes), name, null, OpenArchive.SmallestBlock << original.Mpq.Header.BlockSize, false, null);
+                builder.AddFile(MpqFile.New(blocks, name), MpqFileFlags.Exists);
+                continue;
             }
-            else if (original.FlagsOf(name) is { } flags)
+
+            var file = MpqFile.New(new MemoryStream(bytes), name);
+            if (original.FlagsOf(name) is { } flags)
             {
                 builder.AddFile(file, Packed(flags));
             }

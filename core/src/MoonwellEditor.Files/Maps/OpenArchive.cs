@@ -12,7 +12,7 @@ internal sealed class OpenArchive : IDisposable
     private const int HeaderAlign = 512;
 
     // The size of a file's blocks is this, doubled as often as the header says.
-    private const int SmallestBlock = 512;
+    internal const int SmallestBlock = 512;
 
     // Bounds decompression so a crafted archive cannot exhaust memory. A campaign's archive has whole maps in it, with all their files.
     internal const int MostFileBytes = 256 * 1024 * 1024;
@@ -104,6 +104,37 @@ internal sealed class OpenArchive : IDisposable
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             return null;
+        }
+    }
+
+    /// <summary>Whether an entry has these bytes, decompressed. It is read piece by piece: there can be hundreds of MB of them.</summary>
+    public bool Holds(MpqEntry entry, ReadOnlySpan<byte> bytes)
+    {
+        if (entry.FileSize != bytes.Length)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var stream = OpenFile(Mpq, _stream, entry);
+            var piece = new byte[Math.Min(bytes.Length, 1 << 20)];
+            while (stream.CanRead && bytes.Length > 0)
+            {
+                var read = stream.ReadAtLeast(piece, Math.Min(piece.Length, bytes.Length), throwOnEndOfStream: false);
+                if (read == 0 || !bytes.StartsWith(piece.AsSpan(0, read)))
+                {
+                    return false;
+                }
+
+                bytes = bytes[read..];
+            }
+
+            return bytes.Length == 0;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return false;
         }
     }
 
@@ -272,11 +303,12 @@ internal sealed class OpenArchive : IDisposable
             entry.Flags.HasFlag(MpqFileFlags.BlockOffsetAdjustedKey) ? entry.FileOffset : null);
     }
 
+    // At its own size from the start: a campaign's maps can have hundreds of MB, which a stream that grows takes three times.
     private static byte[] BytesOf(Stream stream)
     {
-        var memory = new MemoryStream();
-        stream.CopyTo(memory);
-        return memory.ToArray();
+        var bytes = new byte[stream.Length];
+        var read = stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
+        return read == bytes.Length ? bytes : bytes[..read];
     }
 
     private void ReadStored(MpqEntry entry, long from, Span<byte> to)

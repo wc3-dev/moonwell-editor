@@ -476,6 +476,19 @@ public sealed class MapArchiveTests : IDisposable
     }
 
     [Fact]
+    public void A_save_without_memory_says_so()
+    {
+        var path = Copy(Sample, "large.w3x");
+        var map = MapArchive.Open(path);
+        map.BeforeCheck = _ => throw new OutOfMemoryException();
+
+        var problem = Assert.Throws<MapArchiveException>(() => map.Write([("war3map.w3u", [1])]));
+
+        Assert.Contains("is as it was: this computer has too little memory free for it", problem.Message);
+        Assert.Equal(File.ReadAllBytes(Sample), File.ReadAllBytes(path));
+    }
+
+    [Fact]
     public void Failed_replace_never_loses_the_map()
     {
         // Win32's ReplaceFile can fail half way. 1177: the map was moved to the backup name and the new archive was

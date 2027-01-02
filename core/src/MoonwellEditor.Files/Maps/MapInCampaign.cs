@@ -149,8 +149,25 @@ public sealed class MapInCampaign : IMapStore
     public void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null)
     {
         var copy = Now();
-        var before = File.ReadAllBytes(copy.Path);
-        copy.Write(CampaignObjects.Apart(files, copy.Read), stamp);
+        var before = copy.Path + ".before";
+        File.Copy(copy.Path, before, true);
+        try
+        {
+            copy.Write(CampaignObjects.Apart(files, copy.Read), stamp);
+            PutBack(copy, before);
+        }
+        finally
+        {
+            Disk.TryDelete(before);
+        }
+
+        _stamp = _campaign.Stamp(_name);
+        CampaignObjects.Keep(files, copy.Read);
+    }
+
+    // Puts the copy, which was saved, into the campaign.
+    private void PutBack(MapArchive copy, string before)
+    {
         try
         {
             _campaign.Write([(_name, File.ReadAllBytes(copy.Path))], _stamp);
@@ -163,12 +180,9 @@ public sealed class MapInCampaign : IMapStore
         catch
         {
             // The map in the campaign is as it was, and so the copy has to be.
-            File.WriteAllBytes(copy.Path, before);
+            File.Copy(before, copy.Path, true);
             throw;
         }
-
-        _stamp = _campaign.Stamp(_name);
-        CampaignObjects.Keep(files, copy.Read);
     }
 
     private static byte[] Need(MapArchive campaign, string map) => campaign.Read(map)
