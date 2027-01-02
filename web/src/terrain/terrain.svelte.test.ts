@@ -42,6 +42,22 @@ describe("what is said over the map", () => {
   });
 });
 
+describe("the quality of the textures", () => {
+  afterEach(() => {
+    settings.textureQuality = "high";
+  });
+
+  it("is how long their sides are at most, as soon as the user chooses another", async () => {
+    await open();
+    const sides = vi.spyOn(desk.editor.view, "textureSide", "set");
+    for (const quality of ["low", "medium", "high"] as const) {
+      settings.textureQuality = quality;
+      flushSync();
+    }
+    expect(sides.mock.calls).toEqual([[512], [1024], [null]]);
+  });
+});
+
 describe("a graphics card that is lost", () => {
   const failed =
     "The graphics card stopped twice in Definitive Edition, so the map shows in Classic now.";

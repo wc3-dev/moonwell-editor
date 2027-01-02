@@ -58,6 +58,7 @@ describe("the general settings", () => {
   it("are in settings.json as soon as they are changed", async () => {
     const { dialog, written } = await open("General");
     await fireEvent.click(dialog.getByRole("radio", { name: "Classic" }));
+    await fireEvent.click(dialog.getByRole("radio", { name: "Low" }));
     dialog.getByText(
       "Hold the right button to look around and fly with W, A, S and D. Drag with the middle button to pan, and turn the wheel to zoom.",
     );
@@ -73,6 +74,7 @@ describe("the general settings", () => {
     await fireEvent.click(dialog.getByRole("radio", { name: "Player 2: Blue" }));
     expect(written("settings.json").at(-1)).toEqual({
       "game.graphicsMode": "sd",
+      "terrain.textureQuality": "low",
       "terrain.cameraControls": "touchpad",
       "terrain.worldEditorCircle": true,
       "appearance.uiScale": 120,
@@ -140,6 +142,7 @@ describe("the theme", () => {
         "appearance.codeTheme": "none",
         "appearance.uiScale": 90,
         "game.graphicsMode": "4k",
+        "terrain.textureQuality": "4k",
         "terrain.cameraControls": "joystick",
         "objects.teamColor": "beige",
       },
@@ -157,7 +160,7 @@ describe("the theme", () => {
     expect(dialog.queryByText(/^No theme has the id/)).toBeNull();
     await picks("Code theme", "Dark Plus");
     expect(element.querySelectorAll('[role="radio"][aria-checked="true"]')).toHaveLength(0);
-    for (const name of ["100%", "Definitive Edition", "Mouse", "Player 1: Red"]) {
+    for (const name of ["100%", "Definitive Edition", "High", "Mouse", "Player 1: Red"]) {
       await fireEvent.click(dialog.getByRole("radio", { name }));
       expect(dialog.getByRole("radio", { name }).getAttribute("aria-checked")).toBe("true");
     }

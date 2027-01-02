@@ -9,6 +9,7 @@ import {
   settings,
   settingsDefaults,
   settingsProblems,
+  textureQualities,
 } from "./settings.svelte.ts";
 import { useFolder } from "./testing.ts";
 
@@ -18,6 +19,7 @@ const defaults = {
   scale: 100,
   gameFolder: null,
   graphicsMode: "de",
+  textureQuality: "high",
   cameraControls: "mouse",
   worldEditorCircle: false,
   fpsCounter: false,
@@ -53,6 +55,7 @@ describe("reading settings.json", () => {
         "appearance.uiScale": 80,
         "game.folder": "D:/War3",
         "game.graphicsMode": "hd",
+        "terrain.textureQuality": "low",
         "terrain.cameraControls": "touchpad",
         "terrain.worldEditorCircle": true,
         "terrain.fpsCounter": true,
@@ -71,6 +74,7 @@ describe("reading settings.json", () => {
       scale: 80,
       gameFolder: "D:/War3",
       graphicsMode: "hd",
+      textureQuality: "low",
       cameraControls: "touchpad",
       worldEditorCircle: true,
       fpsCounter: true,
@@ -102,6 +106,7 @@ describe("reading settings.json", () => {
     ["game.folder", ""],
     ["game.folder", 5],
     ["game.graphicsMode", "ultra"],
+    ["terrain.textureQuality", "ultra"],
     ["terrain.cameraControls", "pen"],
     ["terrain.worldEditorCircle", "yes"],
     ["terrain.fpsCounter", 1],
@@ -176,6 +181,9 @@ describe("the schema", () => {
   test("offers the values the page takes", () => {
     expect(properties["appearance.uiScale"]?.enum).toEqual(settingsRules.scales);
     expect(properties["game.graphicsMode"]?.enum).toEqual(graphicsModes.map(({ of }) => of));
+    expect(properties["terrain.textureQuality"]?.enum).toEqual(
+      textureQualities.map(({ of }) => of),
+    );
     expect(properties["terrain.cameraControls"]?.enum).toEqual(cameraControls.map(({ of }) => of));
   });
 

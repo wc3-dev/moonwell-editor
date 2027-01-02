@@ -342,7 +342,8 @@ export function makeTexture(
   if (!format && !image) return null;
   const made = texture ?? gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, made);
-  if (info && format) putDds(gl, bytes, info, format);
+  // Nothing comes after what goes into one that is there already.
+  if (info && format) putDds(gl, bytes, texture ? { ...info, short: false } : info, format);
   else if (image) putPixels(gl, image, srgb);
   filter(gl, repeat);
   return made;

@@ -79,8 +79,8 @@ describe("ddsInfo", () => {
 });
 
 describe("a texture whose largest images are left out", () => {
-  it("has the others down to 16 along the longer side, however narrow it is", () => {
-    // 16 by 512 in DXT5 with its ten images, without the largest, as the core gives it.
+  /** The images that a card is given of one of 16 by 512 in DXT5 with its ten images, without the largest, as the core gives it. */
+  function given(before?: WebGLTexture) {
     const sizes = [512, 256, 128, 64, 32, 16, 8, 4, 2, 1].map(
       (side) => Math.ceil(Math.max(side / 32, 1) / 4) * Math.ceil(side / 4) * 16,
     );
@@ -102,7 +102,12 @@ describe("a texture whose largest images are left out", () => {
       { TEXTURE_MAX_LEVEL: 2 },
       { get: (own, name: string) => calls[name] ?? Reflect.get(own, name) ?? (() => null) },
     );
-    makeTexture(gl as unknown as WebGL2RenderingContext, file);
+    makeTexture(gl as unknown as WebGL2RenderingContext, file, undefined, false, before);
+    return { put, least };
+  }
+
+  it("has the others down to 16 along the longer side, however narrow it is", () => {
+    const { put, least } = given();
     expect(put).toEqual([
       [0, 8, 256],
       [1, 4, 128],
@@ -111,6 +116,19 @@ describe("a texture whose largest images are left out", () => {
       [4, 1, 16],
     ]);
     expect(least).toEqual([4]);
+  });
+
+  it("has all others once no larger ones are to come, or it would flicker from afar", () => {
+    const { put, least } = given({} as WebGLTexture);
+    expect(put.slice(3)).toEqual([
+      [3, 1, 32],
+      [4, 1, 16],
+      [5, 1, 8],
+      [6, 1, 4],
+      [7, 1, 2],
+      [8, 1, 1],
+    ]);
+    expect(least).toEqual([8]);
   });
 });
 

@@ -56,6 +56,8 @@ const lookValues = ["x", "y", "z", "distance", "rotation", "angleOfAttack", "rol
 /** The layer that the regions and the cameras are in. */
 const layerOf = { region: "regions", camera: "cameras" } as const;
 const nothing: ReadonlySet<number> = new Set();
+/** How long the sides of a texture are at most, by what the user chose; null for as long as they are in the files. */
+const textureSides = { high: null, medium: 1024, low: 512 } as const;
 
 /** The terrain page: the map in its view, the tools, what is chosen, and what of the map shows. */
 export class TerrainEditor implements Kit {
@@ -548,6 +550,9 @@ export class TerrainEditor implements Kit {
     });
     $effect(() => {
       if (settings.graphicsMode !== "sd") this.card.failed = null;
+    });
+    $effect(() => {
+      view.textureSide = textureSides[settings.textureQuality];
     });
     $effect(() => {
       view.limited = this.sight.limited;

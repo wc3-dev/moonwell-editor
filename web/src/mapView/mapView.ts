@@ -159,6 +159,7 @@ export class MapView {
   #rate: FrameRate | null = null;
   /** Every file that it has asked for, also those that are not there. */
   readonly #asked = new Set<string>();
+  #textureSide: number | null = null;
 
   constructor(host: Host) {
     this.#host = host;
@@ -236,6 +237,16 @@ export class MapView {
       this.#gl.make();
     }
     this.#stay();
+  }
+
+  /**
+   * How long the sides of a texture are at most, and null for as long as in its file. With another length all of the map is loaded
+   * anew, as what the card has of a texture stays.
+   */
+  set textureSide(side: number | null) {
+    if (side === this.#textureSide) return;
+    this.#textureSide = side;
+    this.#gl?.make();
   }
 
   /** Gets ready for a map in a graphics mode while the core has yet to say what there is of it. */
@@ -767,10 +778,13 @@ export class MapView {
       gl,
       shown,
       {
-        read: (path, use, { classic, ...how } = {}) => {
+        read: (path, use, { classic, side, later } = {}) => {
           this.#asked.add(fileKey(path));
           const scene = classic ? { ...shown.scene, mode: "sd" as const } : shown.scene;
-          return this.#host.read(path, scene, use, { ...how, signal: gone.signal });
+          // What is left for later is the rest of a texture (textureFile.ts).
+          const most = later ? (this.#textureSide ?? undefined) : side;
+          const how = { side: most, later, signal: gone.signal };
+          return this.#host.read(path, scene, use, how);
         },
         redraw: this.#redraw,
         changed: this.#host.changed,

@@ -6,7 +6,7 @@ import { viewProjection } from "./camera.ts";
 import { startPrograms } from "./gl/program.ts";
 import type { Asks } from "./gl/renderer.ts";
 import { allLayers } from "./layers.ts";
-import { MapView } from "./mapView.ts";
+import { type Host, MapView } from "./mapView.ts";
 import type { Changed, Mark, Shown } from "./shown.ts";
 import { cameraMark, fakeScreen, footman, regionMark, terrainBytes } from "./testing.ts";
 
@@ -68,6 +68,7 @@ const gl = {
   clear: () => {},
 };
 let view: MapView;
+let host: Host;
 let moves: number;
 
 beforeEach(() => {
@@ -75,7 +76,7 @@ beforeEach(() => {
   under.number = 0;
   lost.now = false;
   moves = 0;
-  view = new MapView({
+  host = {
     read: async () => null,
     moved: () => moves++,
     lost: () => {},
@@ -83,7 +84,8 @@ beforeEach(() => {
     touchpad: () => false,
     flySpeed: () => 1000,
     setFlySpeed: () => {},
-  });
+  };
+  view = new MapView(host);
   view.canvas.getContext = (() => gl) as never;
 });
 
@@ -766,6 +768,31 @@ describe("in a page", () => {
     expect(calls[0]?.[3]).toMatchObject({ side: 256, signal: { aborted: false } });
     view.clear();
     expect(calls[0]?.[3].signal.aborted).toBe(true);
+  });
+
+  it("reads no more of a texture than it may have, and is loaded anew when that is another length", async () => {
+    const read = vi.fn(async (_path: string, _scene: unknown, _use: unknown, how: unknown) => how);
+    Object.assign(host, { read });
+    view.show("A", flat(), ground, []);
+    view.choose([1]);
+    const reads = async () => {
+      const { asks } = drawer();
+      for (const how of [{ side: 256 }, { later: true }, {}])
+        await asks.read("A.dds", () => 1, how);
+      return read.mock.calls.splice(0).map(([, , , how]) => (how as { side?: number }).side);
+    };
+    expect(await reads()).toEqual([256, undefined, undefined]);
+    view.textureSide = 1024;
+    expect([drawers.length, drawers[0]?.told.at(-1), drawer().shown.chosen]).toEqual([
+      2,
+      "gone",
+      [1],
+    ]);
+    expect(await reads()).toEqual([256, 1024, undefined]);
+    view.textureSide = 1024;
+    expect(drawers).toHaveLength(2);
+    view.textureSide = null;
+    expect(await reads()).toEqual([256, undefined, undefined]);
   });
 
   it("knows the files it can be made of, and no longer those of another mode", async () => {

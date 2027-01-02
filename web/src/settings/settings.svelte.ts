@@ -34,6 +34,15 @@ export const graphicsModes: { of: GraphicsMode; name: string }[] = [
   { of: "de", name: t("graphics.de") },
 ];
 
+/** How fine the textures of the map are, which are most of what it takes of the graphics card's memory. */
+export type TextureQuality = "high" | "medium" | "low";
+
+export const textureQualities: { of: TextureQuality; name: string }[] = [
+  { of: "high", name: t("textureQuality.high") },
+  { of: "medium", name: t("textureQuality.medium") },
+  { of: "low", name: t("textureQuality.low") },
+];
+
 /** What the user moves the camera over the map with (mdlsvensson, 2026-12-24). */
 export type CameraControls = "mouse" | "touchpad";
 
@@ -64,6 +73,11 @@ const table = {
     settingsRules.graphicsMode,
     settingsRules.defaultGraphicsMode as GraphicsMode,
     oneOf(["sd", "hd", "de"]),
+  ),
+  textureQuality: setting<TextureQuality>(
+    "terrain.textureQuality",
+    "high",
+    oneOf(["high", "medium", "low"]),
   ),
   cameraControls: setting<CameraControls>(
     "terrain.cameraControls",

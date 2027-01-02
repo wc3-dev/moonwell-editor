@@ -100,6 +100,11 @@
       "default": "de",
       "description": "Which graphics the icons and models are shown in: sd is Classic, hd is Reforged, de is Definitive Edition."
     },
+    "terrain.textureQuality": {
+      "enum": ["high", "medium", "low"],
+      "default": "high",
+      "description": "How fine the textures of the map are. Lower takes less of the graphics card's memory: high is all that the game's files have, medium is at most 1024 pixels a side, low is at most 512."
+    },
     "terrain.cameraControls": {
       "enum": ["mouse", "touchpad"],
       "default": "mouse",

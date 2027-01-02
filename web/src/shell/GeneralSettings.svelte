@@ -5,7 +5,13 @@
  */
 import { settingsRules } from "../bridge/index.ts";
 import { Choice, Heading, PlayerColors, playerColors, playerOf, t } from "../controls/index.ts";
-import { cameraControls, graphicsModes, settings, standsIn } from "../settings/index.ts";
+import {
+  cameraControls,
+  graphicsModes,
+  settings,
+  standsIn,
+  textureQualities,
+} from "../settings/index.ts";
 import CodeThemeSetting from "./CodeThemeSetting.svelte";
 import SubjectView from "./SubjectView.svelte";
 import type { EditorShell } from "./shell.svelte.ts";
@@ -28,6 +34,10 @@ const switches = [
 
 <Heading text={t("settings.graphicsMode")} />
 <Choice label={t("settings.graphicsMode")} options={graphicsModes} bind:value={() => chosen("graphicsMode"), (mode) => mode && (settings.graphicsMode = mode)} />
+
+<Heading text={t("settings.textureQuality")} />
+<Choice label={t("settings.textureQuality")} options={textureQualities} bind:value={() => chosen("textureQuality"), (quality) => quality && (settings.textureQuality = quality)} />
+<p class="m-0 mt-1 text-muted">{t("settings.textureQuality.note")}</p>
 
 <Heading text={t("settings.camera")} />
 <Choice label={t("settings.camera")} options={cameraControls} bind:value={() => chosen("cameraControls"), (way) => way && (settings.cameraControls = way)} />

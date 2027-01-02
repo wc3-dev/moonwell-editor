@@ -16,6 +16,7 @@ export {
   settings,
   settingsProblems,
   standsIn,
+  textureQualities,
 } from "./settings.svelte.ts";
 export { startSettings } from "./start.ts";
 export { legible } from "./themes/color.ts";
