@@ -8,9 +8,15 @@ on:
 permissions:
   contents: read
 
+# What is pushed to a pull request ends the run of what was there before. On main each commit keeps its run.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   core:
     runs-on: windows-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: core
@@ -19,10 +25,18 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
-      - run: dotnet test
+      # GitHub has no Warcraft III, so a good part is skipped. That leaves the run green, so its page says how much it was.
+      - run: |
+          dotnet test -- RunConfiguration.TreatNoTestsAsError=true | Tee-Object -Variable said
+          $failed = $LASTEXITCODE
+          $sums = $said | Select-String 'Failed: +(\d+), Passed: +(\d+), Skipped: +(\d+), Total: +\d+'
+          $passed, $skipped = 2, 3 | ForEach-Object { $at = $_; ($sums | ForEach-Object { [int] $_.Matches[0].Groups[$at].Value } | Measure-Object -Sum).Sum }
+          "**Core:** $passed tests passed. **$skipped were skipped**, as there is no Warcraft III here: run them where there is one." >> $env:GITHUB_STEP_SUMMARY
+          exit $failed
 
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
@@ -40,6 +54,7 @@ jobs:
 
   app:
     runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
@@ -50,11 +65,12 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: dotnet test
+      - run: dotnet test -- RunConfiguration.TreatNoTestsAsError=true
         working-directory: app
       - run: npm ci
         working-directory: web
-      - run: npm run build
-        working-directory: web
-      - run: dotnet build src/MoonwellEditor.App -c Release
+      # The same zip that a release has, and the program in it started.
+      - run: |
+          ./tools/pack.ps1
+          ./tools/check-package.ps1 (Get-Item artifacts/MoonwellEditor-*-win-x64.zip)
         working-directory: app

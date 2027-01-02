@@ -129,11 +129,14 @@ it. The computer it runs on needs the .NET 10 Desktop Runtime, which the SDK has
 ## A release
 
 1. Set the version in `Directory.Build.props` here and in the core, and in the page's `package.json`. Write the core's bridge package again
-   (`dotnet run --project tools/MoonwellEditor.Contract`), which has the version too, and run `npm install` in the page.
-2. Put a tag, such as `v0.4.0`, on the commit.
+   (`dotnet run --project tools/MoonwellEditor.Contract`), which has the version too, and run `npm install` in the page. In `CHANGELOG.md`,
+   "Unreleased" becomes the version with its date. The workflow compares them all with the tag.
+2. Push it, and put a tag, such as `v0.4.0`, on the commit once its tests are green. Before that, the workflow "Release" with `main` makes the same
+   zip to try out, and no release.
 3. Run the workflow "Release" on GitHub with that tag. It runs the tests, makes the
-   zip and drafts the release, called "Moonwell Editor Beta 0.4.0". Nobody sees a draft until it is published. GitHub's computers have no
-   game, so run the tests here too, on the same commit.
+   zip, looks whether all is in it and whether it starts (`tools/check-package.ps1`), and drafts the release, called "Moonwell Editor Beta 0.4.0".
+   Nobody sees a draft until it is published. GitHub's computers have no game, and skip a third of the core's tests: run them here too, on the same commit.
+4. Before publishing, start the draft's own zip, open a map and save a copy.
 
 `tools/pack.ps1` makes the zip, there and here: `artifacts/MoonwellEditor-<version>-win-x64.zip`, about 12 MB, with its SHA-256. The `.pdb` files
 are in a zip beside it, which the workflow keeps for 90 days.

@@ -29,5 +29,5 @@ Get-ChildItem $program -Filter *.xml | Remove-Item
 $zip = Join-Path $To "$name.zip"
 [IO.Compression.ZipFile]::CreateFromDirectory($program, $zip, 'SmallestSize', $true)
 [IO.Compression.ZipFile]::CreateFromDirectory($symbols, (Join-Path $To "$name-symbols.zip"), 'SmallestSize', $false)
-"$((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant())  $name.zip" | Set-Content "$zip.sha256"
+"$((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant())  $name.zip`n" | Set-Content "$zip.sha256" -NoNewline
 Get-ChildItem $To -File | Select-Object Name, Length

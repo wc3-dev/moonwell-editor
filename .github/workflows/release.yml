@@ -11,17 +11,36 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.ref }}
 
 jobs:
-  release:
+  pack:
     runs-on: windows-latest
+    timeout-minutes: 40
     env:
       REF: ${{ inputs.ref }}
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref }}
+      # Before the long steps: each place that says a version has to say the tag's.
+      - name: Compare the versions
+        if: startsWith(inputs.ref, 'v')
+        run: |
+          $version = $env:REF.Substring(1)
+          $said = [ordered]@{
+              'app/Directory.Build.props' = ([xml](Get-Content app/Directory.Build.props -Raw)).SelectSingleNode('//Version').InnerText
+              'core/Directory.Build.props' = ([xml](Get-Content core/Directory.Build.props -Raw)).SelectSingleNode('//Version').InnerText
+              'core/contract/package.json' = (Get-Content core/contract/package.json -Raw | ConvertFrom-Json).version
+              'web/package.json' = (Get-Content web/package.json -Raw | ConvertFrom-Json).version
+              'web/package-lock.json' = (Get-Content web/package-lock.json -Raw | ConvertFrom-Json -AsHashtable).version
+              'CHANGELOG.md' = (Select-String '^## (\d\S*)' CHANGELOG.md | Select-Object -First 1).Matches.Groups[1].Value
+          }
+          $wrong = $said.GetEnumerator() | Where-Object Value -ne $version
+          if ($wrong) { throw "These do not say ${version}: $(($wrong | ForEach-Object { "$($_.Key) ($($_.Value))" }) -join ', ')" }
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
@@ -34,11 +53,13 @@ jobs:
         working-directory: web
       - run: npm test
         working-directory: web
-      - run: dotnet test
+      - run: dotnet test -- RunConfiguration.TreatNoTestsAsError=true
         working-directory: core
-      - run: dotnet test
+      - run: dotnet test -- RunConfiguration.TreatNoTestsAsError=true
         working-directory: app
       - run: ./tools/pack.ps1
+        working-directory: app
+      - run: ./tools/check-package.ps1 (Get-Item artifacts/MoonwellEditor-*-win-x64.zip)
         working-directory: app
       - uses: actions/upload-artifact@v7
         with:
@@ -47,14 +68,26 @@ jobs:
             app/artifacts/*.zip
             app/artifacts/*.sha256
           retention-days: 90
+
+  # Only this may write to the repository, and it runs nothing but GitHub's own programs.
+  draft:
+    needs: pack
+    if: startsWith(inputs.ref, 'v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      REF: ${{ inputs.ref }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: MoonwellEditor
       - name: Draft the release
-        if: startsWith(inputs.ref, 'v')
-        working-directory: app/artifacts
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
-          $version = $env:REF.Substring(1)
-          $zip = "MoonwellEditor-$version-win-x64.zip"
-          if (-not (Test-Path $zip)) { throw "The program's version is not $version, as the tag says." }
-          gh release create $env:REF $zip "$zip.sha256" --draft --target main --title "Moonwell Editor Beta $version" --notes ""
+          zip="MoonwellEditor-${REF#v}-win-x64.zip"
+          test -f "$zip" || { echo "The program's version is not ${REF#v}, as the tag says."; exit 1; }
+          sha256sum -c "$zip.sha256"
+          gh release create "$REF" "$zip" "$zip.sha256" --draft --verify-tag --title "Moonwell Editor Beta ${REF#v}" --notes ""
