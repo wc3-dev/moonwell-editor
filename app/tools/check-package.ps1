@@ -26,39 +26,45 @@ $versions = @(Get-ChildItem $program -Filter 'MoonwellEditor*.dll' | Group-Objec
 if ($versions.Count -ne 1) { $wrong.Add("Its parts have several versions: $(($versions | ForEach-Object { "$($_.Name) ($($_.Group[0].Name))" }) -join ', ').") }
 if ((Split-Path $Zip -Leaf) -notlike "*-$($versions[0].Name)-win-x64.zip") { $wrong.Add("It is called $(Split-Path $Zip -Leaf), and its parts are $($versions.Name).") }
 
-# Port 0 has the browser choose a free one and write it down. The page draws the window's buttons once the core has answered.
-$script = Join-Path $try 'ask.mjs'
-Set-Content $script @'
-const [, , port, expression] = process.argv;
-const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-const page = pages.find(({ type, url }) => type === "page" && url.startsWith("https://app.moonwelleditor.localhost/"));
-if (!page) process.exit(1);
-const socket = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((resolve, reject) => Object.assign(socket, { onopen: resolve, onerror: reject }));
-const answer = new Promise((resolve) => { socket.onmessage = ({ data }) => resolve(JSON.parse(data)); });
-socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression } }));
-const { value } = (await answer).result.result;
-if (value) console.log(value);
-process.exit(value ? 0 : 1);
-'@
-$data = Join-Path $try 'browser'
+# The window is read as a screen reader has it. The browser's debugging port would show more, but a program that an administrator starts, as all
+# are on GitHub's computer, gets none: WebView2 takes no flags from the environment there.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+function Get-PageParts([Diagnostics.Process] $Process) {
+    $element = [Windows.Automation.AutomationElement]
+    $ofProcess = [Windows.Automation.PropertyCondition]::new($element::ProcessIdProperty, $Process.Id)
+    $ofPage = [Windows.Automation.PropertyCondition]::new($element::FrameworkIdProperty, 'Chrome')
+    try {
+        foreach ($window in $element::RootElement.FindAll('Children', $ofProcess)) {
+            $window.FindAll('Descendants', $ofPage) | Where-Object { $_.Current.Name }
+        }
+    }
+    # Parts come and go while the page is drawn.
+    catch [Windows.Automation.ElementNotAvailableException], [Runtime.InteropServices.COMException] { }
+}
+# The page draws the window's buttons once the core has answered. A dialog may have a button of the same name, lower down.
+function Find-Close($Parts) {
+    $Parts | Where-Object { $_.Current.Name -eq 'Close' -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button } |
+        Sort-Object { $_.Current.BoundingRectangle.Top } | Select-Object -First 1
+}
+
 $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $program 'MoonwellEditor.exe'))
 $start.Environment['MOONWELL_EDITOR_HOME'] = Join-Path $try 'home'
-$start.Environment['WEBVIEW2_USER_DATA_FOLDER'] = $data
-$start.Environment['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = '--remote-debugging-port=0'
+$start.Environment['WEBVIEW2_USER_DATA_FOLDER'] = Join-Path $try 'browser'
 $running = [Diagnostics.Process]::Start($start)
-$port = $shown = $null
+$parts = $close = $null
 $until = [DateTime]::UtcNow.AddSeconds($Seconds)
-while (-not $shown -and -not $running.HasExited -and [DateTime]::UtcNow -lt $until) {
+while (-not $close -and -not $running.HasExited -and [DateTime]::UtcNow -lt $until) {
     Start-Sleep -Milliseconds 500
-    $port = Get-ChildItem $data -Recurse -Filter DevToolsActivePort -ErrorAction Ignore | Select-Object -First 1 | Get-Content -TotalCount 1
-    if ($port) { $shown = node $script $port "document.querySelector('[data-window-buttons]') && document.body.innerText.replace(/\s+/g, ' ').slice(0, 200)" 2>$null }
+    $parts = @(Get-PageParts $running)
+    if ($parts | Where-Object { $_.Current.Name -eq 'Minimize' }) { $close = Find-Close $parts }
 }
 if ($running.HasExited) { $wrong.Add("It ended by itself, with exit code $($running.ExitCode).") }
-elseif (-not $shown) { $wrong.Add("It showed no page within $Seconds seconds.") }
+elseif (-not $close) {
+    $wrong.Add("It showed no page within $Seconds seconds. There were $($parts.Count) parts of one: $(($parts | Select-Object -First 20 | ForEach-Object { $_.Current.Name }) -join ', ')")
+}
 else {
-    "It shows: $shown"
-    $null = node $script $port "document.querySelector('[data-window-buttons] button:last-child').click()" 2>$null
+    "It shows: $(($parts | Select-Object -First 30 | ForEach-Object { $_.Current.Name }) -join ', ')"
+    $close.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     if (-not $running.WaitForExit(30000)) { $wrong.Add('It did not close within 30 seconds.') }
     elseif ($running.ExitCode -ne 0) { $wrong.Add("It closed with exit code $($running.ExitCode).") }
 }
