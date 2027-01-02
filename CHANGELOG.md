@@ -56,6 +56,7 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - The Map menu is the Tools menu, with Find and Replace, Cliff Levels and Heights, and Update Minimap. The item tables and random groups are
   in the contents of the Terrain Editor, where they were too.
 - Buildings can be turned again, and placed with the facing you choose. The ground they take up stays the same, as in the game.
+- With the variable `MOONWELL_EDITOR_HOME`, which names another folder for the settings, the log of errors is in that folder too, in `log`.
 
 ### Fixed
 

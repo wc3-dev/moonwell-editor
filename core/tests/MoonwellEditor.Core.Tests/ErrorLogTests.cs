@@ -22,6 +22,16 @@ public sealed class ErrorLogTests : IDisposable
     }
 
     [Fact]
+    public void It_is_the_users_own_but_for_a_program_with_settings_of_its_own()
+    {
+        var users = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MoonwellEditor", "log");
+
+        Assert.Equal(@"D:\scratch\home\log", ErrorLog.UsersFolder(name => name == "MOONWELL_EDITOR_HOME" ? @"D:\scratch\home" : null));
+        Assert.Equal(users, ErrorLog.UsersFolder(_ => null));
+        Assert.Equal(users, ErrorLog.UsersFolder(_ => ""));
+    }
+
+    [Fact]
     public void A_fault_is_written_with_when_and_where_it_happened()
     {
         Assert.False(Directory.Exists(_folder));

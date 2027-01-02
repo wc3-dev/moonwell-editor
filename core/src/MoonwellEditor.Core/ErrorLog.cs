@@ -49,9 +49,17 @@ public sealed class ErrorLog(string folder, string program)
     /// <summary>Waits after a try that failed. A test does it without a clock.</summary>
     internal Action Wait { get; init; } = () => Thread.Sleep(BetweenTries);
 
-    /// <summary>The folder of the user's own log, beside what else the program keeps for itself.</summary>
-    public static string UsersFolder() => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MoonwellEditor", "log");
+    /// <summary>
+    /// The folder of the user's own log, beside what else the program keeps for itself. A program that is only tried out, with settings of
+    /// its own by <c>MOONWELL_EDITOR_HOME</c>, has its log with those.
+    /// </summary>
+    public static string UsersFolder() => UsersFolder(Environment.GetEnvironmentVariable);
+
+    /// <inheritdoc cref="UsersFolder()"/>
+    /// <param name="environment">Reads an environment variable; null when it is not set.</param>
+    internal static string UsersFolder(Func<string, string?> environment) => environment("MOONWELL_EDITOR_HOME") is { } home && !string.IsNullOrWhiteSpace(home)
+        ? Path.Combine(home, "log")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MoonwellEditor", "log");
 
     /// <summary>Writes a fault down.</summary>
     /// <param name="where">What the program was doing, such as <c>message map.save</c>.</param>

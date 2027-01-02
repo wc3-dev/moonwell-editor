@@ -84,7 +84,7 @@ for it, nor does the window when it closes. It changes nothing, and any other co
 The folder's formats are public: keys are added, never renamed or taken away.
 
 A program must say which folder it uses (`EditorHost.SettingsFolder`), so that a test never writes to the user's own. The
-variable `MOONWELL_EDITOR_HOME` names another one for the programs that use the user's.
+variable `MOONWELL_EDITOR_HOME` names another one for the programs that use the user's. Their log of errors is then in it too, in `log`.
 
 ## The window
 
