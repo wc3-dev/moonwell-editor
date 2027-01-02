@@ -62,8 +62,12 @@ public sealed class PlayerSettingsTests : IDisposable
         map.Players.Set([new PlayerChange(2, Controller: MapPlayerController.User), new PlayerChange(5, Controller: MapPlayerController.Computer)]);
 
         Assert.Equal("", map.Save());
-        string[] starts = [.. map.Info.Players.Select(player => player.StartPosition).Select((at, place) =>
-            lua ? $"DefineStartLocation({place}, {at.X:0.0}, {at.Y:0.0})" : $"call DefineStartLocation( {place}, {at.X:0.0}, {at.Y:0.0} )")];
+        string[] starts =
+        [
+            .. map.Info.Players.Select(player => player.StartPosition)
+                .Select((at, place) => FormattableString.Invariant($"{place}, {at.X:0.0}, {at.Y:0.0}"))
+                .Select(start => lua ? $"DefineStartLocation({start})" : $"call DefineStartLocation( {start} )"),
+        ];
         Assert.Equal(2, starts.Length);
         Assert.Equal(AroundStarts(blank), AroundStarts(map.Text(name)!));
         Assert.Equal(starts, Lines(map.Text(name)!).Where(line => line.Contains("DefineStartLocation(", StringComparison.Ordinal)).Select(line => line.Trim()));
