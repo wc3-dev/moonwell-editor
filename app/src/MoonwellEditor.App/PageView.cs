@@ -137,7 +137,7 @@ internal sealed class PageView : Control
         try
         {
             environment = await CoreWebView2Environment.CreateAsync(
-                userDataFolder: _source.BrowserData, options: new CoreWebView2EnvironmentOptions(BrowserArguments));
+                _source.Browser, _source.BrowserData, new CoreWebView2EnvironmentOptions(BrowserArguments));
         }
         catch (Exception) when (begun != _begun)
         {

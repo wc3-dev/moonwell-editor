@@ -9,6 +9,9 @@ internal sealed record PageSource
     /// <summary>The folder WebView2 keeps its own files in.</summary>
     public required string BrowserData { get; init; }
 
+    /// <summary>The folder of the WebView2 that shows it, for the tests; null for the computer's own.</summary>
+    public string? Browser { get; init; }
+
     /// <summary>The address of Vite's server (<c>http://localhost:5173</c>), shown in place of the folder; null for none.</summary>
     public string? Server { get; init; }
 
