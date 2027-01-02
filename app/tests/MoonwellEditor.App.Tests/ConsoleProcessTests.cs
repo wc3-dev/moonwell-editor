@@ -27,7 +27,18 @@ public sealed class ConsoleProcessTests : IDisposable
             console.Dispose();
         }
 
-        Directory.Delete(_folder, true);
+        // What ran in a shell holds the folder for a moment after that was ended.
+        for (var left = 100; Directory.Exists(_folder); left--)
+        {
+            try
+            {
+                Directory.Delete(_folder, true);
+            }
+            catch (IOException) when (left > 0)
+            {
+                Thread.Sleep(50);
+            }
+        }
     }
 
     [Fact]
