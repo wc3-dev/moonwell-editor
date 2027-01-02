@@ -34,6 +34,7 @@ internal sealed class TerrainEdit
     private readonly TerrainGrid? _before;
     private readonly HashSet<(int Column, int Row)> _tiles = [];
     private readonly List<PathingStamp> _stamps = [];
+    private readonly Dictionary<SpecialDoodadData, bool> _comeInPathing = new(ReferenceEqualityComparer.Instance);
     private TerrainStep _step;
 
     private TerrainEdit(TerrainState state)
@@ -240,8 +241,16 @@ internal sealed class TerrainEdit
     }
 
     /// <summary>Gives the map other doodads that belong to its cliffs. Another ground comes before that.</summary>
-    public void SetSpecialDoodads(IReadOnlyList<SpecialDoodadData> doodads)
+    /// <param name="doodads">All of them.</param>
+    /// <param name="come">Those that come from another map, and whether the pathing is to have them, which the cells there do not say yet.</param>
+    public void SetSpecialDoodads(
+        IReadOnlyList<SpecialDoodadData> doodads, IEnumerable<(SpecialDoodadData Doodad, bool IsInPathing)>? come = null)
     {
+        foreach (var (doodad, isInPathing) in come ?? [])
+        {
+            _comeInPathing[doodad] = isInPathing;
+        }
+
         _state.NeedFile(MapDoodads.FileName);
         _step.SpecialDoodads = new(_step.SpecialDoodads?.Before ?? _state.SpecialDoodads, doodads);
         _state.SpecialDoodads = doodads;
@@ -468,6 +477,8 @@ internal sealed class TerrainEdit
             _stamps.AddRange(was == now ? [] : new[] { was, now }.OfType<PathingStamp>());
         }
 
+        var come = _comeInPathing.Where(each => each.Value).Select(each => each.Key).ToList();
+        _stamps.AddRange(come.SelectMany(doodad => stamps.Of(doodad, ground.Terrain)));
         foreach (var stamp in _stamps)
         {
             var (column, row) = ground.TileAt(stamp.X, stamp.Y);
@@ -481,7 +492,9 @@ internal sealed class TerrainEdit
             return;
         }
 
-        var pathing = _state.PathingWith(stamps.On(_state.Things.All.Values.OfType<DoodadData>()));
+        var inCliffs = stamps.InPathing(_state).Where(doodad => !_comeInPathing.ContainsKey(doodad)).Concat(come)
+            .SelectMany(doodad => stamps.Of(doodad, ground.Terrain));
+        var pathing = _state.PathingWith([.. stamps.On(_state.Things.All.Values.OfType<DoodadData>()), .. inCliffs]);
         var before = tiles.SelectMany(tile => CellsOf(ground, tile)).Concat(blighted.SelectMany(pathing.CellsBy)).Distinct()
             .Select(index => (Index: index, Cell: cells[index])).ToList();
         pathing.Rebuild(cells, tiles);

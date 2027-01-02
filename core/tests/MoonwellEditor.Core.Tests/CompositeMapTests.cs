@@ -407,6 +407,47 @@ public sealed class CompositeMapTests : IDisposable
         }
     }
 
+    [InstallTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_cave_in_a_cliff_is_open_or_closed_as_in_its_own_map(bool added)
+    {
+        using var page = await Started();
+        var (one, caves) = (await Look(page, InstallMaps.LostTemple), await Look(page, "Campaign/Reforged/TFT/NightElfX06.w3x"));
+        IMapStore map;
+        if (added)
+        {
+            var path = Path.Combine(_folder, "open.w3x");
+            File.Copy(one.Path, path);
+            File.SetAttributes(path, FileAttributes.Normal);
+            await page.Ask("map.open", new { path });
+            await page.Ask("terrain.composite", new
+            {
+                left = 0, bottom = 0, pieces = new[] { caves.At(one.Across, 0).Args }, doodads = true, blend = 0,
+            });
+            await page.Ask("map.save");
+            map = MapStore.Open(path);
+        }
+        else
+        {
+            (map, _) = await Composite(page, "L", 0, one.At(0, 0), caves.At(one.Across, 0));
+        }
+
+        var (was, now) = (CavesOf(MapStore.Open(caves.Path)), CavesOf(map));
+        Assert.Equal([0, 0, 92, 92, 92], was.Order());
+        Assert.Equal(was.Order(), now.Order());
+    }
+
+    // For each doodad in the cliffs how many of the cells under it are walked on, but not built on.
+    private static List<int> CavesOf(IMapStore map)
+    {
+        var cells = Read(map, MapPathingMap.FileName, reader => reader.ReadMapPathingMap());
+        return [.. Read(map, MapDoodads.FileName, reader => reader.ReadMapDoodads()).SpecialDoodads.Select(doodad => (
+            from y in Enumerable.Range(doodad.Position.Y * 4, 12)
+            from x in Enumerable.Range(doodad.Position.X * 4, 12)
+            select (int)cells.Cells[(y * (int)cells.Width) + x]).Count(cell => cell == 0x08))];
+    }
+
     /// <summary>World Editor and the game still take these for all cliffs of dirt, whatever texture their type names.</summary>
     [InstallFact]
     public async Task The_cliff_textures_that_a_map_has_under_their_old_names_come_along()

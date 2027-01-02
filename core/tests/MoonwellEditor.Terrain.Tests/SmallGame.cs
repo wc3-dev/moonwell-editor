@@ -7,7 +7,7 @@ namespace MoonwellEditor.Terrain.Tests;
 
 /// <summary>
 /// The fixtures' small export with the fields for pathing textures, own facings and scales too, and a pathing texture of each size
-/// that is asked for by its name (PathTextures\8x6Default.tga), all of it blocked.
+/// that is asked for by its name (PathTextures\8x6Default.tga), all of it blocked, or with "Unbuildable" in its name only for buildings.
 /// </summary>
 internal sealed class SmallGame : IGameFiles
 {
@@ -26,10 +26,15 @@ internal sealed class SmallGame : IGameFiles
     public byte[]? File(string path, GraphicsMode mode, string? tileset = null)
     {
         var size = Regex.Match(path, @"^PathTextures\\(\d+)x(\d+)", RegexOptions.IgnoreCase);
+        byte others = path.Contains("Unbuildable", StringComparison.Ordinal) ? byte.MinValue : byte.MaxValue;
         return size.Success ? Tga(byte.Parse(size.Groups[1].Value), byte.Parse(size.Groups[2].Value)) : null;
 
-        static byte[] Tga(byte width, byte height) =>
-            [0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, width, 0, height, 0, 24, 0, .. Enumerable.Repeat(byte.MaxValue, width * height * 3)];
+        // Blue, green and red.
+        byte[] Tga(byte width, byte height) =>
+        [
+            0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, width, 0, height, 0, 24, 0,
+            .. Enumerable.Repeat<byte[]>([byte.MaxValue, others, others], width * height).SelectMany(pixel => pixel),
+        ];
     }
 
     public bool Has(string path, GraphicsMode mode, string? tileset = null) => File(path, mode) != null;

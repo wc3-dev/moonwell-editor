@@ -86,6 +86,7 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - An object that names its model or icon without an extension finds it also when the file gets a new name with a dot in it.
 - Replacing many imported files at once is faster.
 - Doodads can be placed on a bridge over blighted ground.
+- Caves in cliffs stay open when something beside them is edited. Units could not go in there any more.
 - What you choose while the editor still deletes an object, draws a region or makes a camera stays chosen.
 - A model is no longer black when its DDS texture has fewer images than it says.
 - The map no longer stands still for a unit with a huge selection scale, a model whose animation lasts for days, or hundreds of missing models.

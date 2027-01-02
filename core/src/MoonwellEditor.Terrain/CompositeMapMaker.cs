@@ -120,7 +120,8 @@ internal sealed class CompositeMapMaker(Func<OpenMap, IReadOnlyList<IMapPart>> p
         {
             followed = Lay(edit, laid, tileset);
             crowded = PutThings(edit, layout, clips);
-            edit.SetSpecialDoodads([.. SpecialDoodads(laid)]);
+            var specials = SpecialDoodads(laid).ToList();
+            edit.SetSpecialDoodads([.. specials.Select(each => each.Doodad)], specials);
         });
 
         // Only now is it known where nothing can stand, as the cliffs of two pieces met there.
@@ -176,7 +177,8 @@ internal sealed class CompositeMapMaker(Func<OpenMap, IReadOnlyList<IMapPart>> p
                 crowded = PutThings(edit, layout, clips);
                 if (laid.Doodads || edit.State.SpecialDoodads.Any(IsUnder))
                 {
-                    edit.SetSpecialDoodads([.. edit.State.SpecialDoodads.Where(doodad => !IsUnder(doodad)), .. specials]);
+                    edit.SetSpecialDoodads(
+                        [.. edit.State.SpecialDoodads.Where(doodad => !IsUnder(doodad)), .. specials.Select(each => each.Doodad)], specials);
                 }
             });
             var barred = BarredGround.On(terrain.State, followed);
@@ -329,22 +331,25 @@ internal sealed class CompositeMapMaker(Func<OpenMap, IReadOnlyList<IMapPart>> p
         return composite.Followed;
     }
 
-    // The doodads that belong to the cliffs, such as an entrance to a cave. Nobody has seen how they lie in a cliff that is turned, so those
-    // of such a piece stay behind.
-    private static IEnumerable<SpecialDoodadData> SpecialDoodads(LaidPieces laid, int first = 0) =>
+    // The doodads that belong to the cliffs, such as an entrance to a cave, and whether the pathing of their own map has them. Nobody has seen
+    // how they lie in a cliff that is turned, so those of such a piece stay behind.
+    private static IEnumerable<(SpecialDoodadData Doodad, bool IsInPathing)> SpecialDoodads(LaidPieces laid, int first = 0) =>
         from at in Enumerable.Range(first, laid.Maps.Count - first)
         where laid.Doodads && laid.Pieces[at] is { Mirrored: false } piece && (piece.Turns & 3) == 0
         let state = laid.Maps[at].Part<TerrainPart>().State
         let ground = state.NeedGround()
         let half = new Vector2(ground.Columns - 1, ground.Rows - 1) / 2f
+        let inPathing = new PlacedStamps(state.LooksIn(GraphicsMode.Sd)).InPathing(state)
         from doodad in state.SpecialDoodads
         let place = new Vector2(doodad.Position.X, doodad.Position.Y) - half
         where laid.Layout.Shows(at, place)
         let now = laid.Layout.MiddleOf(at) + place
-        select new SpecialDoodadData
-        {
-            TypeId = doodad.TypeId, Variation = doodad.Variation, Position = new System.Drawing.Point((int)now.X, (int)now.Y),
-        };
+        select (
+            new SpecialDoodadData
+            {
+                TypeId = doodad.TypeId, Variation = doodad.Variation, Position = new System.Drawing.Point((int)now.X, (int)now.Y),
+            },
+            inPathing.Contains(doodad));
 
     // The names of the map's own files that its ground is drawn with in the place of the game's: its tiles, its cliffs and its water.
     private IEnumerable<string> GroundFiles(OpenMap from)

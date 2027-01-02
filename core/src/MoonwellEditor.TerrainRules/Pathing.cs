@@ -79,6 +79,9 @@ public sealed class Pathing(
     /// <summary>Whether ships float on a cell and nothing walks there, as in deep water.</summary>
     public static bool IsOnlyForShips(byte cell) => (cell & (NotWalkable | Dry)) == NotWalkable;
 
+    /// <summary>Whether two cells are the same but for their blight and the bits that no rule sets.</summary>
+    public static bool AreAlike(byte one, byte other) => ((one ^ other) & ~(Blight | Unused)) == 0;
+
     /// <summary>
     /// Whether blight can lie on a corner: where all the ground around it can be built on, whatever stands there, and in the boundary too.
     /// World Editor lays none elsewhere, and takes it off where a cliff comes (3.0.1, 2026-12-30): of more than 130,000 blighted corners

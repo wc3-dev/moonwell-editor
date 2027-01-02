@@ -367,6 +367,8 @@ all cells stay as they are (`TerrainState.PathingLacks`), the scene says so, and
 A map of another size keeps its coordinates. What stays rises and sinks with its ground, as a ramp that is cut through is none, and
 what lay beside the map already stays there. The doodads that belong to the cliffs (`TerrainState.SpecialDoodads`) are in a list of
 their own in the file, by columns and rows from the map's corner, so they get new ones. Nothing else edits them.
+Their pictures are in the pathing as well (`PlacedStamps.InPathing`): the mouth of a cave is walked into through its cliff. World Editor has some
+closed, and nobody knows by what, so each stays as its map has it. In a composite map it is as in the map it comes from.
 
 A placed thing, a region or a camera keeps its number as long as the map is open. Ascending numbers are the order in the file.
 
