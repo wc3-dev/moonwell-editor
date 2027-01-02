@@ -102,7 +102,7 @@ public sealed class CompositeMapTests : IDisposable
     public async Task A_ramp_as_wide_as_a_map_that_lies_higher_goes_down_from_it()
     {
         using var page = await Started();
-        var (high, low) = (await Flat("high", 4), await Flat("low", 2));
+        var (high, low) = (await Flat(page, "high", 4), await Flat(page, "low", 2));
 
         var (map, _) = await Composite(page, "L", 4, high.At(0, 0), low.At(high.Across + 20, 0), low.At(0, high.Up + 20));
 
@@ -115,13 +115,6 @@ public sealed class CompositeMapTests : IDisposable
             Assert.Equal([4, 3, 3, 2, 2, 2], line.Select(corner => corner.CliffLevel));
             Assert.Equal([true, true, true, true, true, false], line.Select(corner => corner.IsRamp));
             Assert.Equal([true, false, true, false], Enumerable.Range(margins.Left + high.Across, 4).Select(column => ramps.Tile(column, row + margins.Bottom)));
-        }
-
-        async Task<Look> Flat(string name, int cliffLevel)
-        {
-            var path = Path.Combine(_folder, name + ".w3x");
-            await page.Ask("newMap.make", new { width = 32, height = 32, tileset = "L", tile = "Ldrt", cliffLevel, path });
-            return await LookAt(page, path);
         }
     }
 
@@ -176,8 +169,8 @@ public sealed class CompositeMapTests : IDisposable
     {
         const float WaterLevel = -0.7f;
         using var page = await Started();
-        var land = await Flat("land", "none", 1);
-        var water = await Flat("water", "shallow", 2);
+        var land = await Flat(page, "land", 1);
+        var water = await Flat(page, "water", 2, "shallow");
 
         var (map, _) = await Composite(page, "L", blend, land.At(0, 0), water.At(land.Across, 0));
 
@@ -199,12 +192,77 @@ public sealed class CompositeMapTests : IDisposable
         Assert.True(banks > 0);
 
         static float Depth(TerrainTile corner) => corner.WaterHeight + WaterLevel - corner.Height - (corner.CliffLevel - 2);
+    }
 
-        async Task<Look> Flat(string name, string water, int cliffLevel)
+    [InstallFact]
+    public async Task A_map_that_is_raised_takes_its_water_along()
+    {
+        using var page = await Started();
+        var lake = await Flat(page, "lake", 2, "shallow");
+
+        var (same, _) = await Composite(page, "L", 0, lake.At(0, 0));
+        var (raised, _) = await Composite(page, "L", 0, lake.At(0, 0) with { Levels = 2 });
+
+        var (before, after) = (Inner(same), Inner(raised));
+        Assert.All(before, corner => Assert.True(corner.IsWater));
+        Assert.Equal(before.Select(corner => corner.CliffLevel + 2), after.Select(corner => corner.CliffLevel));
+        Assert.Equal(before.Select(DepthOf), after.Select(DepthOf));
+
+        static float DepthOf(TerrainTile corner) => corner.IsWater ? corner.WaterHeight - corner.Height - corner.CliffLevel : 0;
+
+        List<TerrainTile> Inner(IMapStore map) => [.. CornersOf(map).Where(each =>
+            each.Column > 0 && each.Row > 0 && each.Column < lake.Across && each.Row < lake.Up).Select(each => each.Corner)];
+    }
+
+    [InstallFact]
+    public async Task Blight_lies_on_the_seam_only_where_no_cliff_came()
+    {
+        using var page = await Started();
+        var (low, high) = (await Blighted("low", 2), await Blighted("high", 4));
+
+        var (even, _) = await Composite(page, "L", 0, low.At(0, 0), low.At(low.Across, 0));
+        var (cliff, _) = await Composite(page, "L", 0, low.At(0, 0), high.At(low.Across, 0));
+
+        Assert.All(Seam(even, 0), corner => Assert.True(corner.IsBlighted));
+        Assert.All(Seam(cliff, 0), corner => Assert.False(corner.IsBlighted));
+        Assert.All(Seam(cliff, -3).Concat(Seam(cliff, 3)), corner => Assert.True(corner.IsBlighted));
+
+        // The corners some columns from where the two meet, without those near the outer edge.
+        List<TerrainTile> Seam(IMapStore map, int beside) => [.. CornersOf(map)
+            .Where(each => each.Column == low.Across + beside && each.Row > 3 && each.Row < low.Up - 3).Select(each => each.Corner)];
+
+        async Task<Look> Blighted(string name, int level)
         {
-            var path = Path.Combine(_folder, name + ".w3x");
-            await page.Ask("newMap.make", new { width = 32, height = 32, tileset = "L", tile = "Ldrt", cliffLevel, water, path });
-            return await LookAt(page, path);
+            var map = await Flat(page, name, level);
+            await page.Ask("map.open", new { path = map.Path });
+            var points = Enumerable.Range(-8, 17).SelectMany(row => Enumerable.Range(-8, 17).Select(column => new { x = column * 256, y = row * 256 }));
+            await page.Ask("terrain.stroke", new { stroke = 1, tool = "blight", points, brush = new { shape = "square", size = 5, strength = 1 }, last = true });
+            await page.Ask("map.save");
+            return map;
+        }
+    }
+
+    [InstallFact]
+    public async Task Of_two_things_in_each_other_where_maps_meet_the_upper_maps_stays()
+    {
+        using var page = await Started();
+        var (lower, upper) = (await Gate("lower", look => look.Right - 0.5f), await Gate("upper", look => look.Left + 0.5f));
+
+        var (map, notes) = await Composite(page, "L", 0, lower.At(0, 0), upper.At(lower.Across, 0));
+
+        var gate = Assert.Single(Doodads(map));
+        var (ground, margins) = (Ground(map), InfoOf(map).CameraBoundsComplements!);
+        Assert.True(gate.Position.X > ground.Left + ((margins.Left + lower.Across) * 128f));
+        Assert.EndsWith(": 1", Assert.Single(notes), StringComparison.Ordinal);
+
+        async Task<Look> Gate(string name, Func<Look, float> column)
+        {
+            var look = await Flat(page, name, 2);
+            await page.Ask("map.open", new { path = look.Path });
+            var spots = new[] { new { x = (column(look) - 16) * 128, y = 0 } };
+            await page.Ask("terrain.place", new { kind = "destructable", typeId = "LTg1", owner = 0, spots });
+            await page.Ask("map.save");
+            return look;
         }
     }
 
@@ -407,6 +465,39 @@ public sealed class CompositeMapTests : IDisposable
         }
     }
 
+    /// <summary>A table of one map's is none of another's that has the number, and the items can be the map's own.</summary>
+    [InstallTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task What_comes_from_another_map_drops_nothing(bool added)
+    {
+        using var page = await Started();
+        var (open, other) = (await Flat(page, "open", 2), await Flat(page, "other", 2));
+        foreach (var map in new[] { open, other })
+        {
+            await page.Ask("map.open", new { path = map.Path });
+            var spots = new[] { new { x = 0, y = 0 }, new { x = 512, y = 0 } };
+            await page.Ask("terrain.place", new { kind = "destructable", typeId = "LTlt", owner = 0, spots });
+            await page.Ask("map.save");
+            var trees = Read(MapStore.Open(map.Path), MapDoodads.FileName, reader => reader.ReadMapDoodads());
+            trees.Doodads[0].MapItemTableId = 0;
+            trees.Doodads[1].ItemTableSets.Add(new RandomItemSet { Items = { new RandomItemSetItem { ItemId = "ratf".FromRawcode(), Chance = 100 } } });
+            using var bytes = new MemoryStream();
+            using (var writer = new BinaryWriter(bytes))
+            {
+                writer.Write(trees);
+            }
+
+            MapStore.Open(map.Path).Write([(MapDoodads.FileName, bytes.ToArray())]);
+        }
+
+        var made = added ? await Added(page, open, other.At(open.Across, 0)) : (await Composite(page, "L", 0, open.At(0, 0), other.At(open.Across, 0))).Map;
+
+        // What was on the open map stays as it is.
+        var drops = Doodads(made).OrderBy(tree => tree.Position.X).Select(tree => (tree.MapItemTableId, tree.ItemTableSets.Count)).ToList();
+        Assert.Equal(added ? [(0, 0), (-1, 1), (-1, 0), (-1, 0)] : [(-1, 0), (-1, 0), (-1, 0), (-1, 0)], drops);
+    }
+
     [InstallTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -414,28 +505,35 @@ public sealed class CompositeMapTests : IDisposable
     {
         using var page = await Started();
         var (one, caves) = (await Look(page, InstallMaps.LostTemple), await Look(page, "Campaign/Reforged/TFT/NightElfX06.w3x"));
-        IMapStore map;
-        if (added)
-        {
-            var path = Path.Combine(_folder, "open.w3x");
-            File.Copy(one.Path, path);
-            File.SetAttributes(path, FileAttributes.Normal);
-            await page.Ask("map.open", new { path });
-            await page.Ask("terrain.composite", new
-            {
-                left = 0, bottom = 0, pieces = new[] { caves.At(one.Across, 0).Args }, doodads = true, blend = 0,
-            });
-            await page.Ask("map.save");
-            map = MapStore.Open(path);
-        }
-        else
-        {
-            (map, _) = await Composite(page, "L", 0, one.At(0, 0), caves.At(one.Across, 0));
-        }
+        var map = added ? await Added(page, one, caves.At(one.Across, 0)) : (await Composite(page, "L", 0, one.At(0, 0), caves.At(one.Across, 0))).Map;
 
         var (was, now) = (CavesOf(MapStore.Open(caves.Path)), CavesOf(map));
         Assert.Equal([0, 0, 92, 92, 92], was.Order());
         Assert.Equal(was.Order(), now.Order());
+    }
+
+    [InstallTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_open_maps_caves_are_there_once_and_go_where_another_map_lies_over_them(bool over)
+    {
+        using var page = await Started();
+        var (caves, land) = (await Look(page, "Campaign/Reforged/TFT/NightElfX06.w3x"), await Look(page, InstallMaps.LostTemple));
+        var piece = land.At(over ? 0 : caves.Across, 0);
+
+        var map = await Added(page, caves, piece);
+
+        var (was, now) = (SpecialOf(MapStore.Open(caves.Path)), SpecialOf(map));
+        Assert.Equal((5, over), (was.Count, now.Count < was.Count));
+        var (theirs, ours) = (Ground(MapStore.Open(caves.Path)), Ground(map));
+        var (left, bottom) = ((int)((theirs.Left - ours.Left) / 128f), (int)((theirs.Bottom - ours.Bottom) / 128f));
+        Assert.Equal(
+            was.Where(cave => !over || cave.X < caves.Left || cave.Y < caves.Bottom || cave.X > caves.Left + land.Across || cave.Y > caves.Bottom + land.Up)
+                .Select(cave => (cave.X + left, cave.Y + bottom)).Order(),
+            now.Select(cave => (cave.X, cave.Y)).Order());
+
+        static List<System.Drawing.Point> SpecialOf(IMapStore map) =>
+            [.. Read(map, MapDoodads.FileName, reader => reader.ReadMapDoodads()).SpecialDoodads.Select(doodad => doodad.Position)];
     }
 
     // For each doodad in the cliffs how many of the cells under it are walked on, but not built on.
@@ -491,6 +589,22 @@ public sealed class CompositeMapTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(_folder));
     }
 
+    // A map of 32 by 32 tiles that is flat.
+    private async Task<Look> Flat(Page page, string name, int cliffLevel, string water = "none")
+    {
+        var path = Path.Combine(_folder, name + ".w3x");
+        await page.Ask("newMap.make", new { width = 32, height = 32, tileset = "L", tile = "Ldrt", cliffLevel, water, path });
+        return await LookAt(page, path);
+    }
+
+    // The corners of a map's ground, by column and row from where its playable area begins.
+    private static IEnumerable<(int Column, int Row, TerrainTile Corner)> CornersOf(IMapStore map)
+    {
+        var (ground, margins) = (Ground(map), InfoOf(map).CameraBoundsComplements!);
+        var columns = (int)ground.Width + 1;
+        return ground.TerrainTiles.Select((corner, index) => ((index % columns) - margins.Left, (index / columns) - margins.Bottom, corner));
+    }
+
     internal static async Task<Page> Started(IDialogs? dialogs = null)
     {
         var page = new Page(Page.OfInstall with { Dialogs = dialogs });
@@ -506,6 +620,18 @@ public sealed class CompositeMapTests : IDisposable
         var playable = look.GetProperty("playable");
         int Side(string name) => playable.GetProperty(name).GetInt32();
         return new Look(path, look.GetProperty("tileset").GetString()!, Side("left"), Side("bottom"), Side("right"), Side("top"), look);
+    }
+
+    // A copy of a map that is opened and gets a piece of another one.
+    private async Task<IMapStore> Added(Page page, Look open, Piece piece)
+    {
+        var path = Path.Combine(_folder, Guid.NewGuid().ToString("N") + ".w3x");
+        File.Copy(open.Path, path);
+        File.SetAttributes(path, FileAttributes.Normal);
+        await page.Ask("map.open", new { path });
+        await page.Ask("terrain.composite", new { left = 0, bottom = 0, pieces = new[] { piece.Args }, doodads = true, blend = 0 });
+        await page.Ask("map.save");
+        return MapStore.Open(path);
     }
 
     private Task<(IMapStore Map, IReadOnlyList<string> Notes)> Composite(Page page, string tileset, int blend, params Piece[] pieces) =>
