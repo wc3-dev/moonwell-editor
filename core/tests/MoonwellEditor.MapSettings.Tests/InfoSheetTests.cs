@@ -430,11 +430,11 @@ public sealed class InfoSheetTests : IDisposable
             info.CameraBoundsComplements = null;
         });
 
-        _map.Set(SettingSheet.Description, "name", "After");
+        _map.Set(SettingSheet.Water, "waterEdge", "40");
         _map.Save();
 
         Assert.Equal(MapInfoFormatVersion.v39, _map.Info.FormatVersion);
-        Assert.Equal("After", _map.Field(SettingSheet.Description, "name").Value);
+        Assert.Equal("40", _map.Field(SettingSheet.Water, "waterEdge").Value);
         Assert.Equal(
             (original.Left, original.Right, original.Bottom, original.Top),
             (_map.Info.CameraBoundsComplements!.Left, _map.Info.CameraBoundsComplements.Right, _map.Info.CameraBoundsComplements.Bottom, _map.Info.CameraBoundsComplements.Top));
@@ -453,7 +453,7 @@ public sealed class InfoSheetTests : IDisposable
             info.PlayableMapAreaWidth += 2;
         });
 
-        _map.Set(SettingSheet.Description, "name", "After");
+        _map.Set(SettingSheet.Water, "waterEdge", "40");
         _map.Save();
 
         Assert.Equal(MapInfoFormatVersion.v39, _map.Info.FormatVersion);
