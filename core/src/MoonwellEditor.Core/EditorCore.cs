@@ -290,8 +290,9 @@ public sealed class EditorCore : IDisposable
         var files = filesWith(imports);
         return
         [
-            new ObjectsPart(map, game), map.Strings, imports, new TerrainPart(map, files), new MapSettingsPart(map, game), new CampaignPart(map, game),
+            new ObjectsPart(map, game), map.Strings, imports, new TerrainPart(map, files), new MapSettingsPart(map, game),
             new LightPart(map, files), new SoundPart(map, sounds), new TriggersPart(map, game, sounds, _functions), new AiPart(map, _aiFunctions),
+            new CampaignPart(map, game),
         ];
     }
 

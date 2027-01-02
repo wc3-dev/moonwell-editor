@@ -20,7 +20,7 @@
   {"command":"play.state","args":{}},
   {"ok":true,"result":{"running":false,"code":null}},
   {"command":"map.open","args":{"path":"C:\\Maps\\Sample","discard":false}},
-  {"event":"map.changed","payload":{"dirty":false,"canUndo":false,"canRedo":false,"title":"Small Terrain","options":{"dataSet":"Default","dataVersion":"Reign of Chaos","values":"custom_v0","objects":"custom_v0"},"parts":{"objects":{"version":1,"changes":0},"strings":{"version":2,"changes":0},"imports":{"version":3,"changes":0},"terrain":{"version":4,"changes":0},"mapSettings":{"version":5,"changes":0},"campaign":{"version":6,"changes":0},"light":{"version":7,"changes":0},"sounds":{"version":8,"changes":0},"triggers":{"version":9,"changes":0},"ai":{"version":10,"changes":0}}}},
+  {"event":"map.changed","payload":{"dirty":false,"canUndo":false,"canRedo":false,"title":"Small Terrain","options":{"dataSet":"Default","dataVersion":"Reign of Chaos","values":"custom_v0","objects":"custom_v0"},"parts":{"objects":{"version":1,"changes":0},"strings":{"version":2,"changes":0},"imports":{"version":3,"changes":0},"terrain":{"version":4,"changes":0},"mapSettings":{"version":5,"changes":0},"light":{"version":6,"changes":0},"sounds":{"version":7,"changes":0},"triggers":{"version":8,"changes":0},"ai":{"version":9,"changes":0},"campaign":{"version":10,"changes":0}}}},
   {"ok":true,"result":{"name":"Sample","path":"C:\\Maps\\Sample","archive":false,"expansion":true,"problems":[],"isCampaign":false,"campaign":null}},
   {"command":"imports.list","args":{}},
   {"ok":true,"result":{"files":[{"path":"SOURCE.md","name":"SOURCE.md","mode":"any","teen":false,"locale":"","kind":"text","size":995}],"problem":null,"folder":"war3mapImported\\"}},

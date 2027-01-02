@@ -19,6 +19,10 @@ public sealed class CampaignPart(OpenMap map, GameData game) : IMapPart
     private bool _unread;
     private HeldValue<InfoFile>? _file;
 
+    // The version that the last save counted up to, and that of the one going on.
+    private int? _version;
+    private int? _next;
+
     /// <inheritdoc/>
     public string Name => "campaign";
 
@@ -27,6 +31,9 @@ public sealed class CampaignPart(OpenMap map, GameData game) : IMapPart
 
     /// <summary>What is in the file now, which is not to be changed; null when there is none that can be read.</summary>
     internal CampaignInfo? Info => !map.Store.IsCampaign ? null : File.Now.Info;
+
+    /// <summary>How often the campaign was changed and saved, by its file.</summary>
+    internal int Version => _version ?? Info?.CampaignVersion ?? 0;
 
     /// <summary>The game's data.</summary>
     internal GameData Game => game;
@@ -45,14 +52,29 @@ public sealed class CampaignPart(OpenMap map, GameData game) : IMapPart
     /// <inheritdoc/>
     public void Write(SaveFiles save)
     {
-        if (_file is { IsHeld: true } file && !file.Now.Equals(file.Saved) && file.Now.Bytes is { } bytes)
+        _next = null;
+        var changed = Changes() > 0;
+        if ((!changed && save.Written.Count == 0) || Problem != null || CampaignFile.Read(save.Before(CampaignFile.FileName)) is not { } before)
         {
-            save.Put(CampaignFile.FileName, bytes);
+            return;
         }
+
+        var after = changed ? File.Now.Info! : before;
+        _next = before.CampaignVersion + 1;
+        save.Put(CampaignFile.FileName, InfoFile.Versioned(after, _next.Value));
     }
 
     /// <inheritdoc/>
-    public void Saved() => _file?.KeepSaved();
+    public void Saved()
+    {
+        _file?.KeepSaved();
+        ChangedBySave = _next != null;
+        _version = _next ?? _version;
+    }
+
+    /// <summary>Whether it counted the version up.</summary>
+    /// <inheritdoc/>
+    public bool ChangedBySave { get; private set; }
 
     /// <inheritdoc/>
     byte[]? IMapPart.Now(string name) =>
@@ -138,7 +160,7 @@ public sealed class CampaignPart(OpenMap map, GameData game) : IMapPart
 
     private void RefuseChanged()
     {
-        if (!FileBytes.Same(map.Read(CampaignFile.FileName), File.Saved.Bytes))
+        if (!new InfoFile(map.Read(CampaignFile.FileName)).Equals(File.Saved))
         {
             throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("mapSettings.changedOnDisk", ("name", CampaignFile.FileName)));
         }
@@ -158,14 +180,23 @@ public sealed class CampaignPart(OpenMap map, GameData game) : IMapPart
         }
     }
 
-    /// <summary>The file, which never changes: an edit makes another one.</summary>
+    /// <summary>The file, which never changes: an edit makes another one. Two that differ in the version alone are the same.</summary>
     private sealed class InfoFile(byte[]? bytes)
     {
         private readonly Lazy<CampaignInfo?> _info = new(() => CampaignFile.Read(bytes));
+        private readonly Lazy<byte[]?> _unversioned = new(() => CampaignFile.Read(bytes) is { } info ? Versioned(info, 0) : bytes);
 
         public byte[]? Bytes => bytes;
 
         public CampaignInfo? Info => _info.Value;
+
+        // The campaign's file with another version. What it is given stays as it is.
+        public static byte[] Versioned(CampaignInfo info, int version)
+        {
+            var copy = CampaignFile.Read(CampaignFile.Bytes(info))!;
+            copy.CampaignVersion = version;
+            return CampaignFile.Bytes(copy);
+        }
 
         public InfoFile With(Action<CampaignInfo> change)
         {
@@ -174,7 +205,7 @@ public sealed class CampaignPart(OpenMap map, GameData game) : IMapPart
             return new InfoFile(CampaignFile.Bytes(info));
         }
 
-        public override bool Equals(object? other) => other is InfoFile file && FileBytes.Same(file.Bytes, bytes);
+        public override bool Equals(object? other) => other is InfoFile file && FileBytes.Same(file._unversioned.Value, _unversioned.Value);
 
         public override int GetHashCode() => bytes?.Length ?? 0;
     }

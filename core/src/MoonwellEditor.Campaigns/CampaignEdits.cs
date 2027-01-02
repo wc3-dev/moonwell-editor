@@ -37,7 +37,7 @@ internal sealed class CampaignEdits(OpenMap map)
             FieldsOf(CampaignSettings.Screen, info),
             ChoicesOf(info),
             [
-                new Fact(Texts.Get("campaign.version"), info.CampaignVersion.ToString(CultureInfo.InvariantCulture)),
+                new Fact(Texts.Get("campaign.version"), _part.Version.ToString(CultureInfo.InvariantCulture)),
                 new Fact(Texts.Get("mapSettings.editorVersion"), info.EditorVersion.ToString(CultureInfo.InvariantCulture)),
             ],
             [

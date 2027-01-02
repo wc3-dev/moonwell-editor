@@ -93,6 +93,103 @@ public sealed class CampaignTests : IDisposable
         Assert.Equal("badValue", await page.Refused("campaign.set", new { values = new[] { new { field = "cursor", level = 0, value = "9" } } }));
     }
 
+    /// <summary>As World Editor 3.0.1 does at each save of a campaign that was changed (seen, 2027-01-01).</summary>
+    [Fact]
+    public async Task Each_save_that_changes_something_counts_the_version_up()
+    {
+        using var page = await Opened();
+        await page.Ask("map.save");
+        Assert.Equal((1, "1"), await Versions());
+
+        // Of another part of the campaign, before anything of its own file is changed.
+        await page.Ask("imports.add", new { files = new[] { new { path = @"war3campImported\Cover.tga", source = Put("Cover.tga", [1, 2, 3]) } } });
+        await page.Ask("map.save");
+        Assert.Equal((2, "2"), await Versions());
+
+        await page.Ask("campaign.set", new { values = new[] { new { field = "name", level = 0, value = "The Long Way" } } });
+        Assert.Equal("2", (await Versions()).Shown);
+        await page.Ask("map.save");
+        Assert.Equal((3, "3"), await Versions());
+        await page.Ask("map.save");
+        Assert.Equal((3, "3"), await Versions());
+
+        // It is no edit: none to undo, and none that is not saved.
+        Assert.False((await page.Ask("map.current")).GetProperty("state").GetProperty("dirty").GetBoolean());
+        await page.Ask("map.undo");
+        await page.Ask("map.undo");
+        Assert.Equal("Just another Warcraft III campaign", ValueOf(await page.Ask("campaign.view"), "general", "name"));
+        await page.Ask("map.save");
+        Assert.Equal((4, "4"), await Versions());
+        await page.Ask("campaign.addButton");
+        await page.Ask("map.save");
+        Assert.Equal((5, "5"), await Versions());
+
+        var copy = Path.Combine(_folder, "Copy.w3n");
+        await page.Ask("campaign.addButton");
+        await page.Ask("map.saveAs", new { path = copy });
+        Assert.Equal((5, 6), (InfoOf(Saga).CampaignVersion, InfoOf(copy).CampaignVersion));
+
+        async Task<(int Saved, string Shown)> Versions() =>
+            (InfoOf(Saga).CampaignVersion, (await page.Ask("campaign.view")).GetProperty("facts")[0].GetProperty("value").GetString()!);
+    }
+
+    [Fact]
+    public async Task Its_settings_follow_a_file_that_gets_another_name()
+    {
+        using var page = await Opened();
+        var names = new[] { "Cover.tga", "Back.mdx", "Loop.mp3" };
+        await page.Ask("imports.add", new { files = names.Select(name => new { path = @"war3campImported\" + name, source = Put(name, [1, 2, 3]) }) });
+        await page.Ask("campaign.set", new
+        {
+            values = new[] { ("imageFile", "Cover.tga"), ("backgroundFile", "Back.mdx"), ("soundFile", "Loop.mp3") }
+                .Select(each => new { field = each.Item1, level = 0, value = @"war3campImported\" + each.Item2 }),
+        });
+
+        await page.Ask("imports.move", new { files = names.Select(name => new { path = @"war3campImported\" + name, name = @"Menu\" + name }) });
+        await page.Ask("map.save");
+
+        var info = InfoOf(Saga);
+        Assert.Equal((@"Menu\Cover.tga", @"Menu\Back.mdx", @"Menu\Loop.mp3"), (info.MinimapPath, info.BackgroundScreenPath, info.AmbientSoundPath));
+    }
+
+    [Fact]
+    public async Task A_campaign_that_another_program_changed_is_not_saved_over()
+    {
+        using var page = await Opened();
+        await page.Ask("campaign.addButton");
+        var info = InfoOf(Saga);
+        info.CampaignBackgroundNumber = 2;
+        MapStore.Open(Saga).Write([(CampaignFile.FileName, CampaignFile.Bytes(info))]);
+
+        Assert.Equal("changedOnDisk", await page.Refused("map.save"));
+        Assert.Equal(2, InfoOf(Saga).CampaignBackgroundNumber);
+    }
+
+    /// <summary>A file of an older format has no place for some settings: what World Editor would give those is not left at 0.</summary>
+    [Fact]
+    public async Task A_setting_of_a_newer_format_makes_the_file_one_with_what_it_has()
+    {
+        using var page = await Started();
+        var old = InfoOf(Saga);
+        (old.FormatVersion, old.FogStyle) = (CampaignInfoFormatVersion.v1, FogStyle.Linear);
+
+        // Only whether it is shown counts in such a file.
+        old.MapButtons.Add(new CampaignMapButton { IsVisibleInitially = 7, Chapter = "", Title = "", MapFilePath = "" });
+        MapStore.Open(Saga).Write([(CampaignFile.FileName, CampaignFile.Bytes(old))]);
+        await page.Ask("map.open", new { path = Saga });
+
+        await page.Ask("campaign.set", new { values = new[] { new { field = "cursor", level = 0, value = "2" } } });
+        await page.Ask("map.save");
+        Assert.Equal((CampaignInfoFormatVersion.v1, 7), (InfoOf(Saga).FormatVersion, InfoOf(Saga).MapButtons.Single().IsVisibleInitially));
+
+        await page.Ask("campaign.set", new { values = new[] { new { field = "fogHeightEnd", level = 0, value = "70" } } });
+        await page.Ask("map.save");
+        var info = InfoOf(Saga);
+        Assert.Equal(CampaignInfoFormatVersion.v3, info.FormatVersion);
+        Assert.Equal(1, info.MapButtons.Single().IsVisibleInitially);
+        Assert.Equal((70, 10000, 10000, 1), (info.FogHeightEnd, info.FogLinearStart, info.FogLinearEnd, info.FogMaxOpacity));
+    }
+
     [Fact]
     public async Task Maps_come_with_the_campaign_and_buttons_open_them()
     {
