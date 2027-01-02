@@ -1,5 +1,7 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
+import { connect } from "../bridge/index.ts";
 import { answered, FakeCore } from "../bridge/testing.ts";
+import { loadMemory, remembered, rememberInList } from "./memory.svelte.ts";
 
 type Args = { key: string; within?: string[]; value?: unknown; remove?: string; add?: string };
 
@@ -8,9 +10,7 @@ let state: Record<string, unknown> = {};
 
 /** A core that changes the file as the real one does. */
 function folderCore(): FakeCore {
-  const files = { folder: "", settings: null, hotkeys: null, themes: [], unreadable: [] };
   return new FakeCore(({ command, args }) => {
-    if (command === "settings.files") return answered({ ...files, state: JSON.stringify(state) });
     if (!command.startsWith("settings.keep")) return answered();
     const { key, within = [], value, remove, add } = args as Args;
     const way = [key, ...within];
@@ -29,19 +29,17 @@ function folderCore(): FakeCore {
   });
 }
 
-/** Another window of the editor: the page's modules once more, on a core of their own. */
-async function aWindow() {
-  vi.resetModules();
-  const { connect } = await import("../bridge/index.ts");
-  const { remember, rememberInList, startSettings } = await import("./index.ts");
-  connect(folderCore());
-  await startSettings();
-  return { remember, rememberInList };
+/** A window of the editor with the file as it is now: what remembers it once more, as it is another module by another address. */
+async function aWindow(name: string): Promise<typeof import("./memory.svelte.ts")> {
+  const window = await import(/* @vite-ignore */ `./memory.svelte.ts?${name}`);
+  window.loadMemory(JSON.stringify(state));
+  return window;
 }
 
 test("what one window keeps stays when another keeps something beside it", async () => {
   state = { favourites: { unit: ["udef"], item: ["igol"] }, tooltipColours: ["#111111"] };
-  const [first, second] = [await aWindow(), await aWindow()];
+  connect(folderCore());
+  const [first, second] = [await aWindow("first"), await aWindow("second")];
   first.rememberInList(["favourites", "unit"], { add: "uhpm" });
   second.rememberInList(["favourites", "unit"], { add: "ugol" });
   second.rememberInList(["favourites", "unit"], { remove: "udef" });
@@ -54,11 +52,14 @@ test("what one window keeps stays when another keeps something beside it", async
     tooltipColours: ["#222222"],
     areas: { showTerrain: { sizes: { shelf: 300, contents: 200 } } },
   });
+  expect([first, second].map((window) => window.remembered("areas"))).toEqual([
+    { showTerrain: { sizes: { shelf: 300 } } },
+    { showTerrain: { sizes: { contents: 200 } } },
+  ]);
 });
 
-test("a list has a text once, and another in the place of the one that goes", async () => {
-  const { rememberInList, remembered } = await import("./index.ts");
-  const { loadMemory } = await import("./memory.svelte.ts");
+test("a list has a text once, and another in the place of the one that goes", () => {
+  connect(folderCore());
   loadMemory('{"colours": ["a", "b", 3]}');
   const after = (change: { remove?: string; add?: string }) => {
     rememberInList(["colours"], change);

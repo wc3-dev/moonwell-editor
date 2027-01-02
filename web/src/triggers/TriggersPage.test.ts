@@ -589,7 +589,7 @@ describe("dragging a row", () => {
     await gone("Old");
     await drag(await rowOf("Start"), "dragstart");
     await drag(await rowOf("Other"), "dragover", 20);
-    await waitFor(() => rowOf("Old"), { timeout: 2000 });
+    await waitFor(() => rowOf("Old"));
   });
 
   it("is not for the map's own script", async () => {

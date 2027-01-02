@@ -463,16 +463,15 @@ describe("the lines selected", () => {
   });
 
   it("move no other line when the key is pressed again before the first step shows", async () => {
-    const { ais, run } = await showBuilds();
+    const { ais, editor } = await showBuilds();
     await line(0);
-    run("lineDown");
-    run("lineDown");
-    await longEnough(100);
+    // What the key does. Both have ended once the first step shows.
+    await Promise.all([editor.lines.moveBy(1), editor.lines.moveBy(1)]);
     expect(ais.asked("move")).toEqual([
       { place: { list: "builds", group: 0 }, indexes: [0], to: 2 },
     ]);
-    run("lineDown");
-    await waitFor(() => expect(ais.asked("move")).toHaveLength(2));
+    await editor.lines.moveBy(1);
+    expect(ais.asked("move")).toHaveLength(2);
   });
 
   it("are those that a delete takes when it comes before their move shows", async () => {
