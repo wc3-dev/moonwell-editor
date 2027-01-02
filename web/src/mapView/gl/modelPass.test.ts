@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { blends } from "../model/layers.ts";
 import type { MapLayer } from "../model/model.ts";
 import { type Drawn, type ModelFrame, ModelPass } from "./modelPass.ts";
-import { is, type Standing } from "./posed.ts";
+import type { Standing } from "./posed.ts";
 import { listening, plainLight } from "./testing.ts";
 
 vi.mock("./program.ts", () => ({ fullScreen: "", shaders: () => [], program: () => ({}) }));
@@ -54,28 +54,20 @@ it.each([true, false])("leaves the depth of whatever is picked by it: %s", (pick
 });
 
 const solid = { ...drawn, geoset: { ...drawn.geoset, solid: true } } as Drawn;
-const leaves = (bits = 0) => ({
-  ...{ ...glow, bits },
+const leaves = {
+  ...glow,
   layer: { ...glow.layer, blend: blends.key, noDepth: false } as MapLayer,
-});
+};
 
-it.each([
-  // Only what is just where the nearest is, and no depth, so that the card can tell before it lights it.
-  ["drawn", 0, [["EQUAL"], ["LEQUAL"]], false],
-  ["tried", 0, [["LESS"], ["LEQUAL"]], false],
-  [null, 0, [], true],
-  // The team's colour has no holes, its texture may: those were not drawn ahead.
-  ["drawn", is.team, [], true],
-] as const)("minds what was drawn ahead of it: %s, %i", (ahead, bits, depths, mask) => {
+it("draws what is solid over what is as near, and leaves its depth for what comes after", () => {
   const { gl, told } = listening();
   const pass = new ModelPass(gl);
   pass.begin(frame());
   pass.use(standing);
-  const layer = leaves(bits);
-  pass.draw({ ...solid, layers: [layer] } as Drawn, [layer], true, ahead);
+  pass.draw({ ...solid, layers: [leaves] } as Drawn, [leaves], true);
   const said = (what: string) => told.filter(([name]) => name === what).map(([, ...rest]) => rest);
-  expect(said("depthFunc")).toEqual(depths);
-  expect(said("depthMask")).toEqual([[mask]]);
+  expect(said("depthFunc")).toEqual([]);
+  expect(said("depthMask")).toEqual([[true]]);
 });
 
 it("goes by a clock that stays exact however long the page is open", () => {

@@ -20,7 +20,6 @@ import { mat3, type mat4 } from "gl-matrix";
 import type { CornerArea } from "../../bridge/index.ts";
 import { bodyMiddle, groundReach, type Point } from "../model/bounds.ts";
 import type { ModelLink } from "../model/model.ts";
-import { type Cover, coverOf, finestAhead, type ViewScale } from "./ahead.ts";
 import { type Batch, classicBatch, linkedBatch } from "./batches.ts";
 import { cliffNormals, hardEdged } from "./cliffNormals.ts";
 import { type CopyPlace, CopySheet, type Room } from "./copies.ts";
@@ -37,7 +36,7 @@ import {
 import type { Land } from "./land.ts";
 import type { Lighting } from "./lighting.ts";
 import type { ModelKit } from "./modelKit.ts";
-import { type Drawn, type DrawnLayer, hasShape, type ModelFrame } from "./modelPass.ts";
+import type { Drawn, DrawnLayer, ModelFrame } from "./modelPass.ts";
 import type { StoredModel } from "./modelStore.ts";
 import type { DrawnEmitter } from "./particles.ts";
 import type { Standing } from "./posed.ts";
@@ -68,9 +67,6 @@ type Loaded = {
   moves: boolean;
   /** How far the model and its particles reach from its place. */
   reach: Reach;
-  /** Those of the solid ones whose depth can be drawn ahead of them, and what a copy covers by them, which says whether to (ahead.ts). */
-  shaped: Drawn[];
-  cover: Cover;
   /** Where its copies are in the layer's sheet, and a ball around each of them (culling.ts). */
   copies: CopyPlace;
   balls: Float32Array;
@@ -134,7 +130,6 @@ class Hand {
   constructor(
     private readonly kit: ModelKit,
     private readonly frame: ModelFrame,
-    private readonly finest: number,
   ) {}
 
   drawGeoset(seen: Seen, drawn: Drawn, part: Part): void {
@@ -144,8 +139,7 @@ class Hand {
     begun.geosets = true;
     if (this.turnTo(seen, false)) geosets.use(standingOf(seen, frame.picking));
     const whole = part === "numbers" || (part !== "blended" && drawn.geoset.solid);
-    const ahead = seen.loaded.cover.grain <= this.finest ? "drawn" : null;
-    geosets.draw(drawn, layersOf(drawn, part), whole, ahead);
+    geosets.draw(drawn, layersOf(drawn, part), whole);
   }
 
   drawParticles(seen: Seen, drawn: DrawnEmitter): void {
@@ -367,7 +361,6 @@ export class ModelLayer {
   /**
    * Draws the copies of the batches `shown`: the parts asked for, one after the other.
    * @param faces Is told what comes next: something solid, whose ways of facing count, or not.
-   * @param finest What `shape` gave in this frame, if it has drawn the same batches from here.
    */
   draw(
     viewProjection: mat4,
@@ -375,7 +368,6 @@ export class ModelLayer {
     parts: readonly Part[],
     shown: (batch: Batch) => boolean = () => true,
     faces: (on: boolean) => void = () => {},
-    finest = 0,
   ): void {
     const { gl, kit } = this;
     if (this.unlit && this.whole) {
@@ -387,7 +379,7 @@ export class ModelLayer {
     const seen = this.see(this.eye, planesOf(viewProjection), shown);
     // What is picked needs no order, and may be given no eye.
     if (!picking) for (const each of seen) this.order(each, light.eye);
-    const hand = new Hand(kit, frame, finest);
+    const hand = new Hand(kit, frame);
     for (const part of parts) {
       for (const each of seen) {
         for (const drawn of partsOf(each.loaded, part)) {
@@ -419,50 +411,6 @@ export class ModelLayer {
     pass.draw();
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(null);
-  }
-
-  /**
-   * Draws how far the nearest of what is solid of the batches `shown` is, and nothing else of it, where that saves the card work in `draw`
-   * (ahead.ts) and nothing has been drawn yet. Gives how fine the finest of those models are, for `draw`; none is as fine as 0.
-   */
-  shape(
-    viewProjection: mat4,
-    light: Lighting,
-    shown: (batch: Batch) => boolean,
-    scale: ViewScale,
-  ): number {
-    const { gl, kit } = this;
-    const { shape, trial, geosets } = kit;
-    const { result } = trial;
-    if (result === "other" || result === "open") return 0;
-    const seen = this.see(this.eye, planesOf(viewProjection), shown);
-    const finest = finestAhead(seen, scale);
-    if (finest === 0) return 0;
-    const frame = this.frame(viewProjection);
-    const ahead = seen.filter(({ loaded }) => loaded.cover.grain <= finest);
-    gl.colorMask(false, false, false, false);
-    shape.begin(frame);
-    for (const each of ahead) {
-      const standing = standingOf(each);
-      for (const drawn of each.loaded.shaped) shape.add(standing, drawn);
-    }
-    shape.draw();
-    if (result === "untried") {
-      trial.by(() => {
-        geosets.begin({ ...frame, light, picking: false, faces: () => {} });
-        for (const each of ahead) {
-          geosets.use(standingOf(each));
-          for (const drawn of each.loaded.shaped)
-            geosets.draw(drawn, drawn.layers.slice(0, 1), true, "tried");
-        }
-      });
-      gl.depthMask(true);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-    }
-    gl.colorMask(true, true, true, true);
-    gl.disable(gl.CULL_FACE);
-    gl.bindVertexArray(null);
-    return result === "same" ? finest : 0;
   }
 
   // How the copies stand in a frame, with all that is new of them on the card.
@@ -541,7 +489,6 @@ export class ModelLayer {
     const picked = pickedOf(drawn);
     const reach = reachOf(stored.model);
     const solid = drawn.geosets.filter(({ geoset }) => geoset.solid);
-    const shaped = solid.filter(hasShape);
     this.unlit = around(this.unlit, cornersOf(batch.pieces));
     given.loaded.push({
       from,
@@ -554,8 +501,6 @@ export class ModelLayer {
       picked,
       moves: isMoving(stored.model, drawn),
       reach,
-      shaped,
-      cover: coverOf(shaped, reach.model),
       copies: this.sheet.give(batch),
       ...this.standing({ reach, blending }, batch),
     });

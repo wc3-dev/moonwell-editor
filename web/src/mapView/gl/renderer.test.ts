@@ -11,6 +11,7 @@ import { FlatPass } from "./flat.ts";
 import { FogPass } from "./fogPass.ts";
 import { GroundLayer } from "./ground.ts";
 import { MarksLayer } from "./marks.ts";
+import { ModelStore, type StoredModel } from "./modelStore.ts";
 import { ModelLayer } from "./models.ts";
 import { OverlayPass } from "./overlayPass.ts";
 import { MapRenderer } from "./renderer.ts";
@@ -342,6 +343,44 @@ it("says once all is there that it was asked to draw, also what an edit brought"
   expect(all).not.toHaveBeenCalled();
   await comes("Tree.mdl");
   await vi.waitFor(() => expect(all).toHaveBeenCalledOnce());
+});
+
+it("draws a crowd of models once a frame, however much of it covers itself", async () => {
+  const sides = [-500, 0, 0, 500, 0, 0, 0, 0, 900];
+  const layer = {
+    ...{ noDepth: false, overAll: false, twoSided: true, blend: 0, texture: { name: "Bark.blp" } },
+    ...{ hd: null, pages: null, images: null, look: 0 },
+  };
+  const geoset = {
+    solid: true,
+    layers: [layer],
+    positions: sides,
+    normals: sides,
+    indices: [0, 1, 2],
+    look: 0,
+  };
+  const animation = { frames: 1, poses: new Float32Array(), boneTexels: 0, rate: 30, stride: 0 };
+  const stored = {
+    model: { geosets: [geoset], emitters: [], links: [], effects: false, animation, loop: 0 },
+    ...{ geosets: [{ page: { vao: {} }, first: 0, start: 0 }], emitters: [], poses: null },
+    looks: { first: 0, texels: 4, rows: 1 },
+  };
+  vi.spyOn(ModelStore.prototype, "model").mockResolvedValue(stored as unknown as StoredModel);
+  const shown = dry("sd");
+  shown.things = new Map(
+    Array.from({ length: 40 }, (_, number) => [number, footman({ number, x: 0, y: 0 })]),
+  );
+  const draws: unknown[] = [];
+  const gl = new Proxy(anyGl().gl, {
+    get: (target, name) =>
+      name === "drawElementsInstanced"
+        ? (...given: unknown[]) => draws.push(given.at(-1))
+        : Reflect.get(target, name),
+  });
+  const renderer = new MapRenderer(gl, shown, nobody, [0, 0]);
+  await renderer.allLoaded();
+  renderer.draw({ x: 0, y: 0, z: 0, distance: 1000, yaw: 0, pitch: 0.5 }, 100, 100);
+  expect(draws).toEqual([40]);
 });
 
 it("goes over the things on the map once for all models that were missing since the last frame", async () => {

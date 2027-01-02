@@ -58,15 +58,6 @@ export type ModelFrame = PosedFrame & {
   faces: (on: boolean) => void;
 };
 
-/**
- * Whether how far a solid geoset is can be drawn ahead of it, by its first layer alone: not where that leaves no depth or minds none, or
- * has the team's colour in place of the texture that would say where its holes are.
- */
-export function hasShape({ layers: [first] }: Drawn): boolean {
-  if (!first || first.layer.noDepth || first.layer.overAll) return false;
-  return first.layer.blend !== blends.key || (first.bits & (is.team | is.glow)) === 0;
-}
-
 /** The texture a layer shows, `time` seconds after the clock began. */
 export function textureAt(each: DrawnLayer, stored: StoredModel, time: number): WebGLTexture {
   const { layer, pages, texture } = each;
@@ -129,16 +120,8 @@ export class ModelPass {
     setPosedModel(this.gl, this.uniforms, standing, this.frame?.time ?? 0);
   }
 
-  /**
-   * Draws these layers of a geoset, the first of them whole if `solid`.
-   * @param ahead Whether how far it is has been drawn already, if it `hasShape`; "tried" has only what is nearer than that drawn.
-   */
-  draw(
-    drawn: Drawn,
-    layers: readonly (DrawnLayer | undefined)[],
-    solid: boolean,
-    ahead: "drawn" | "tried" | null = null,
-  ): void {
+  /** Draws these layers of a geoset, the first of them whole if `solid`. */
+  draw(drawn: Drawn, layers: readonly (DrawnLayer | undefined)[], solid: boolean): void {
     const { gl, uniforms, frame, standing } = this;
     if (!frame || !standing) return;
     const { stored, cliff, room } = standing;
@@ -161,20 +144,17 @@ export class ModelPass {
       else gl.enable(gl.CULL_FACE);
       if (first) blendAs(gl, blends.none);
       else blendAs(gl, covers(layer.blend) ? blends.blend : layer.blend);
-      // What is nearest is known then: only that is lit, and as this leaves no depth, the card knows so before it lights anything.
-      const settled = first && ahead !== null && hasShape(drawn);
-      if (settled) gl.depthFunc(ahead === "drawn" ? gl.EQUAL : gl.LESS);
       if (layer.overAll) gl.depthFunc(gl.ALWAYS);
       // Of what blends only a solid material that is see-through hides what comes after it (seen in 3.0.1 on wings and ghosts). To be
       // picked each does: all are drawn at once then, in any order.
-      const hides = (solid || covers(layer.blend)) && !layer.noDepth && !settled;
+      const hides = (solid || covers(layer.blend)) && !layer.noDepth;
       gl.depthMask(frame.picking || hides);
       if (frame.light.wireframe) this.drawWire(drawn, room.count);
       else {
         const { length } = geoset.indices;
         gl.drawElementsInstanced(gl.TRIANGLES, length, gl.UNSIGNED_INT, place.start, room.count);
       }
-      if (layer.overAll || settled) gl.depthFunc(gl.LEQUAL);
+      if (layer.overAll) gl.depthFunc(gl.LEQUAL);
     });
   }
 

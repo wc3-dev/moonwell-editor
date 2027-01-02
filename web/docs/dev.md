@@ -313,9 +313,7 @@ What a model shows is worked out in `mapView/model/`, from its file alone and wi
 bones are in each frame, how its layers look and what its emitters give off (`mapModel`). `gl/models.ts` draws the copies of it,
 with `modelStore.ts` for what is on the card (all models' vertices in `vertices.ts`, their animations' frames in `frames.ts`),
 `dressed.ts` for the textures of its layers, `modelPass.ts` for the geosets,
-`castPass.ts` for their shadows and `particles.ts` for the particles. Where models cover one another many times over, as the trees of a
-forest do, how far away they are is drawn ahead of them, so that the card lights only what shows (`ahead.ts`). For that it has to put
-each corner at the very same place in two shaders, which nothing promises: it is tried once, and not done on a card that does not. Nothing is kept of a particle between frames: the clock says
+`castPass.ts` for their shadows and `particles.ts` for the particles. Nothing is kept of a particle between frames: the clock says
 where each one is. A shader never gets the clock itself, but how far into its round something is: the numbers there have so few digits
 that all would go in steps once the page is open for days.
 

@@ -339,8 +339,3 @@ export function framed(view: View, { left, bottom, right, top }: MapRect, aspect
     distance: Math.min(Math.max(...needed) * 1.1, furthestFramed),
   };
 }
-
-/** How many pixels high one of the map's units is where the camera looks, on a canvas so many pixels high. */
-export function pixelsPerUnit({ distance }: View, height: number): number {
-  return height / 2 / Math.tan(onMap.fieldOfView / 2) / distance;
-}

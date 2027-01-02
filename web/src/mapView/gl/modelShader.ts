@@ -30,7 +30,7 @@ const { tileSize } = groundRules;
 export const nearerBy = { blended: 1.65e-6, solid: 1.5e-8, most: 41 };
 
 /** `float nearerDepth(float z, float w, float nearer)`: the depth of a corner as if it were nearer (see `nearerBy`). */
-export const nearerGlsl = `
+const nearerGlsl = `
 // One behind the camera keeps its own: the card goes evenly on to it from those before.
 float nearerDepth(float z, float w, float nearer) {
   if (w <= 0.0) return z;

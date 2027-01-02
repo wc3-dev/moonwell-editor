@@ -5,7 +5,7 @@
  */
 import { mat3, mat4, vec3 } from "gl-matrix";
 import { type PlacedThing, thingRules } from "../../bridge/index.ts";
-import { eye, pixelsPerUnit, towardCamera, type View, viewProjection } from "../camera.ts";
+import { eye, towardCamera, type View, viewProjection } from "../camera.ts";
 import type { Pose } from "../model/model.ts";
 import { shorePieces } from "../shore.ts";
 import type { Changed, Shown } from "../shown.ts";
@@ -348,13 +348,11 @@ export class MapRenderer {
     target.begin(width, height, around);
     const { overlay } = surface;
     const paint = this.pbr && layers.terrain && overlay && paints(overlay) ? overlay : null;
-    const scale = { unit: pixelsPerUnit(view, height), pixels: width * height };
-    const finest = layers.wireframe ? 0 : things.shape(matrix, onUnits, this.shows, scale);
     if (paint) target.paintable(true);
     if (layers.terrain)
       this.drawTerrain(matrix, this.pbr ? { ...surface, overlay: null } : surface);
     if (paint) target.paintable(false);
-    things.draw(matrix, onUnits, ["solid"], this.shows, target.faces, finest);
+    things.draw(matrix, onUnits, ["solid"], this.shows, target.faces);
     if (paint) target.paintable(null);
     target.faces(false);
     const behind = this.pbr && (layers.lighting || fog || this.wet || paint) ? target : null;

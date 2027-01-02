@@ -54,7 +54,7 @@ function cast(many: boolean, add: (pass: CastPass) => void, time = 0) {
         ? () => (many ? { multiDrawElementsInstancedWEBGL: multi } : null)
         : Reflect.get(target, name),
   });
-  const pass = new CastPass(context, "sun");
+  const pass = new CastPass(context);
   pass.begin(frame(time));
   add(pass);
   pass.draw();

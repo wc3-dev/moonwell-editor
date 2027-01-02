@@ -1,14 +1,12 @@
 /**
- * Draws how far models are and nothing else of them: from the sun, for the shadows they cast (shadows.ts), or from the camera, ahead of
- * the models themselves (ahead.ts). One shader works out nothing else, and another does not even look at a texture, for what has
- * no holes, which most have not. The order does not matter, so all that differ in
- * nothing but what a shader can read of them are drawn in one call: what each draw goes by is in a record of a buffer.
+ * Draws how far models are from the sun and nothing else of them, for the shadows they cast (shadows.ts). One shader works out nothing
+ * else, and another does not even look at a texture, for what has no holes, which most have not. The order does not matter, so all that
+ * differ in nothing but what a shader can read of them are drawn in one call: what each draw goes by is in a record of a buffer.
  */
 import { blends } from "../model/layers.ts";
 import { copyUnits } from "./copies.ts";
 import { framesOf } from "./frames.ts";
 import { type Drawn, textureAt } from "./modelPass.ts";
-import { nearerBy, nearerGlsl } from "./modelShader.ts";
 import { Draws, multiDrawGlsl, multiDrawUniforms, takeMultiDraw } from "./multiDraw.ts";
 import {
   attributes,
@@ -31,7 +29,7 @@ import type { VertexPage } from "./vertices.ts";
 /** The alpha from which on a texture that has holes covers, as the models' own shader has it. */
 const covering = 0.75;
 
-const vertex = (cut: boolean, seen: boolean) => `#version 300 es${multiDrawGlsl}
+const vertex = (cut: boolean) => `#version 300 es${multiDrawGlsl}
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -43,13 +41,11 @@ out vec2 vUv;`
     : ""
 }
 ${posedGlsl(recordedGlsl)}
-${seen ? nearerGlsl : ""}
 void main() {
   takeRecord();
   vec3 n = vec3(0.0);
   vec3 t = vec3(0.0);
   gl_Position = viewProjection * posed(n, t);
-  ${seen ? `if (model.w == 0) gl_Position.z = nearerDepth(gl_Position.z, gl_Position.w, ${nearerBy.solid});` : ""}
   // What shows nothing at this moment casts nothing.
   if (framed(looks, part.x).a * framed(looks, part.y).x * pace.y < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   ${cut ? `vUv = moved(is(${is.second}) ? moreUv : uv);` : ""}
@@ -70,12 +66,10 @@ void main() {
 /** What is drawn: all of it, or what its texture's alpha leaves. */
 type Casting = "whole" | "cut";
 
-// Seen by the camera, each lies just where modelShader.ts has it.
-const sourcesOf = (seen: boolean) => ({
-  whole: shaders(vertex(false, seen), whole),
-  cut: shaders(vertex(true, seen), holed),
-});
-const sources = { sun: sourcesOf(false), eye: sourcesOf(true) };
+const sources = {
+  whole: shaders(vertex(false), whole),
+  cut: shaders(vertex(true), holed),
+};
 
 const castUniforms = [...posedUniforms, ...multiDrawUniforms, "diffuse"] as const;
 
@@ -107,14 +101,10 @@ export class CastPass {
   private readonly groups = new Map<WebGLTexture | null, Group[]>();
   private frame: PosedFrame | null = null;
 
-  constructor(
-    private readonly gl: WebGL2RenderingContext,
-    /** Who sees them. */
-    by: keyof typeof sources,
-  ) {
+  constructor(private readonly gl: WebGL2RenderingContext) {
     this.programs = {
-      whole: program(gl, sources[by].whole),
-      cut: program(gl, sources[by].cut),
+      whole: program(gl, sources.whole),
+      cut: program(gl, sources.cut),
     };
     this.uniforms = {
       whole: uniformsOf(gl, this.programs.whole, castUniforms),
