@@ -337,6 +337,7 @@ public sealed class WholeMapTests(ITestOutputHelper output)
     [InstallTheory]
     [InlineData(InstallMaps.LostTemple)]
     [InlineData(InstallMaps.Stromguarde)]
+    [InlineData("Maps/ForsakenKingdom/Scenario/(1)SilverpineSprint.w3x")] // with 24 players
     public void The_minimap_gets_its_picture_and_World_Editors_marks(string path)
     {
         using var map = new EditedMap(path);
