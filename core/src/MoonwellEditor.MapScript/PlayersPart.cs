@@ -54,8 +54,9 @@ internal sealed class PlayersPart : PlacedPart
     public override Content Write(PlacedFiles files, IReadOnlySet<string> names)
     {
         var info = files.Info;
-        var users = info.Players.Where(player => player.Controller == PlayerController.User).ToList();
-        var together = info.Forces.Exists(force => users.Count(player => force.Players[player.Id]) > 1);
+
+        // Whatever forces they are in, and so also where each has one of their own: 3.0.1 does so, and all of the game's 466 maps (2027-01-02).
+        var together = info.Players.Count(player => player.Controller == PlayerController.User) > 1;
         var hasPriorities = info.Players.Exists(player => PrioritiesOf(info, player).Any(each => each.Count > 0));
         List<string> lines =
         [

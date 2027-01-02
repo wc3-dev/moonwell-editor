@@ -464,6 +464,50 @@ public sealed class PlacedScriptTests
         Assert.Equal(script.Replace("gg_cam_Intro_Camera_01", "gg_cam_Other_Camera_01", StringComparison.Ordinal), renamed.Text);
     }
 
+    // Seen in the scripts that World Editor 3.0.1 wrote for such maps.
+    [Theory]
+    [InlineData("U", "USE_MAP_SETTINGS")]
+    [InlineData("UU", "TEAMS_TOGETHER")]
+    [InlineData("U U", "TEAMS_TOGETHER")] // each on their own
+    [InlineData("UC", "USE_MAP_SETTINGS")]
+    [InlineData("U CC", "USE_MAP_SETTINGS")]
+    public void Teams_start_together_where_more_than_one_user_plays(string forces, string placement)
+    {
+        var info = SmallMap.Info(info =>
+        {
+            var (first, force) = (info.Players[0], info.Forces[0]);
+            info.Players.Clear();
+            info.Forces.Clear();
+            foreach (var players in forces.Split(' '))
+            {
+                var mask = new Bitmask32(0);
+                foreach (var player in players)
+                {
+                    mask[info.Players.Count] = true;
+                    info.Players.Add(new PlayerData
+                    {
+                        Id = info.Players.Count,
+                        Controller = player == 'U' ? PlayerController.User : PlayerController.Computer,
+                        Race = first.Race,
+                        Name = first.Name,
+                        StartPosition = first.StartPosition,
+                        AllyLowPriorityFlags = first.AllyLowPriorityFlags,
+                        AllyHighPriorityFlags = first.AllyHighPriorityFlags,
+                        EnemyLowPriorityFlags = first.EnemyLowPriorityFlags,
+                        EnemyHighPriorityFlags = first.EnemyHighPriorityFlags,
+                    });
+                }
+
+                info.Forces.Add(new ForceData { Flags = force.Flags, Name = force.Name, Players = mask });
+            }
+        });
+
+        var change = SmallMap.Save(SmallMap.Script, MapInfo.FileName, SmallMap.File(MapInfo.FileName), info);
+
+        Assert.Empty(change.Notes);
+        Assert.Contains($"\r\nSetGamePlacement(MAP_PLACEMENT_{placement})\r\n", change.Text ?? SmallMap.Script);
+    }
+
     // On a new map the info file's place, which the script has, is not quite that of the start location unit.
     [Fact]
     public void A_start_location_is_where_the_info_file_has_it()
