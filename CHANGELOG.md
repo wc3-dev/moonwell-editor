@@ -27,6 +27,7 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - Units and items outside the playable area are marked as in World Editor.
 - What stands in the mouth of a cave stays when the ground beside it changes.
 - Start locations of players 17 to 20 and of neutral players have World Editor's colours on the minimap.
+- The settings of maps from the beta of Reign of Chaos can be changed. Each change failed.
 - A campaign's version counts up with each save that changes something, as in World Editor.
 - A save of a campaign that was cut off is told also when you open only one of its maps.
 - A very large map in a campaign takes about a third of the memory to save, and less than that to add. Where the computer has too little, the
