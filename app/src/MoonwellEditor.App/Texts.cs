@@ -24,6 +24,13 @@ internal static class Texts
         Loading the page again keeps the open map and your changes to it. What you are typing is lost, and what runs in the terminal ends.
         """;
 
+    public const string NoBrowser = $"The editor needs WebView2, which this computer does not have. Get it at {GetBrowser}";
+
+    private const string GetBrowser = "https://developer.microsoft.com/microsoft-edge/webview2";
+
+    public static string OldBrowser(string version, string least) =>
+        $"WebView2 {version} is too old. The editor needs version {least} or newer. Get it at {GetBrowser}";
+
     public static string NoPage(string folder) =>
         $"There is no page in {folder}. Run npm run build in web, then build the program again.";
 

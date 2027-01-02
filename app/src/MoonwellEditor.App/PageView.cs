@@ -29,6 +29,10 @@ internal sealed class PageView : Control
     // one is the only page, and draws in Classic when the other graphics are too much for the card.
     private const string BrowserArguments = "--disable-domain-blocking-for-3d-apis";
 
+    // The first that lets the page draw the title bar (IsNonClientRegionSupportEnabled). All else that the window and the page ask of a
+    // browser is older.
+    private const string LeastVersion = "123.0.2420.47";
+
     // A page that does not say that it has painted is broken. It is shown all the same after this long, with what it says of it.
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(3);
 
@@ -39,6 +43,7 @@ internal sealed class PageView : Control
     private readonly Func<Uri, Task<PageFile?>> _find;
     private readonly PageOrigins _origins = new();
     private readonly string _address;
+    private readonly string? _version;
     private readonly List<long> _ends = [];
     private WebView2? _web;
     private SharedFiles? _files;
@@ -51,10 +56,12 @@ internal sealed class PageView : Control
     /// <summary>Makes the view; it is empty before <see cref="Start"/>.</summary>
     /// <param name="source">Where the page is.</param>
     /// <param name="find">Finds a file of the core's by its address; null when there is none.</param>
-    public PageView(PageSource source, Func<Uri, Task<PageFile?>> find)
+    /// <param name="version">The version of the computer's WebView2 (<see cref="BrowserVersion"/>); null when it is not known.</param>
+    public PageView(PageSource source, Func<Uri, Task<PageFile?>> find, string? version = null)
     {
         _source = source;
         _find = find;
+        _version = version;
         _address = source.Server ?? PageAddress + "index.html";
         _origins.Add(_address);
         Controls.Add(_cover);
@@ -112,9 +119,14 @@ internal sealed class PageView : Control
 
     /// <summary>Loads the page. It gives up without a word when the page is dropped or loaded again meanwhile.</summary>
     /// <exception cref="FileNotFoundException">The page is not there.</exception>
-    /// <exception cref="WebView2RuntimeNotFoundException">The computer has no WebView2.</exception>
+    /// <exception cref="NotSupportedException">The computer has no WebView2, or one that is too old.</exception>
     public async Task Start()
     {
+        if (_version != null && CoreWebView2Environment.CompareBrowserVersions(_version, LeastVersion) < 0)
+        {
+            throw new NotSupportedException(Texts.OldBrowser(_version, LeastVersion[..LeastVersion.IndexOf('.')]));
+        }
+
         if (_source.Server == null && !File.Exists(Path.Combine(_source.Folder, "index.html")))
         {
             throw new FileNotFoundException(Texts.NoPage(_source.Folder));
@@ -130,6 +142,10 @@ internal sealed class PageView : Control
         catch (Exception) when (begun != _begun)
         {
             return;
+        }
+        catch (WebView2RuntimeNotFoundException exception)
+        {
+            throw new NotSupportedException(Texts.NoBrowser, exception);
         }
 
         if (begun != _begun)

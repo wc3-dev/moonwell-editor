@@ -124,7 +124,8 @@ dotnet publish src/MoonwellEditor.App -c Release -r win-x64 --self-contained fal
 
 It is then in `src/MoonwellEditor.App/bin/Release/net10.0-windows/win-x64/publish`, about 40 MB. Copy the whole folder to move
 it. The computer it runs on needs the .NET 10 Desktop Runtime, which the SDK has. Without it Windows says so and links to the download
-(mdlsvensson, 2026-12-29: people install it themselves).
+(mdlsvensson, 2026-12-29: people install it themselves). It needs WebView2 123 or newer too, which Windows keeps up to date by itself. Where
+there is none, or an older one, the window says so and where to get it (`PageView.LeastVersion`).
 
 ## A release
 

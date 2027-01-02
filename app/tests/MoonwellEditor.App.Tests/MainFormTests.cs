@@ -56,6 +56,21 @@ public sealed class MainFormTests
         Assert.Equal(window.BackColor, window.Page.BackColor);
     });
 
+    // Each is a version of WebView2, as Windows gives it; the second is the last before the one that is needed.
+    [Theory]
+    [InlineData("109.0.1518.140")]
+    [InlineData("122.0.2365.113")]
+    public Task With_a_browser_that_is_too_old_it_says_so_and_closes(string version) => Desk.Test(async desk =>
+    {
+        using var window = Desk.Show(new Window(desk, browser: version));
+
+        await window.Closed();
+
+        var said = Assert.Single(window.User.Heard);
+        Assert.Contains($"WebView2 {version} is too old. The editor needs version 123 or newer. Get it at https://", said);
+        Assert.Contains("too old", File.ReadAllText(Path.Combine(desk.Log, "errors.log")));
+    });
+
     [WindowFact]
     public Task A_link_opens_in_the_program_that_the_computer_has_for_it() => Desk.Test(async desk =>
     {
@@ -519,12 +534,12 @@ public sealed class MainFormTests
         public const string EditScript =
             "ask(3, 'objects.set', { kind: 'unit', id: 'hfoo', values: [{ field: 'uhpm', level: 0, value: '500' }] })";
 
-        public Window(Desk desk, string? map = null, int patience = 3000, int wait = 30_000)
-            : this(desk, map, patience, wait, new User())
+        public Window(Desk desk, string? map = null, int patience = 3000, int wait = 30_000, string? browser = null)
+            : this(desk, map, patience, wait, browser, new User())
         {
         }
 
-        private Window(Desk desk, string? map, int patience, int wait, User user)
+        private Window(Desk desk, string? map, int patience, int wait, string? browser, User user)
             : base(
                 new EditorHost
                 {
@@ -533,6 +548,7 @@ public sealed class MainFormTests
                     GameExport = Path.Combine(Desk.FixtureOf("war3.w3mod"), "war3.w3mod"),
                     OpenPath = user.Open,
                     Log = new ErrorLog(desk.Log, "Moonwell Editor"),
+                    Browser = browser,
                 },
                 desk.Source,
                 user,

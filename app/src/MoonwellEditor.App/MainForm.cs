@@ -59,7 +59,7 @@ internal class MainForm : BareWindow, IWindow
 
         _dialogs = new Dialogs(this);
         _core = new EditorCore(host with { Window = this, Dialogs = _dialogs, Console = ConsoleProcess.Start });
-        _page = new PageView(source, address => _core.File(address.AbsolutePath, address.Query)) { Dock = DockStyle.Fill };
+        _page = new PageView(source, address => _core.File(address.AbsolutePath, address.Query), host.Browser) { Dock = DockStyle.Fill };
         _core.Told += _page.Post;
         _page.Received += text => _core.Receive(text, _page.Post);
         _page.Titled += title => Text = title;
