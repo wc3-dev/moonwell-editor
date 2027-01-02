@@ -2,6 +2,21 @@
 
 What changed in each version of the Moonwell Editor. The newest is first, and what is not released yet is at the top.
 
+## Unreleased
+
+### Added
+
+- **Texture quality**, in Preferences: Medium and Low take much less of the graphics card's memory, for cards with 1 to 4 GB. High is as before.
+
+### Fixed
+
+- A graphics card that is too weak for a map even in Classic no longer has it load again and again. After the third time the editor says so, and
+  lets you try again.
+- A campaign's version counts up with each save that changes something, as in World Editor.
+- A save of a campaign that was cut off is told also when you open only one of its maps.
+- A very large map in a campaign takes about a third of the memory to save, and less than that to add. Where the computer has too little, the
+  editor says so.
+
 ## 0.5.0 (2027-01-02)
 
 ### Added
