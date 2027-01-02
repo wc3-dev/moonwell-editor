@@ -567,6 +567,33 @@ public sealed class PlacedThingsTests
         DoodadState StateOf(int number) => ((DoodadData)made.Terrain.State.Need(number)).State;
     }
 
+    [Fact]
+    public void So_are_units_items_and_start_locations_and_the_mark_goes_again_inside()
+    {
+        using var made = SmallGame.Map();
+        made.Put(Info());
+        made.Put([.. new[] { "hfoo", "ratf", "sloc" }.Select(type =>
+        {
+            var unit = Unit(type, 256);
+            unit.Flags = 2;
+            return unit;
+        })]);
+        Assert.Equal([2, 2, 2], Flags());
+
+        made.Terrain.Do(edit => MapSize.Set(edit, new SetBoundsArgs(0, 0, 0, 0, 4, 4, 4, 4)));
+        Assert.Equal([3, 3, 3], Flags());
+
+        made.Terrain.Do(edit => ThingEdits.Move(
+            edit, new MoveArgs([.. Enumerable.Range(1, 3).Select(number => new ThingSpot(number, 4096, 1024 * number))])));
+        Assert.Equal([2, 2, 2], Flags());
+        made.Map.Undo();
+        Assert.Equal([3, 3, 3], Flags());
+        made.Map.Undo();
+        Assert.Equal([2, 2, 2], Flags());
+
+        IEnumerable<int> Flags() => Enumerable.Range(1, 3).Select(number => (int)((UnitData)made.Terrain.State.Need(number)).Flags);
+    }
+
     // The script makes one that drops items, and the game any other.
     [Fact]
     public void A_tree_outside_the_playable_area_has_its_mark_again_once_it_drops_nothing()

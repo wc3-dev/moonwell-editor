@@ -523,32 +523,34 @@ internal sealed class TerrainEdit
             && CornersOf(tile).Any(corner => before.Ground(corner.Column, corner.Row) != now.Ground(corner.Column, corner.Row));
     }
 
-    // World Editor marks each doodad and destructable outside the playable area, and the game makes such a destructable like a doodad (all
-    // 1,739,000 of the install's maps, 3.0.1). So what is new or came there or from there gets or loses the mark, also when the area is
-    // another one now, and what the script made until now: that had another mark. The marks of what stays inside or outside are left as the
-    // map has them.
+    // World Editor marks each thing outside the playable area, and the game makes such a destructable like a doodad (all 1,739,000 doodads
+    // and destructables and 81,000 units, items and start locations of the install's maps, 3.0.1). So what is new or came there or from
+    // there gets or loses the mark, also when the area is another one now, and what the script made until now: that had another mark. The
+    // marks of what stays inside or outside are left as the map has them.
     private void Bound()
     {
         var (area, before) = (PlayedOn(_state.Ground, _state.Info), PlayedOn(_step.Ground?.Before ?? _state.Ground, _step.Info?.Before ?? _state.Info));
         var changed = area == before ? _step.Things.Keys.ToList() : [.. _state.Things.All.Keys];
         foreach (var number in changed)
         {
-            if (_state.Things.Find(number) is not DoodadData doodad || ScriptMade.Is(doodad))
+            if (_state.Things.Find(number) is not { } thing || IsScripts(thing))
             {
                 continue;
             }
 
-            var was = (_step.Things.TryGetValue(number, out var swap) ? swap.Before : doodad) as DoodadData;
-            var outside = Outside(area, doodad);
-            if ((was == null || ScriptMade.Is(was) || Outside(before, was) != outside) && doodad.State.HasFlag(DoodadState.NonSolidVisible) != outside)
+            var was = _step.Things.TryGetValue(number, out var swap) ? swap.Before : thing;
+            var outside = Outside(area, thing);
+            if ((was == null || IsScripts(was) || Outside(before, was) != outside) && thing.IsMarkedOutside() != outside)
             {
-                var marked = Copies.Of(doodad);
-                marked.State ^= DoodadState.NonSolidVisible;
+                var marked = Copies.Of(thing);
+                marked.MarkOutside(outside);
                 Set(number, marked);
             }
         }
 
         static PlayableArea? PlayedOn(Ground? ground, MapInfo? info) => ground == null || info == null ? null : PlayableArea.Of(ground.Terrain, info);
+
+        static bool IsScripts(WidgetData thing) => thing is DoodadData doodad && ScriptMade.Is(doodad);
 
         static bool Outside(PlayableArea? area, WidgetData thing) => area?.Has(thing.Position.X, thing.Position.Y) == false;
     }

@@ -6,6 +6,9 @@ namespace MoonwellEditor.Terrain;
 /// <summary>What the files of placed things say of one.</summary>
 internal static class WidgetExtensions
 {
+    // A unit's flags are numbers that War3Net does not name: 1 as with a doodad, and 2 for any.
+    private const int OutsideFlag = 1;
+
     private static readonly int StartLocation = ThingRules.StartLocation.FromRawcode();
 
     /// <summary>The kind of object the types of such things are.</summary>
@@ -29,6 +32,28 @@ internal static class WidgetExtensions
     /// </summary>
     public static bool NeedsExpansion(this UnitData unit) =>
         unit.MapItemTableId >= 0 || unit.HeroStrength != 0 || unit.HeroAgility != 0 || unit.HeroIntelligence != 0;
+
+    /// <summary>Whether its file marks it as one outside the playable area.</summary>
+    public static bool IsMarkedOutside(this WidgetData thing) => thing switch
+    {
+        DoodadData doodad => doodad.State.HasFlag(DoodadState.NonSolidVisible),
+        UnitData unit => (unit.Flags & OutsideFlag) != 0,
+        _ => false,
+    };
+
+    /// <summary>Marks it as one outside the playable area, or as one inside.</summary>
+    public static void MarkOutside(this WidgetData thing, bool outside)
+    {
+        switch (thing)
+        {
+            case DoodadData doodad:
+                doodad.State = outside ? doodad.State | DoodadState.NonSolidVisible : doodad.State & ~DoodadState.NonSolidVisible;
+                break;
+            case UnitData unit:
+                unit.Flags = (byte)(outside ? unit.Flags | OutsideFlag : unit.Flags & ~OutsideFlag);
+                break;
+        }
+    }
 
     /// <summary>Whether it is a doodad or destructable that keeps the height its file has, wherever the ground goes.</summary>
     public static bool IsFixed(this WidgetData thing) =>
