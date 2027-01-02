@@ -51,6 +51,15 @@ public sealed class SettingsFolderTests : IDisposable
     // A file another program has open and lets no one else read, as an editor or a scanner may for a moment.
     private static FileStream Hold(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.None);
 
+    // Lets go of a file while the editor waits for it, for 150 ms. On a thread of its own, as those of the pool can all be busy with other tests.
+    private static Task After(int milliseconds, Action act) => Task.Factory.StartNew(
+        () =>
+        {
+            Thread.Sleep(milliseconds);
+            act();
+        },
+        CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
     [Fact]
     public void The_folder_is_the_variables_then_the_one_in_the_users_home()
     {
@@ -446,9 +455,8 @@ public sealed class SettingsFolderTests : IDisposable
         var settings = Open();
         using var heldSettings = Hold(settingsFile);
         using var heldTheme = Hold(theme);
-        var released = Task.Run(async () =>
+        var released = After(40, () =>
         {
-            await Task.Delay(40);
             heldSettings.Dispose();
             heldTheme.Dispose();
         });
@@ -537,11 +545,7 @@ public sealed class SettingsFolderTests : IDisposable
         async Task WhileRead(string path, Action save)
         {
             var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            var released = Task.Run(async () =>
-            {
-                await Task.Delay(40);
-                await reader.DisposeAsync();
-            });
+            var released = After(40, reader.Dispose);
             save();
             await released;
         }
@@ -588,11 +592,10 @@ public sealed class SettingsFolderTests : IDisposable
         var path = Put("settings.json", "{}");
         var settings = Open();
         await using var saving = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None);
-        var saved = Task.Run(async () =>
+        var saved = After(60, () =>
         {
-            await Task.Delay(60);
-            await saving.WriteAsync("{ }"u8.ToArray());
-            await saving.DisposeAsync();
+            saving.Write("{ }"u8);
+            saving.Dispose();
         });
 
         var there = settings.Change("settings.json", "{ \"a\": 1 }", "{}");
